@@ -11,7 +11,7 @@ class Radar
 
    public:
     Radar(/* args */);
-    ~Radar();
+    virtual ~Radar();
     [[nodiscard]] std::map<SquawkCode, std::shared_ptr<Aircraft>>& GetEntities();
-    void Update(float);
+    virtual void Update(float);
 };
