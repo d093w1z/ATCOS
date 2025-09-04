@@ -1,9 +1,13 @@
 #include <functional>
 #include <iostream>
+#include <optional>
 #include <string>
+#include <vector>
 
 #ifndef AIRCRAFT_HPP
 #define AIRCRAFT_HPP
+
+#include "aircraft_type.hpp"
 
 class SquawkCode
 {
@@ -47,7 +51,7 @@ struct AircraftState
     SquawkCode squawkCode;
     float speed = 0;
     float heading = 0;
-    unsigned int flightLevel = 0;
+    float flightLevel = 0;  // stored as float for smooth interpolation; exposed as uint via API
     struct _position
     {
         float Lat = 0;
@@ -59,7 +63,7 @@ struct AircraftTargetState
 {
     float speed = 0;
     float heading = 0;
-    unsigned int flightLevel = 0;
+    float flightLevel = 0;  // float internally; set/get via unsigned int API
 };
 
 class Aircraft
@@ -75,11 +79,33 @@ class Aircraft
     }
 
    public:
-    Aircraft(/* args */);
+    // ILS approach state (set by game layer via ArmILS)
+    enum class ApproachMode { None, Intercepting, OnGlideslope, Landed };
+
+    struct ILSTarget
+    {
+        float localiserHeadingDeg;    // heading aircraft fly on approach
+        float thresholdX, thresholdY; // touchdown point (screen px)
+        float glideslopeRatioFLperPx; // FL per px from threshold (~0.21 for 3° slope)
+    };
+
+    Aircraft();
     virtual ~Aircraft() = default;
 
-    void Update(float);
+    void Update(float dt);
     virtual void update() = 0;
+
+    // Aircraft type and performance
+    void SetType(AircraftType t);
+    [[nodiscard]] AircraftType GetType() const;
+    [[nodiscard]] const AircraftPerformance& GetPerf() const;
+
+    // ILS approach
+    void ArmILS(const ILSTarget& ils);
+    void CancelILS();
+    [[nodiscard]] bool IsOnILS() const;
+    [[nodiscard]] bool IsLanded() const;
+    [[nodiscard]] ApproachMode GetApproachMode() const;
 
     void SetSquawkCode(const std::string&);
     [[nodiscard]] std::string GetSquawkCode() const;
@@ -104,5 +130,12 @@ class Aircraft
 
     void SetPosition(float, float);
     [[nodiscard]] const AircraftState::_position& GetPosition() const;
+
+   private:
+    AircraftType mType = AircraftType::B737;
+    ApproachMode mApproachMode = ApproachMode::None;
+    std::optional<ILSTarget> mILSTarget;
+
+    void UpdateILS();
 };
 #endif
