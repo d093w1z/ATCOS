@@ -9,6 +9,7 @@ class RenderEngine
     ~RenderEngine();
 
     void AddDrawables(std::shared_ptr<sf::Drawable> object);
+    void ClearDrawables();
     void draw(sf::RenderWindow &);
     // void handleInput(const std::optional<sf::Event> &);
 

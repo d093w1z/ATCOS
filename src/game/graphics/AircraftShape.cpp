@@ -1,174 +1,219 @@
 #include "AircraftShape.hpp"
-#include <SFML/Graphics/CircleShape.hpp>
-#include <SFML/Graphics/Color.hpp>
-#include <SFML/Graphics/Font.hpp>
-#include <SFML/Graphics/Rect.hpp>
-#include <SFML/Graphics/Shape.hpp>
-#include <SFML/Graphics/Vertex.hpp>
-#include <chrono>
-#include <codecvt>
-#include <locale>
+
+#include <iomanip>
 #include <sstream>
-#include <string>
+
 #include "log.hpp"
+
+// Internal → displayed knots (15px/nm at 15× compression)
+static constexpr float kToKnots = 15.f;
+
+// Normal / proximity / conflict / selected colours
+static const sf::Color kColorNormal{0, 210, 120};
+static const sf::Color kColorProximity{255, 200, 50};
+static const sf::Color kColorConflict{255, 70, 70};
+static const sf::Color kColorSelected{0, 200, 255};
+
+// Velocity vector: shows 8 visual seconds of future travel
+static constexpr float kVelVectorSecs = 8.f;
 
 void AircraftShape::Initialize()
 {
-    InitializeFont();
-    mTrailTimer = std::chrono::steady_clock().now();
+    if (!mFont.openFromFile("assets/DejaVuSansMono-Bold.ttf"))
+        throw std::runtime_error("Failed to load font for AircraftShape");
+
+    mLabel.setFont(mFont);
+    mLabel.setCharacterSize(11);
 
     mRing.setFillColor(sf::Color::Transparent);
-    mRing.setRadius(mSize * 1.5f);
-    mRing.setOutlineColor(sf::Color::Blue);
-    mRing.setOutlineThickness(3);
-    sf::FloatRect ringRect = mRing.getLocalBounds();
-    mRing.setOrigin(ringRect.getCenter());
+    mRing.setRadius(mSize + 4.f);
+    sf::FloatRect rb = mRing.getLocalBounds();
+    mRing.setOrigin(rb.getCenter());
 
-    for (int i = 0; i < 5; i++)
-    {
-        mBody[i].color = sf::Color::Green;
-    }
-
-    mHeadingIndicator[0].color = mHeadingIndicator[1].color = sf::Color{0, 255, 0, 127};
+    mDataBg.setOutlineThickness(0.5f);
 }
 
-void AircraftShape::InitializeFont()
-{
-    if (!mFont.openFromFile("assets/DejaVuSansMono-Bold.ttf"))
-    {
-        throw std::runtime_error("Failed to load font");
-    }
-    mLabel.setFont(mFont);
-    mLabel.setCharacterSize(12);
-    mLabel.setFillColor(sf::Color::Green);
-}
-
-AircraftShape::AircraftShape(float size, float angleDeg)
+AircraftShape::AircraftShape(float size, float /*angleDeg*/)
     : mSize(size),
       mBody(sf::PrimitiveType::LineStrip, 5),
-      mHeadingIndicator(sf::PrimitiveType::Lines, 2),
+      mVelocityVector(sf::PrimitiveType::Lines, 2),
+      mLeaderLine(sf::PrimitiveType::Lines, 2),
       mLabel(mFont)
 {
     Initialize();
-
-    mTrailTimer = std::chrono::steady_clock().now();
 }
 
-AircraftShape::AircraftShape(const AircraftShape& as) : mLabel(mFont)
+AircraftShape::AircraftShape(const AircraftShape& /*other*/) : mLabel(mFont)
 {
     Initialize();
 }
 
 void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) const
 {
-    for (auto&& it : mTrail)
-    {
-        target.draw(it, states);
-    }
-    sf::Vector2f center = {GetPosition().Lat, GetPosition().Long};
-
+    for (const auto& dot : mTrail) target.draw(dot, states);
+    target.draw(mVelocityVector, states);
+    target.draw(mLeaderLine, states);
+    target.draw(mDataBg, states);
+    target.draw(mLabel, states);
     target.draw(mBody, states);
-    target.draw(mHeadingIndicator, states);
-    target.draw(mRing);
-    target.draw(mLabel);
+    if (mSelected) target.draw(mRing, states);
 }
 
 void AircraftShape::update()
 {
-    float s = mSize;
-    float half = s / 2;
+    const sf::Vector2f center{GetPosition().Lat, GetPosition().Long};
 
-    sf::Vector2f center = {GetPosition().Lat, GetPosition().Long};
-    if (GetSpeed() != 0)
+    // Resolve display colour by priority: conflict > proximity > selected > normal
+    sf::Color col;
+    if (mConflictFlag)
+        col = kColorConflict;
+    else if (mProximityFlag)
+        col = kColorProximity;
+    else if (mSelected)
+        col = kColorSelected;
+    else
+        col = kColorNormal;
+
+    // Trail dots (update every 120 ms using wall clock)
+    if (GetSpeed() > 0.f)
     {
-        auto now = std::chrono::steady_clock().now();
-        auto elapsed =
-            std::chrono::duration_cast<std::chrono::milliseconds>(now - mTrailTimer).count();
-
-        if (elapsed >= 100)
+        auto now = std::chrono::steady_clock::now();
+        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - mTrailTimer).count();
+        if (ms >= 120)
         {
-            mTrail.emplace_front(1);
-            mTrail.front().setPosition(center);
-            mTrail.front().setFillColor(sf::Color{0, 255, 0, 127});
-            mTrailTimer = std::chrono::steady_clock().now();
+            sf::CircleShape dot(2.f);
+            dot.setOrigin({2.f, 2.f});
+            dot.setPosition(center);
+            dot.setFillColor({col.r, col.g, col.b, 60});
+            mTrail.push_front(dot);
+            mTrailTimer = std::chrono::steady_clock::now();
         }
-        if (mTrail.size() > 10)
-        {
-            mTrail.pop_back();
-        }
+        if (mTrail.size() > 8) mTrail.pop_back();
     }
     else
     {
         mTrail.clear();
     }
 
-    // Square corners (clockwise)
-    sf::Vector2f tl = center + sf::Vector2f(-half, -half);
-    sf::Vector2f bl = center + sf::Vector2f(-half, half);
-    sf::Vector2f br = center + sf::Vector2f(half, half);
-    sf::Vector2f tr = center + sf::Vector2f(half, -half);
+    // Diamond blip
+    const float s = mSize / 2.f;
+    mBody[0].position = center + sf::Vector2f{0.f, -s};
+    mBody[1].position = center + sf::Vector2f{s, 0.f};
+    mBody[2].position = center + sf::Vector2f{0.f, s};
+    mBody[3].position = center + sf::Vector2f{-s, 0.f};
+    mBody[4].position = center + sf::Vector2f{0.f, -s};  // close
+    for (int i = 0; i < 5; ++i) mBody[i].color = col;
 
-    mBody[0].position = tl;
-    mBody[1].position = bl;
-    mBody[2].position = br;
-    mBody[3].position = tr;
-    mBody[4].position = tl;  // close square
+    // Velocity vector (8-second speed arrow)
+    const float rad = GetHeading() * 3.14159265f / 180.f;
+    const sf::Vector2f dir{std::sin(rad), -std::cos(rad)};
+    const sf::Vector2f vecEnd = center + dir * GetSpeed() * kVelVectorSecs;
+    mVelocityVector[0] = {center, {col.r, col.g, col.b, 180}};
+    mVelocityVector[1] = {vecEnd, {col.r, col.g, col.b, 60}};
 
-    // Tail line (from center to angle)
-    float rad = GetHeading() * 3.14159265f / 180.f;
-    float tailLength = 2 * s;
+    // Selection ring
+    mRing.setPosition(center);
+    mRing.setOutlineColor({col.r, col.g, col.b, 160});
+    mRing.setOutlineThickness(mConflictFlag ? 2.f : 1.f);
 
-    sf::Vector2f tailStart = center;
-    sf::Vector2f tailEnd =
-        tailStart + sf::Vector2f(std::sin(rad), -std::cos(rad)) * tailLength * 2.f;
-
-    mHeadingIndicator[0].position = tailStart;
-    mHeadingIndicator[1].position = tailEnd;
-
-    mRing.setPosition({center.x, center.y});
-    mRing.setOutlineColor(mSelected ? sf::Color::Magenta : sf::Color::Blue);
+    // Data block — offset up-right from blip
+    const sf::Vector2f labelOffset{14.f, -52.f};
+    const sf::Vector2f labelPos = center + labelOffset;
 
     mLabel.setString(GetStateLabel());
-    sf::FloatRect textRect = mLabel.getLocalBounds();
-    mLabel.setOrigin({textRect.size.x / 2, textRect.size.y});
-    mLabel.setPosition({center.x, center.y - 20});
+    mLabel.setFillColor(col);
+    mLabel.setPosition(labelPos);
+    mLabel.setOrigin({0.f, 0.f});
+
+    // Background box behind label
+    sf::FloatRect lb = mLabel.getLocalBounds();
+    mDataBg.setSize({lb.size.x + 8.f, lb.size.y + 6.f});
+    mDataBg.setPosition({labelPos.x - 4.f, labelPos.y - 2.f});
+    mDataBg.setFillColor({8, 12, 20, 195});
+    mDataBg.setOutlineColor({col.r, col.g, col.b, 90});
+
+    // Leader line from blip to data block midpoint
+    const sf::Vector2f leaderEnd{labelPos.x, labelPos.y + lb.size.y * 0.5f};
+    mLeaderLine[0] = {center, {col.r, col.g, col.b, 50}};
+    mLeaderLine[1] = {leaderEnd, {col.r, col.g, col.b, 50}};
 }
 
-const std::wstring AircraftShape::GetStateLabel() const
+std::string AircraftShape::GetStateLabel() const
 {
-    std::wostringstream stringStream;
-    std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> converter;
+    std::ostringstream ss;
+    const int spd = static_cast<int>(GetSpeed() * kToKnots);
+    const int hdg = static_cast<int>(GetHeading());
+    const int thdg = static_cast<int>(GetTargetHeading());
+    const int fl = static_cast<int>(GetFlightLevel());
+    const int tfl = static_cast<int>(GetTargetFlightLevel());
 
-    // stringStream << "CODE: " << converter.from_bytes(GetSquawkCode())
-    //              << " | FL: " << GetFlightLevel() << std::endl;
-    // stringStream << "SPD: " << static_cast<int>(GetSpeed()) << "kt"
-    //              << " | HDG: " << static_cast<int>(GetHeading()) << "°";
+    // Line 1: squawk + type code + WTC
+    const auto& perf = GetPerf();
+    ss << GetSquawkCode() << " " << perf.icaoCode << "/" << perf.wtcLabel << "\n";
 
-    stringStream << "[" << converter.from_bytes(GetSquawkCode()) << "]\n";
-    stringStream << static_cast<int>(GetSpeed())
-                 << ((static_cast<int>(GetSpeed()) == static_cast<int>(GetTargetSpeed()))
-                         ? L"="
-                         : ((GetSpeed() < GetTargetSpeed()) ? L"↑" : L"↓"));
-    stringStream << static_cast<int>(GetTargetSpeed()) << std::endl;
+    // Line 2: flight level (with trend arrow) + speed
+    ss << "FL" << std::setw(3) << std::setfill('0') << fl;
+    if (fl != tfl) ss << (tfl > fl ? "+" : "-") << std::setw(3) << std::setfill('0') << tfl;
+    ss << "  " << spd << "kt\n";
 
-    stringStream << static_cast<int>(GetHeading())
-                 << ((static_cast<int>(GetHeading()) == static_cast<int>(GetTargetHeading()))
-                         ? L"="
-                         : ((GetHeading() < GetTargetHeading()) ? L"↑" : L"↓"));
-    stringStream << static_cast<int>(GetTargetHeading());
+    // Line 3: heading (with target) or ILS mode indicator
+    const ApproachMode mode = GetApproachMode();
+    if (mode == ApproachMode::Intercepting)
+    {
+        ss << "HDG " << std::setw(3) << std::setfill('0') << hdg << " [ILS]";
+    }
+    else if (mode == ApproachMode::OnGlideslope)
+    {
+        ss << "ILS  GS  " << spd << "kt";
+    }
+    else if (mode == ApproachMode::Landed)
+    {
+        ss << "LANDED";
+    }
+    else
+    {
+        ss << "HDG " << std::setw(3) << std::setfill('0') << hdg;
+        if (hdg != thdg) ss << "->" << std::setw(3) << std::setfill('0') << thdg;
+    }
 
-    return stringStream.str();
+    return ss.str();
+}
+
+void AircraftShape::SetConflictAlert(bool flag)
+{
+    mConflictFlag = flag;
+}
+
+void AircraftShape::SetProximityAlert(bool flag)
+{
+    mProximityFlag = flag;
+}
+
+void AircraftShape::SetWaypoint(float x, float y)
+{
+    mWaypoint = sf::Vector2f{x, y};
+}
+
+void AircraftShape::ClearWaypoint()
+{
+    mWaypoint.reset();
+}
+
+bool AircraftShape::HasWaypoint() const
+{
+    return mWaypoint.has_value();
+}
+
+sf::Vector2f AircraftShape::GetWaypoint() const
+{
+    return mWaypoint.value_or(sf::Vector2f{});
 }
 
 bool AircraftShape::ContainsPoint(const sf::Vector2f& point) const
 {
-    // Get the center of the circle in world space
-    sf::Vector2f center = mRing.getTransform().transformPoint(mRing.getOrigin());
-
-    float radius = mRing.getRadius();
-
-    float dx = point.x - center.x;
-    float dy = point.y - center.y;
-
-    return (dx * dx + dy * dy) <= (radius * radius);
+    const sf::Vector2f c = mRing.getPosition();
+    const float r = mRing.getRadius();
+    const float dx = point.x - c.x;
+    const float dy = point.y - c.y;
+    return (dx * dx + dy * dy) <= (r * r);
 }
