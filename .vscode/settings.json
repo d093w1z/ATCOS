@@ -90,5 +90,6 @@
   "clang-format.style": "file",
   "cSpell.enabledSchemes": {
     "file": false
-  }
+},
+"cmake.ctest.neverDebugTestsWithLaunchConfiguration": false
 }

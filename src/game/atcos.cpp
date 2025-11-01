@@ -32,6 +32,7 @@ ATCOSApp::ATCOSApp()
     mRenderEngine = std::make_shared<RenderEngine>();
     mRadar = std::make_shared<RadarControl>();
     mRadar->AddRenderEngine(mRenderEngine);
+    mRadar->SetWindowSize(settings.Window.Width, settings.Window.Height);
 }
 
 ATCOSApp::~ATCOSApp()
@@ -44,7 +45,6 @@ void ATCOSApp::RunLoop()
     ZoneScoped;
     sf::View view = mWindow.getDefaultView();
 
-    mRadar->DrawEntities();
     Settings& settings = mConfig.GetSettings();
     float dt = 1.f / settings.Window.FPS;
     while (mWindow.isOpen())
@@ -67,7 +67,7 @@ void ATCOSApp::RunLoop()
             mRadar->HandleInputs(event, mWindow);
         }
 
-        mWindow.clear(sf::Color());
+        mWindow.clear(sf::Color{10, 14, 20});
 
         mRadar->Update(dt);
         mRenderEngine->draw(mWindow);
