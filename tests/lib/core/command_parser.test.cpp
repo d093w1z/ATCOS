@@ -1,0 +1,208 @@
+#include <gtest/gtest.h>
+#include "core/command_parser.hpp"
+
+TEST(CommandParser, ValidHeadingCommand)
+{
+    auto r = CommandParser::Parse("1234 HDG 090");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Heading);
+    EXPECT_FLOAT_EQ(r.command->value, 90.f);
+    EXPECT_EQ(r.command->target.GetString(), "1234");
+    EXPECT_TRUE(r.error.empty());
+}
+
+TEST(CommandParser, ValidSpeedCommand)
+{
+    auto r = CommandParser::Parse("5670 SPD 120");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Speed);
+    EXPECT_FLOAT_EQ(r.command->value, 120.f);
+}
+
+TEST(CommandParser, ValidFlightLevelCommand)
+{
+    auto r = CommandParser::Parse("0000 FL 50");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::FlightLevel);
+    EXPECT_FLOAT_EQ(r.command->value, 50.f);
+}
+
+TEST(CommandParser, CaseInsensitiveVerb)
+{
+    EXPECT_TRUE(CommandParser::Parse("1234 hdg 090").command.has_value());
+    EXPECT_TRUE(CommandParser::Parse("1234 Hdg 090").command.has_value());
+    EXPECT_TRUE(CommandParser::Parse("1234 spd 100").command.has_value());
+    EXPECT_TRUE(CommandParser::Parse("1234 fl 30").command.has_value());
+}
+
+TEST(CommandParser, InvalidSquawkDigit)
+{
+    auto r = CommandParser::Parse("1289 HDG 090");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, InvalidSquawkLength)
+{
+    auto r = CommandParser::Parse("12 HDG 090");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, UnknownVerb)
+{
+    auto r = CommandParser::Parse("1234 ALT 100");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, NonNumericValue)
+{
+    auto r = CommandParser::Parse("1234 HDG abc");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, EmptyInput)
+{
+    auto r = CommandParser::Parse("");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, MissingValue)
+{
+    auto r = CommandParser::Parse("1234 HDG");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, MissingVerbAndValue)
+{
+    auto r = CommandParser::Parse("1234");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, HeadingOutOfRange)
+{
+    auto r = CommandParser::Parse("1234 HDG 360");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, NegativeHeading)
+{
+    auto r = CommandParser::Parse("1234 HDG -10");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, NegativeSpeed)
+{
+    auto r = CommandParser::Parse("1234 SPD -5");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, ZeroHeadingIsValid)
+{
+    auto r = CommandParser::Parse("1234 HDG 0");
+    EXPECT_TRUE(r.command.has_value());
+    EXPECT_FLOAT_EQ(r.command->value, 0.f);
+}
+
+TEST(CommandParser, ZeroSpeedIsValid)
+{
+    auto r = CommandParser::Parse("1234 SPD 0");
+    EXPECT_TRUE(r.command.has_value());
+    EXPECT_FLOAT_EQ(r.command->value, 0.f);
+}
+
+// ── DCT (direct-to waypoint) ─────────────────────────────────────────────────
+
+TEST(CommandParser, DctValidWaypoint)
+{
+    auto r = CommandParser::Parse("1234 DCT ALPHA");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Dct);
+    EXPECT_EQ(r.command->strValue, "ALPHA");
+    EXPECT_FLOAT_EQ(r.command->value, 0.f);
+    EXPECT_TRUE(r.error.empty());
+}
+
+TEST(CommandParser, DctCaseInsensitive)
+{
+    auto r = CommandParser::Parse("1234 dct bravo");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Dct);
+    EXPECT_EQ(r.command->strValue, "BRAVO");
+}
+
+TEST(CommandParser, DctAllKnownWaypoints)
+{
+    for (const char* wp : {"ALPHA", "BRAVO", "CHARLIE", "DELTA", "ECHO"})
+    {
+        std::string cmd = std::string("1234 DCT ") + wp;
+        auto r = CommandParser::Parse(cmd);
+        EXPECT_TRUE(r.command.has_value()) << "Failed for waypoint: " << wp;
+        if (r.command) EXPECT_EQ(r.command->strValue, std::string(wp));
+    }
+}
+
+TEST(CommandParser, DctUnknownWaypoint)
+{
+    auto r = CommandParser::Parse("1234 DCT FOXTROT");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, DctMissingWaypointName)
+{
+    auto r = CommandParser::Parse("1234 DCT");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+// ── ILS (instrument landing system) ─────────────────────────────────────────
+
+TEST(CommandParser, IlsValid)
+{
+    auto r = CommandParser::Parse("1234 ILS 27");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Ils);
+    EXPECT_EQ(r.command->strValue, "27");
+    EXPECT_TRUE(r.error.empty());
+}
+
+TEST(CommandParser, IlsCaseInsensitive)
+{
+    auto r = CommandParser::Parse("1234 ils 09");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Ils);
+    EXPECT_EQ(r.command->strValue, "09");
+}
+
+TEST(CommandParser, IlsMissingRunwayId)
+{
+    auto r = CommandParser::Parse("1234 ILS");
+    EXPECT_FALSE(r.command.has_value());
+    EXPECT_FALSE(r.error.empty());
+}
+
+// ── HND (handoff) ─────────────────────────────────────────────────────────────
+
+TEST(CommandParser, HandoffValid)
+{
+    auto r = CommandParser::Parse("1234 HND");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Handoff);
+    EXPECT_TRUE(r.error.empty());
+}
+
+TEST(CommandParser, HandoffCaseInsensitive)
+{
+    auto r = CommandParser::Parse("1234 hnd");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Handoff);
+}
