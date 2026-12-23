@@ -10,8 +10,6 @@ class AirspaceShape : public sf::Drawable
     void Initialize(sf::Vector2f windowSize);
 
    private:
-    // mFont before any sf::Text (SFML 3 construction order)
-    sf::Font mFont;
 
     sf::VertexArray mCtr;          // dashed CTR boundary circle
     sf::VertexArray mWaypoints;    // waypoint cross-marks

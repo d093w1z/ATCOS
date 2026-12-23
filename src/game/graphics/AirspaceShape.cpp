@@ -1,4 +1,5 @@
 #include "AirspaceShape.hpp"
+#include "UiFont.hpp"
 
 #include <cmath>
 
@@ -99,7 +100,6 @@ AirspaceShape::AirspaceShape()
 
 void AirspaceShape::Initialize(sf::Vector2f /*windowSize*/)
 {
-    mFont.openFromFile("assets/DejaVuSansMono-Bold.ttf");
 
     // CTR dashed circle (every other segment of 64 total)
     AppendDashedCircle(mCtr, kAirportCenter, kCtrRadius, 64, 2, ctrColor);
@@ -151,7 +151,7 @@ void AirspaceShape::Initialize(sf::Vector2f /*windowSize*/)
         mWaypoints.append({{wp.x, wp.y - crossArm}, waypointColor});
         mWaypoints.append({{wp.x, wp.y + crossArm}, waypointColor});
 
-        sf::Text label(mFont);
+        sf::Text label(UiFont());
         label.setString(std::string(wp.name));
         label.setCharacterSize(9);
         label.setFillColor({80, 150, 90, 200});
@@ -161,14 +161,14 @@ void AirspaceShape::Initialize(sf::Vector2f /*windowSize*/)
 
     // Runway label (RWY 09/27)
     {
-        sf::Text rwy27Label(mFont);
+        sf::Text rwy27Label(UiFont());
         rwy27Label.setString("27");
         rwy27Label.setCharacterSize(9);
         rwy27Label.setFillColor({80, 150, 90, 180});
         rwy27Label.setPosition({rwy_x1 + 4.f, rwy_y - 14.f});
         mLabels.push_back(std::move(rwy27Label));
 
-        sf::Text rwy09Label(mFont);
+        sf::Text rwy09Label(UiFont());
         rwy09Label.setString("09");
         rwy09Label.setCharacterSize(9);
         rwy09Label.setFillColor({80, 150, 90, 180});

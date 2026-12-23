@@ -16,7 +16,6 @@ class CommandInput : public sf::Drawable
 
    private:
     sf::RectangleShape mBackground;
-    sf::Font mFont;   // must precede mText (construction order)
     sf::Text mText;
     std::string mBuffer;
     std::optional<std::string> mPending;

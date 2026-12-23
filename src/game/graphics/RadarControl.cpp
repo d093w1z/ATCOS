@@ -89,6 +89,7 @@ void RadarControl::Update(float dt)
 void RadarControl::SyncShapes()
 {
     const auto& aircraft = mSim.GetAircraft();
+    const Vec2 sector = mSim.GetSectorSize();
 
     // Drop shapes whose aircraft left; create shapes for new arrivals
     for (auto it = mShapes.begin(); it != mShapes.end();)
@@ -98,8 +99,8 @@ void RadarControl::SyncShapes()
     {
         auto& shape = mShapes[squawk];
         if (!shape) shape = std::make_shared<AircraftShape>();
-        shape->Sync(ac, {mSelected == squawk, mSim.IsInConflict(squawk),
-                         mSim.IsInProximity(squawk)});
+        shape->Sync(ac, {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk)},
+                    {sector.x, sector.y});
     }
 }
 

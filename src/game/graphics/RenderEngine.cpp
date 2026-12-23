@@ -1,13 +1,4 @@
 #include "RenderEngine.hpp"
-#include <SFML/Graphics/Drawable.hpp>
-#include "AircraftShape.hpp"
-
-RenderEngine::RenderEngine() {}
-
-RenderEngine::~RenderEngine()
-{
-    mDrawables.clear();
-}
 
 void RenderEngine::AddDrawables(std::shared_ptr<sf::Drawable> object)
 {

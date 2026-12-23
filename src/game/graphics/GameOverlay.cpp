@@ -1,4 +1,5 @@
 #include "GameOverlay.hpp"
+#include "UiFont.hpp"
 
 #include <sstream>
 
@@ -33,12 +34,12 @@ static constexpr float kTimerBarW = 120.f;
 static constexpr float kTimerBarH = 8.f;
 
 GameOverlay::GameOverlay()
-    : mScoreText(mFont),
-      mStrikeText(mFont),
-      mAlertText(mFont),
-      mGameOverText(mFont),
-      mHelpText(mFont),
-      mConflictTimerLabel(mFont)
+    : mScoreText(UiFont()),
+      mStrikeText(UiFont()),
+      mAlertText(UiFont()),
+      mGameOverText(UiFont()),
+      mHelpText(UiFont()),
+      mConflictTimerLabel(UiFont())
 {
 }
 
@@ -46,27 +47,21 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
 {
     mWindowSize = windowSize;
 
-    if (!mFont.openFromFile("assets/DejaVuSansMono-Bold.ttf"))
-        throw std::runtime_error("Failed to load font for GameOverlay");
-
     // Top status bar background
     mTopBar.setSize({windowSize.x, 28.f});
     mTopBar.setFillColor(sf::Color{10, 14, 20, 210});
     mTopBar.setPosition({0.f, 0.f});
 
     // Score — top left
-    mScoreText.setFont(mFont);
     mScoreText.setCharacterSize(13);
     mScoreText.setFillColor(sf::Color{0, 210, 120});
     mScoreText.setPosition({8.f, 6.f});
 
     // Strikes — top right
-    mStrikeText.setFont(mFont);
     mStrikeText.setCharacterSize(13);
     mStrikeText.setFillColor(sf::Color{0, 210, 120});
 
     // Conflict alert — top centre
-    mAlertText.setFont(mFont);
     mAlertText.setCharacterSize(13);
     mAlertText.setFillColor(sf::Color{255, 70, 70});
     mAlertText.setString("!! SEPARATION VIOLATION !!");
@@ -83,18 +78,14 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
 
     mConflictTimerFill.setSize({0.f, kTimerBarH});
     mConflictTimerFill.setFillColor(sf::Color{255, 70, 70, 200});
-
-    mConflictTimerLabel.setFont(mFont);
     mConflictTimerLabel.setCharacterSize(10);
     mConflictTimerLabel.setFillColor(sf::Color{200, 200, 200, 180});
 
     // Game over text
-    mGameOverText.setFont(mFont);
     mGameOverText.setCharacterSize(22);
     mGameOverText.setFillColor(sf::Color::White);
 
     // Help text
-    mHelpText.setFont(mFont);
     mHelpText.setCharacterSize(13);
     mHelpText.setFillColor(sf::Color{200, 220, 200});
     mHelpText.setString(kHelpContent);

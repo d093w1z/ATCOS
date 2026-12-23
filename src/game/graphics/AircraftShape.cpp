@@ -3,6 +3,7 @@
 #include <iomanip>
 #include <sstream>
 
+#include "UiFont.hpp"
 #include "log.hpp"
 
 // Normal / proximity / conflict / selected colours
@@ -14,24 +15,12 @@ static const sf::Color kColorSelected{0, 200, 255};
 // Velocity vector: shows 8 visual seconds of future travel
 static constexpr float kVelVectorSecs = 8.f;
 
-// One font shared by every aircraft (was reloaded from disk per spawn)
-static const sf::Font& LabelFont()
-{
-    static const sf::Font font = [] {
-        sf::Font f;
-        if (!f.openFromFile("assets/DejaVuSansMono-Bold.ttf"))
-            throw std::runtime_error("Failed to load font for AircraftShape");
-        return f;
-    }();
-    return font;
-}
-
 AircraftShape::AircraftShape(float size)
     : mSize(size),
       mBody(sf::PrimitiveType::LineStrip, 5),
       mVelocityVector(sf::PrimitiveType::Lines, 2),
       mLeaderLine(sf::PrimitiveType::Lines, 2),
-      mLabel(LabelFont())
+      mLabel(UiFont())
 {
     mLabel.setCharacterSize(11);
 
@@ -54,7 +43,7 @@ void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
     if (mSelected) target.draw(mRing, states);
 }
 
-void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight)
+void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight, sf::Vector2f screenSize)
 {
     mSelected = highlight.selected;
     const Vec2 pos = aircraft.GetPosition();
@@ -113,24 +102,32 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight)
     mRing.setOutlineColor({col.r, col.g, col.b, 160});
     mRing.setOutlineThickness(highlight.conflict ? 2.f : 1.f);
 
-    // Data block — offset up-right from blip
-    const sf::Vector2f labelOffset{14.f, -52.f};
-    const sf::Vector2f labelPos = center + labelOffset;
+    // Data block: up-right of the blip, flipped left / below so it stays on screen
+    // (clear of the HUD bar at the top)
+    static constexpr float kGapX = 14.f;
+    static constexpr float kAboveY = -52.f;
+    static constexpr float kBelowY = 14.f;
+    static constexpr float kTopBarHeight = 30.f;
 
     mLabel.setString(StateLabel(aircraft));
     mLabel.setFillColor(col);
+    const sf::FloatRect lb = mLabel.getLocalBounds();
+
+    const bool flipLeft = center.x + kGapX + lb.size.x + 4.f > screenSize.x;
+    const bool flipDown = center.y + kAboveY < kTopBarHeight;
+    const sf::Vector2f labelPos{flipLeft ? center.x - kGapX - lb.size.x : center.x + kGapX,
+                                center.y + (flipDown ? kBelowY : kAboveY)};
     mLabel.setPosition(labelPos);
-    mLabel.setOrigin({0.f, 0.f});
 
     // Background box behind label
-    sf::FloatRect lb = mLabel.getLocalBounds();
     mDataBg.setSize({lb.size.x + 8.f, lb.size.y + 6.f});
     mDataBg.setPosition({labelPos.x - 4.f, labelPos.y - 2.f});
     mDataBg.setFillColor({8, 12, 20, 195});
     mDataBg.setOutlineColor({col.r, col.g, col.b, 90});
 
     // Leader line from blip to data block midpoint
-    const sf::Vector2f leaderEnd{labelPos.x, labelPos.y + lb.size.y * 0.5f};
+    const sf::Vector2f leaderEnd{flipLeft ? labelPos.x + lb.size.x : labelPos.x,
+                                 labelPos.y + lb.size.y * 0.5f};
     mLeaderLine[0] = {center, {col.r, col.g, col.b, 50}};
     mLeaderLine[1] = {leaderEnd, {col.r, col.g, col.b, 50}};
 }

@@ -8,7 +8,6 @@
 class ATCOSApp
 {
    private:
-    bool IsRunning = false;
     sf::RenderWindow mWindow;
     AppConfig mConfig;
 

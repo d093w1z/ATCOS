@@ -1,19 +1,16 @@
 #pragma once
 #include <SFML/Graphics.hpp>
-#include <SFML/Graphics/Drawable.hpp>
+#include <memory>
 #include <vector>
+
+// Ordered list of drawables, rebuilt every frame and drawn back to front
 class RenderEngine
 {
    public:
-    RenderEngine();
-    ~RenderEngine();
-
     void AddDrawables(std::shared_ptr<sf::Drawable> object);
     void ClearDrawables();
-    void draw(sf::RenderWindow &);
-    // void handleInput(const std::optional<sf::Event> &);
+    void draw(sf::RenderWindow& window);
 
    private:
-    // std::vector<sf::Drawable *> mDrawables;
     std::vector<std::shared_ptr<sf::Drawable>> mDrawables;
 };

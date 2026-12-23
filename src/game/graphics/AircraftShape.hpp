@@ -20,7 +20,7 @@ class AircraftShape : public sf::Drawable
         bool proximity = false;
     };
 
-    void Sync(const Aircraft& aircraft, Highlight highlight);
+    void Sync(const Aircraft& aircraft, Highlight highlight, sf::Vector2f screenSize);
 
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;
 

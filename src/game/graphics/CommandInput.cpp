@@ -1,22 +1,18 @@
 #include "CommandInput.hpp"
+#include "UiFont.hpp"
 
 #include <SFML/Window/Event.hpp>
 #include <SFML/Window/Keyboard.hpp>
 
-CommandInput::CommandInput() : mText(mFont) {}
+CommandInput::CommandInput() : mText(UiFont()) {}
 
 void CommandInput::Initialize(sf::Vector2f position, float width)
 {
-    if (!mFont.openFromFile("assets/DejaVuSansMono-Bold.ttf"))
-        throw std::runtime_error("Failed to load font for CommandInput");
-
     mBackground.setPosition(position);
     mBackground.setSize({width, 24.f});
     mBackground.setFillColor(sf::Color{20, 20, 20, 220});
     mBackground.setOutlineColor(sf::Color{80, 80, 80});
     mBackground.setOutlineThickness(1.f);
-
-    mText.setFont(mFont);
     mText.setCharacterSize(12);
     mText.setFillColor(sf::Color::Green);
     mText.setPosition({position.x + 6.f, position.y + 5.f});

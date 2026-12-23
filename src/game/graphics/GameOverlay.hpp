@@ -12,7 +12,6 @@ class GameOverlay : public sf::Drawable
     void ToggleHelp();
 
    private:
-    sf::Font mFont;  // must precede all sf::Text members (construction order)
     sf::Text mScoreText;
     sf::Text mStrikeText;
     sf::Text mAlertText;
