@@ -9,13 +9,16 @@ static const char* kHelpContent =
     "  Click aircraft       Select\n"
     "  Drag from aircraft   Set heading\n"
     "  Right-click          Point to heading\n"
-    "  <- -> Arrow keys     Adjust heading +/-1\n"
-    "  Up/Down arrows       Adjust speed\n"
+    "  Left/Right (hold)    Turn\n"
+    "  Up/Down (hold)       Adjust speed\n"
     "\n"
     "  TYPE COMMANDS + Enter:\n"
     "    1234 HDG 270    set heading\n"
     "    1234 SPD 220    set speed (knots)\n"
     "    1234 FL 090     set altitude (FL)\n"
+    "    1234 DCT ALPHA  fly direct to fix\n"
+    "    1234 ILS 27     cleared ILS approach\n"
+    "    1234 HND        hand off at boundary\n"
     "  Escape clears the command line\n"
     "\n"
     "  SEPARATION STANDARDS:\n"
@@ -24,7 +27,7 @@ static const char* kHelpContent =
     "  5 sec violation = 1 strike\n"
     "  3 strikes = GAME OVER\n"
     "\n"
-    "  R: Restart     F1: Toggle help";
+    "  F1: Toggle help   R: Restart (game over)";
 
 static constexpr float kTimerBarW = 120.f;
 static constexpr float kTimerBarH = 8.f;

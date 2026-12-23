@@ -5,6 +5,7 @@
 #include <SFML/Window/Mouse.hpp>
 #include <cmath>
 #include <set>
+#include <utility>
 
 #include "core/aircraft_type.hpp"
 #include "core/command_parser.hpp"
@@ -375,22 +376,26 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 {
     if (!event) return;
 
-    // --- Restart key: intercept BOTH KeyPressed AND TextEntered('r') ---
+    // The key press that restarts the game is followed by a TextEntered('r'); drop it so it
+    // doesn't land in the fresh command line.
+    const bool swallowRestartChar = std::exchange(mSwallowRestartChar, false);
     if (const auto* te = event->getIf<sf::Event::TextEntered>())
     {
-        if (te->unicode == 'r' || te->unicode == 'R') return;  // reserved for restart
+        if (swallowRestartChar && (te->unicode == 'r' || te->unicode == 'R')) return;
     }
 
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>())
     {
-        if (kp->code == sf::Keyboard::Key::R)
-        {
-            if (mSession.state == GameState::GameOver) Reset();
-            return;
-        }
         if (kp->code == sf::Keyboard::Key::F1)
         {
             mGameOverlay->ToggleHelp();
+            return;
+        }
+        // R restarts only on the game-over screen; during play it is ordinary text
+        if (kp->code == sf::Keyboard::Key::R && mSession.state == GameState::GameOver)
+        {
+            Reset();
+            mSwallowRestartChar = true;
             return;
         }
     }
@@ -400,25 +405,6 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
     // Route text events to command input widget
     mCommandInput->HandleEvent(event);
-
-    // --- Keyboard: heading/speed control for selected aircraft ---
-    if (mSelected)
-    {
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left))
-        {
-            mSelected->SetTargetHeading(mSelected->GetTargetHeading() - 1.f);
-            mSelected->ClearWaypoint();
-        }
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right))
-        {
-            mSelected->SetTargetHeading(mSelected->GetTargetHeading() + 1.f);
-            mSelected->ClearWaypoint();
-        }
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up))
-            mSelected->SetTargetSpeed(mSelected->GetTargetSpeed() + kFromKnots * 5.f);
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down))
-            mSelected->SetTargetSpeed(mSelected->GetTargetSpeed() - kFromKnots * 5.f);
-    }
 
     // --- Mouse: click-drag heading control (Endless ATC style) ---
     if (const auto* mb = event->getIf<sf::Event::MouseButtonPressed>())
@@ -494,6 +480,30 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             }
         }
     }
+}
+
+void RadarControl::UpdateHeldKeys(float dt)
+{
+    if (!mSelected || mSession.state == GameState::GameOver) return;
+
+    // Held arrows: heading at standard rate, speed at 50 kt per second
+    static constexpr float kHeadingRateDegPerSec = 45.f;
+    static constexpr float kSpeedRateKtPerSec = 50.f;
+    using sf::Keyboard::isKeyPressed;
+    using Key = sf::Keyboard::Key;
+
+    const float turn = (isKeyPressed(Key::Right) ? 1.f : 0.f) - (isKeyPressed(Key::Left) ? 1.f : 0.f);
+    if (turn != 0.f)
+    {
+        mSelected->ClearWaypoint();
+        mSelected->CancelILS();
+        mSelected->SetTargetHeading(mSelected->GetTargetHeading() +
+                                    turn * kHeadingRateDegPerSec * dt);
+    }
+    const float accel = (isKeyPressed(Key::Up) ? 1.f : 0.f) - (isKeyPressed(Key::Down) ? 1.f : 0.f);
+    if (accel != 0.f)
+        mSelected->SetTargetSpeed(mSelected->GetTargetSpeed() +
+                                  accel * kSpeedRateKtPerSec * kFromKnots * dt);
 }
 
 bool RadarControl::IsGameOver() const

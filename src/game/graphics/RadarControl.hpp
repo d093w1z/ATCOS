@@ -24,6 +24,8 @@ class RadarControl : public Radar
     void Update(float dt) override;
     void DrawEntities();
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);
+    // Continuous (held-key) controls; call once per frame while the window has focus
+    void UpdateHeldKeys(float dt);
 
     [[nodiscard]] bool IsGameOver() const;
     void Reset();
@@ -47,6 +49,7 @@ class RadarControl : public Radar
 
     // Heading drag state (Endless ATC-style click-drag control)
     bool mDragging = false;
+    bool mSwallowRestartChar = false;
     sf::Vector2f mDragWorldPos;
     std::shared_ptr<sf::VertexArray> mHeadingDragLine;
 

@@ -8,12 +8,12 @@
 #include <SFML/System/Vector2.hpp>
 #include <SFML/Window.hpp>
 #include <SFML/Window/WindowEnums.hpp>
+#include <algorithm>
 #include <memory>
 #include <tracy/Tracy.hpp>
 #include "graphics/RadarControl.hpp"
 #include "graphics/RenderEngine.hpp"
 #include "log.hpp"
-#include "timer.hpp"
 
 ATCOSApp::ATCOSApp()
 {
@@ -45,11 +45,12 @@ void ATCOSApp::RunLoop()
     ZoneScoped;
     sf::View view = mWindow.getDefaultView();
 
-    Settings& settings = mConfig.GetSettings();
-    float dt = 1.f / settings.Window.FPS;
+    // Clamp so a stall (window drag, breakpoint) doesn't teleport aircraft
+    static constexpr float kMaxFrameTime = 0.1f;
+    sf::Clock frameClock;
     while (mWindow.isOpen())
     {
-        ScopedTimer st("Update Loop");
+        const float dt = std::min(frameClock.restart().asSeconds(), kMaxFrameTime);
         while (const std::optional event = mWindow.pollEvent())
         {
             if (event->is<sf::Event::Closed>())
@@ -69,6 +70,7 @@ void ATCOSApp::RunLoop()
 
         mWindow.clear(sf::Color{10, 14, 20});
 
+        if (mWindow.hasFocus()) mRadar->UpdateHeldKeys(dt);
         mRadar->Update(dt);
         mRenderEngine->draw(mWindow);
 
