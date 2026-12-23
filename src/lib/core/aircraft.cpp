@@ -1,5 +1,6 @@
 #include "aircraft.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 
@@ -152,33 +153,84 @@ void Aircraft::Update(float dt)
                 mState.position.Long - dt * mState.speed * std::cos(rad));
 }
 
+namespace
+{
+constexpr float kDegToRad = 3.14159265f / 180.f;
+
+// Absolute difference between two headings, in [0, 180]
+float HeadingDiff(float a, float b)
+{
+    return fabsf(fmodf((a - b + 540.f), 360.f) - 180.f);
+}
+
+// Aircraft position relative to the localiser course
+struct CourseOffset
+{
+    float distToGo;  // along-course distance to the threshold (> 0 before it)
+    float cross;     // lateral offset from the centreline (> 0 = right of course)
+};
+
+CourseOffset OffsetFromCourse(const AircraftState::_position& pos, const Aircraft::ILSTarget& ils)
+{
+    const float rad = ils.localiserHeadingDeg * kDegToRad;
+    const float dx = pos.Lat - ils.thresholdX;
+    const float dy = pos.Long - ils.thresholdY;
+    // Screen axes: x right, y down, heading 0 = up. Course direction (sin, -cos);
+    // its right-hand normal is (cos, sin).
+    const float along = dx * std::sin(rad) - dy * std::cos(rad);
+    const float cross = dx * std::cos(rad) + dy * std::sin(rad);
+    return {-along, cross};
+}
+}  // namespace
+
 void Aircraft::UpdateILS()
 {
-    const auto& ils = *mILSTarget;
-    const float kPi = 3.14159265f;
+    // Localiser tracking: intercept angle proportional to lateral offset
+    static constexpr float kInterceptDegPerPx = 1.5f;
+    static constexpr float kMaxInterceptDeg = 30.f;
+    // Established when nearly on the centreline and course
+    static constexpr float kEstablishedCrossPx = 5.f;
+    static constexpr float kEstablishedHeadingDeg = 10.f;
+    // Touchdown window
+    static constexpr float kTouchdownDistPx = 22.f;
+    static constexpr float kTouchdownCrossPx = 8.f;
+    // Glideslope descent (~1.96 FL/s at approach speed) nearly equals the max vertical rate,
+    // so an aircraft slightly high can barely catch up; allow some margin at touchdown.
+    static constexpr float kTouchdownMaxFL = 8.f;
+    // Go-around: climb to FL030 on runway heading
+    static constexpr unsigned int kMissedApproachFL = 30U;
 
-    // Steer to localiser heading at all times while on ILS
-    SetTargetHeading(ils.localiserHeadingDeg);
+    const ILSTarget ils = *mILSTarget;
+    const CourseOffset off = OffsetFromCourse(mState.position, ils);
 
-    const float dx = mState.position.Lat - ils.thresholdX;
-    const float dy = mState.position.Long - ils.thresholdY;
-    const float dist = std::sqrt(dx * dx + dy * dy);
-
-    if (mApproachMode == ApproachMode::Intercepting)
+    if (off.distToGo < 0.f)
     {
-        // Transition to glideslope once roughly aligned with the localiser
-        float headingErr =
-            fabsf(fmodf((mState.heading - ils.localiserHeadingDeg + 540.f), 360.f) - 180.f);
-        if (headingErr < 20.f && dist > 15.f)
-            mApproachMode = ApproachMode::OnGlideslope;
+        // Passed the threshold without landing: go around
+        CancelILS();
+        SetTargetHeading(ils.localiserHeadingDeg);
+        SetTargetFlightLevel(std::max(GetTargetFlightLevel(), kMissedApproachFL));
+        return;
     }
+
+    const float correction =
+        std::clamp(off.cross * kInterceptDegPerPx, -kMaxInterceptDeg, kMaxInterceptDeg);
+    SetTargetHeading(ils.localiserHeadingDeg - correction);
+
+    if (mApproachMode == ApproachMode::Intercepting &&
+        fabsf(off.cross) < kEstablishedCrossPx &&
+        HeadingDiff(mState.heading, ils.localiserHeadingDeg) < kEstablishedHeadingDeg)
+    {
+        mApproachMode = ApproachMode::OnGlideslope;
+    }
+
+    // Cleared ILS: descend with the glideslope from clearance onward, never climb to meet it
+    mTargetState.flightLevel =
+        std::min(mTargetState.flightLevel, off.distToGo * ils.glideslopeRatioFLperPx);
 
     if (mApproachMode == ApproachMode::OnGlideslope)
     {
-        // Descend along the 3° glideslope: target FL is proportional to distance
-        mTargetState.flightLevel = std::max(0.f, dist * ils.glideslopeRatioFLperPx);
-
-        if (dist < 22.f && mState.flightLevel <= 5.f)
+        if (off.distToGo < kTouchdownDistPx && fabsf(off.cross) < kTouchdownCrossPx &&
+            mState.flightLevel <= kTouchdownMaxFL)
             mApproachMode = ApproachMode::Landed;
     }
 }
@@ -200,12 +252,24 @@ const AircraftPerformance& Aircraft::GetPerf() const
     return GetPerformance(mType);
 }
 
-void Aircraft::ArmILS(const ILSTarget& ils)
+bool Aircraft::ArmILS(const ILSTarget& ils)
 {
+    // Must be heading broadly toward the runway, inside the capture cone
+    static constexpr float kMaxInterceptAngleDeg = 90.f;
+    static constexpr float kMinDistToGoPx = 30.f;
+
+    const CourseOffset off = OffsetFromCourse(mState.position, ils);
+    if (off.distToGo < kMinDistToGoPx || off.distToGo > ils.captureRangePx) return false;
+    if (fabsf(off.cross) > off.distToGo * std::tan(ils.captureHalfAngleDeg * kDegToRad))
+        return false;
+    if (HeadingDiff(mState.heading, ils.localiserHeadingDeg) > kMaxInterceptAngleDeg)
+        return false;
+
     mILSTarget = ils;
     mApproachMode = ApproachMode::Intercepting;
     // Reduce to approach speed for this aircraft type
     SetTargetSpeed(GetPerf().approachSpeedKt * kSpeedKtToInternal);
+    return true;
 }
 
 void Aircraft::CancelILS()

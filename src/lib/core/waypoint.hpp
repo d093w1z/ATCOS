@@ -19,5 +19,28 @@ inline constexpr std::array<Waypoint, 5> kWaypoints{{
 }};
 
 // Returns a pointer into kWaypoints, or nullptr if name not found.
-// Comparison is case-insensitive; caller should uppercase before calling.
+// Comparison is exact; caller should uppercase before calling.
 const Waypoint* FindWaypoint(std::string_view name);
+
+struct Runway
+{
+    std::string_view id;     // designator, e.g. "27"
+    float thresholdX, thresholdY;  // touchdown end (screen px)
+    float headingDeg;        // landing heading
+};
+
+// RWY 09/27 runs east-west through the airport at (300, 280). Landing on 27 means flying
+// west, so its threshold is the EAST end; the 27 approach comes in from the east.
+inline constexpr std::array<Runway, 2> kRunways{{
+    {"27", 340.f, 280.f, 270.f},
+    {"09", 260.f, 280.f, 90.f},
+}};
+
+// ILS capture zone: a cone opening from the threshold back along the approach course.
+// Shared by the ILS clearance check and the radar display.
+inline constexpr float kIlsCaptureRangePx = 200.f;
+inline constexpr float kIlsCaptureHalfAngleDeg = 20.f;
+// 3° glideslope in FL per px of distance to the threshold
+inline constexpr float kGlideslopeFLPerPx = 0.21f;
+
+const Runway* FindRunway(std::string_view id);

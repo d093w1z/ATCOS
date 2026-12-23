@@ -10,14 +10,7 @@ static constexpr float kPi = 3.14159265f;
 static constexpr sf::Vector2f kAirportCenter{300.f, 280.f};
 static constexpr float kCtrRadius = 220.f;  // CTR boundary radius
 
-// Runway 09/27 geometry
-static constexpr sf::Vector2f kRwy27Threshold{260.f, 280.f};  // landing hdg 270°
-static constexpr sf::Vector2f kRwy09Threshold{340.f, 280.f};  // landing hdg  90°
-static constexpr float kRunwayHalfLen = 40.f;
 static constexpr float kRunwayHalfWidth = 4.f;
-
-static constexpr float kIlsConeLen = 130.f;
-static constexpr float kIlsConeHalfAngleDeg = 15.f;
 
 static sf::Color ctrColor{30, 80, 50, 120};
 static sf::Color waypointColor{60, 120, 80, 180};
@@ -115,8 +108,8 @@ void AirspaceShape::Initialize(sf::Vector2f /*windowSize*/)
     // Runway stripes
     // RWY 09/27 is horizontal. Draw a thin rectangle as line pairs.
     const float rwy_y = kAirportCenter.y;
-    const float rwy_x0 = kRwy27Threshold.x;
-    const float rwy_x1 = kRwy09Threshold.x;
+    const float rwy_x0 = kRunways[1].thresholdX;  // west end (RWY 09 threshold)
+    const float rwy_x1 = kRunways[0].thresholdX;  // east end (RWY 27 threshold)
 
     // Centre line
     mRunway.append({{rwy_x0, rwy_y - kRunwayHalfWidth}, runwayColor});
@@ -146,8 +139,9 @@ void AirspaceShape::Initialize(sf::Vector2f /*windowSize*/)
     mRunway.append({{kAirportCenter.x, kAirportCenter.y - s}, {120, 180, 130, 200}});
 
     // ILS cones for RWY27 and RWY09
-    AppendIlsCone(mIlsCones, kRwy27Threshold, 270.f, kIlsConeLen, kIlsConeHalfAngleDeg, ilsColor);
-    AppendIlsCone(mIlsCones, kRwy09Threshold, 90.f, kIlsConeLen, kIlsConeHalfAngleDeg, ilsColor);
+    for (const auto& rwy : kRunways)
+        AppendIlsCone(mIlsCones, {rwy.thresholdX, rwy.thresholdY}, rwy.headingDeg,
+                      kIlsCaptureRangePx, kIlsCaptureHalfAngleDeg, ilsColor);
 
     // Waypoint markers: cross (+) for each fix
     constexpr float crossArm = 5.f;
@@ -172,14 +166,14 @@ void AirspaceShape::Initialize(sf::Vector2f /*windowSize*/)
         rwy27Label.setString("27");
         rwy27Label.setCharacterSize(9);
         rwy27Label.setFillColor({80, 150, 90, 180});
-        rwy27Label.setPosition({rwy_x0 - 18.f, rwy_y - 14.f});
+        rwy27Label.setPosition({rwy_x1 + 4.f, rwy_y - 14.f});
         mLabels.push_back(std::move(rwy27Label));
 
         sf::Text rwy09Label(mFont);
         rwy09Label.setString("09");
         rwy09Label.setCharacterSize(9);
         rwy09Label.setFillColor({80, 150, 90, 180});
-        rwy09Label.setPosition({rwy_x1 + 4.f, rwy_y - 14.f});
+        rwy09Label.setPosition({rwy_x0 - 18.f, rwy_y - 14.f});
         mLabels.push_back(std::move(rwy09Label));
     }
 }

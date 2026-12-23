@@ -8,6 +8,7 @@
 #define AIRCRAFT_HPP
 
 #include "aircraft_type.hpp"
+#include "waypoint.hpp"
 
 class SquawkCode
 {
@@ -87,6 +88,8 @@ class Aircraft
         float localiserHeadingDeg;    // heading aircraft fly on approach
         float thresholdX, thresholdY; // touchdown point (screen px)
         float glideslopeRatioFLperPx; // FL per px from threshold (~0.21 for 3° slope)
+        float captureRangePx = kIlsCaptureRangePx;
+        float captureHalfAngleDeg = kIlsCaptureHalfAngleDeg;
     };
 
     Aircraft();
@@ -100,8 +103,9 @@ class Aircraft
     [[nodiscard]] AircraftType GetType() const;
     [[nodiscard]] const AircraftPerformance& GetPerf() const;
 
-    // ILS approach
-    void ArmILS(const ILSTarget& ils);
+    // ILS approach. Returns false (and changes nothing) unless the aircraft is inside the
+    // capture cone and heading roughly toward the runway.
+    [[nodiscard]] bool ArmILS(const ILSTarget& ils);
     void CancelILS();
     [[nodiscard]] bool IsOnILS() const;
     [[nodiscard]] bool IsLanded() const;

@@ -21,10 +21,6 @@ static constexpr unsigned int kMaxAircraft = 8;
 static constexpr float kToKnots = 15.f;
 static constexpr float kFromKnots = 1.f / kToKnots;
 
-// ILS targets for the two runway ends at ATCOS aerodrome (screen-px geometry)
-static const Aircraft::ILSTarget kIls27{270.f, 260.f, 280.f, 0.21f};
-static const Aircraft::ILSTarget kIls09{90.f, 340.f, 280.f, 0.21f};
-
 // Available aircraft types with spawn weights (heavier types spawn less often)
 static const AircraftType kSpawnTypes[] = {
     AircraftType::B737, AircraftType::B737,
@@ -221,25 +217,21 @@ void RadarControl::Update(float dt)
                     }
 
                     case CommandType::Ils: {
-                        bool found = false;
-                        if (pc.strValue == "27")
+                        const Runway* rwy = FindRunway(pc.strValue);
+                        if (!rwy)
                         {
-                            it->second->ArmILS(kIls27);
-                            found = true;
+                            mCommandInput->SetFeedback("Unknown runway: " + pc.strValue);
                         }
-                        else if (pc.strValue == "09")
-                        {
-                            it->second->ArmILS(kIls09);
-                            found = true;
-                        }
-                        if (found)
+                        else if (it->second->ArmILS({rwy->headingDeg, rwy->thresholdX,
+                                                     rwy->thresholdY, kGlideslopeFLPerPx}))
                         {
                             if (shape) shape->ClearWaypoint();
                             mCommandInput->SetFeedback("ILS RWY" + pc.strValue + " " + sqwk);
                         }
                         else
                         {
-                            mCommandInput->SetFeedback("Unknown runway: " + pc.strValue);
+                            mCommandInput->SetFeedback("Unable ILS " + pc.strValue + ": " + sqwk +
+                                                       " not inside the approach cone");
                         }
                         break;
                     }
