@@ -1,4 +1,8 @@
 include(FetchContent)
+
+# Only the Graphics module (and its Window/System deps) is used
+set(SFML_BUILD_AUDIO OFF)
+set(SFML_BUILD_NETWORK OFF)
 FetchContent_Declare(SFML
     GIT_REPOSITORY https://github.com/SFML/SFML.git
     GIT_TAG 3.0.1
