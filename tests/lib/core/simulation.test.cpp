@@ -1,0 +1,219 @@
+#include <gtest/gtest.h>
+
+#include "core/simulation.hpp"
+
+namespace
+{
+constexpr Vec2 kSector{600.f, 500.f};
+
+Aircraft MakeAc(float x, float y, float hdg, unsigned int fl, float kt = 180.f)
+{
+    Aircraft a;
+    a.SetPosition(x, y);
+    a.SetHeading(hdg);
+    a.SetTargetHeading(hdg);
+    a.SetSpeed(kt * kSpeedKtToInternal);
+    a.SetTargetSpeed(kt * kSpeedKtToInternal);
+    a.SetFlightLevel(fl);
+    a.SetTargetFlightLevel(fl);
+    return a;
+}
+
+void Advance(Simulation& sim, float seconds)
+{
+    constexpr float dt = 0.05f;
+    for (float t = 0.f; t < seconds; t += dt) sim.Update(dt);
+}
+}  // namespace
+
+// ─── Spawning ────────────────────────────────────────────────────────────────
+
+TEST(Simulation, ResetSpawnsOpeningTraffic)
+{
+    Simulation sim(kSector, 1);
+    sim.Reset();
+    EXPECT_EQ(sim.GetAircraft().size(), static_cast<std::size_t>(Simulation::kInitialAircraft));
+    EXPECT_EQ(sim.GetSession().score, 0);
+}
+
+TEST(Simulation, SameSeedSameTraffic)
+{
+    Simulation a(kSector, 42), b(kSector, 42);
+    a.Reset();
+    b.Reset();
+    ASSERT_EQ(a.GetAircraft().size(), b.GetAircraft().size());
+    for (auto ia = a.GetAircraft().begin(), ib = b.GetAircraft().begin();
+         ia != a.GetAircraft().end(); ++ia, ++ib)
+    {
+        EXPECT_EQ(ia->first, ib->first);
+        EXPECT_FLOAT_EQ(ia->second.GetPosition().x, ib->second.GetPosition().x);
+        EXPECT_EQ(ia->second.GetFlightLevel(), ib->second.GetFlightLevel());
+    }
+}
+
+TEST(Simulation, SpawnRespectsAircraftCap)
+{
+    Simulation sim(kSector, 7);
+    while (sim.SpawnAircraft()) {}
+    EXPECT_LE(sim.GetAircraft().size(), Simulation::kMaxAircraft);
+}
+
+TEST(Simulation, SpawnsAreClearOfEachOther)
+{
+    for (unsigned int seed = 0; seed < 50; ++seed)
+    {
+        Simulation sim(kSector, seed);
+        while (sim.SpawnAircraft()) {}
+        sim.Update(0.f);  // evaluate separation without moving anything
+        for (const auto& [squawk, ac] : sim.GetAircraft())
+        {
+            EXPECT_FALSE(sim.IsInConflict(squawk)) << "seed " << seed;
+            EXPECT_FALSE(sim.IsInProximity(squawk)) << "seed " << seed;
+        }
+    }
+}
+
+TEST(Simulation, SpawnedAircraftHeadForTheSector)
+{
+    Simulation sim(kSector, 3);
+    ASSERT_TRUE(sim.SpawnAircraft());
+    const Aircraft& ac = sim.GetAircraft().begin()->second;
+    ASSERT_TRUE(ac.GetWaypoint().has_value());
+    // Flying toward its exit gate: initial heading within the spawn deviation of the bearing
+    EXPECT_LE(HeadingDiff(ac.GetHeading(), BearingDeg(ac.GetPosition(), *ac.GetWaypoint())),
+              20.5f);
+}
+
+// ─── Commands ────────────────────────────────────────────────────────────────
+
+TEST(Simulation, ExecuteUnknownAircraft)
+{
+    Simulation sim(kSector, 1);
+    EXPECT_EQ(sim.Execute("1234 HDG 090"), "No aircraft: 1234");
+}
+
+TEST(Simulation, ExecuteReportsParseErrors)
+{
+    Simulation sim(kSector, 1);
+    EXPECT_NE(sim.Execute("1234 XYZ 1").find("Unknown command"), std::string::npos);
+}
+
+TEST(Simulation, HeadingCancelsDirectTo)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(300.f, 250.f, 0.f, 100U));
+    sim.Execute("1234 DCT ALPHA");
+    ASSERT_TRUE(sim.Find(SquawkCode("1234"))->GetWaypoint().has_value());
+
+    EXPECT_EQ(sim.Execute("1234 HDG 090"), "HDG 1234 -> 90");
+    const Aircraft* ac = sim.Find(SquawkCode("1234"));
+    EXPECT_FALSE(ac->GetWaypoint().has_value());
+    EXPECT_FLOAT_EQ(ac->GetTargetHeading(), 90.f);
+}
+
+TEST(Simulation, SpeedAndLevelKeepDirectTo)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(300.f, 250.f, 0.f, 100U));
+    sim.Execute("1234 DCT ALPHA");
+    sim.Execute("1234 SPD 200");
+    sim.Execute("1234 FL 60");
+    const Aircraft* ac = sim.Find(SquawkCode("1234"));
+    EXPECT_TRUE(ac->GetWaypoint().has_value());
+    EXPECT_EQ(ac->GetTargetFlightLevel(), 60U);
+    EXPECT_NEAR(ac->GetTargetSpeed() * kSpeedInternalToKt, 200.f, 0.01f);
+}
+
+TEST(Simulation, DirectToFlysToTheFixAndReleases)
+{
+    Simulation sim(kSector, 1);
+    const Waypoint* alpha = FindWaypoint("ALPHA");
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(300.f, 250.f, 180.f, 100U));
+    sim.Execute("1234 DCT ALPHA");
+
+    float closest = 1e9f;
+    for (int i = 0; i < 600 && sim.Find(SquawkCode("1234"))->GetWaypoint(); ++i)
+    {
+        sim.Update(0.05f);
+        closest = std::min(closest, Distance(sim.Find(SquawkCode("1234"))->GetPosition(),
+                                             {alpha->x, alpha->y}));
+    }
+    EXPECT_FALSE(sim.Find(SquawkCode("1234"))->GetWaypoint().has_value());
+    EXPECT_LT(closest, 20.f);
+}
+
+TEST(Simulation, HandoffRejectedInsideSector)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(300.f, 250.f, 0.f, 100U));
+    EXPECT_NE(sim.Execute("1234 HND").find("Unable"), std::string::npos);
+    EXPECT_NE(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.GetSession().score, 0);
+}
+
+TEST(Simulation, HandoffNearBoundaryScores)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(560.f, 250.f, 90.f, 100U));
+    EXPECT_EQ(sim.Execute("1234 HND"), "HND 1234 -> CTR");
+    EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.GetSession().score, 1);
+}
+
+// ─── Exits, landings, conflicts ──────────────────────────────────────────────
+
+TEST(Simulation, ExitingTheSectorScoresAHandoff)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(590.f, 250.f, 90.f, 100U, 250.f));
+    Advance(sim, 5.f);
+    EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.GetSession().score, 1);
+}
+
+TEST(Simulation, LandingScoresThree)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(500.f, 280.f, 270.f, 30U, 140.f));
+    EXPECT_EQ(sim.Execute("1234 ILS 27"), "ILS RWY27 1234");
+    Advance(sim, 40.f);
+    EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.GetSession().score, 3);
+}
+
+TEST(Simulation, IlsRejectedOutsideCone)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(300.f, 100.f, 270.f, 30U));
+    EXPECT_NE(sim.Execute("1234 ILS 27").find("Unable ILS"), std::string::npos);
+    EXPECT_FALSE(sim.Find(SquawkCode("1234"))->IsOnILS());
+}
+
+TEST(Simulation, SustainedConflictCostsStrikesAndEndsGame)
+{
+    Simulation sim(kSector, 1);
+    // Two stationary aircraft on top of each other
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(300.f, 250.f, 0.f, 100U, 0.f));
+    sim.AddAircraft(SquawkCode("2000"), MakeAc(310.f, 250.f, 0.f, 100U, 0.f));
+
+    Advance(sim, GameSession::ConflictStrikeThreshold + 0.1f);
+    EXPECT_TRUE(sim.HasConflict());
+    EXPECT_EQ(sim.GetSession().strikes, 1);
+
+    Advance(sim, 2 * GameSession::ConflictStrikeThreshold + 0.1f);
+    EXPECT_EQ(sim.GetSession().state, GameState::GameOver);
+}
+
+TEST(Simulation, FrozenAfterGameOver)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(300.f, 250.f, 0.f, 100U, 0.f));
+    sim.AddAircraft(SquawkCode("2000"), MakeAc(310.f, 250.f, 0.f, 100U, 0.f));
+    sim.AddAircraft(SquawkCode("3000"), MakeAc(100.f, 100.f, 90.f, 200U, 200.f));
+    Advance(sim, 3 * GameSession::ConflictStrikeThreshold + 0.5f);
+    ASSERT_EQ(sim.GetSession().state, GameState::GameOver);
+
+    const Vec2 before = sim.Find(SquawkCode("3000"))->GetPosition();
+    Advance(sim, 5.f);
+    EXPECT_FLOAT_EQ(sim.Find(SquawkCode("3000"))->GetPosition().x, before.x);
+}
