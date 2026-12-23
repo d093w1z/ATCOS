@@ -1,6 +1,5 @@
 #pragma once
 #include <map>
-#include <memory>
 #include <vector>
 
 #include "aircraft.hpp"
@@ -28,9 +27,9 @@ class ConflictDetector
    public:
     explicit ConflictDetector(SeparationMinima minima = {});
 
-    [[nodiscard]] std::vector<ConflictPair> Detect(
-        const std::map<SquawkCode, std::shared_ptr<Aircraft>>& entities) const;
 
-   private:
-    static float HorizontalDistance(const Aircraft& a, const Aircraft& b);
+    [[nodiscard]] std::vector<ConflictPair> Detect(
+        const std::map<SquawkCode, Aircraft>& entities) const;
+
+    [[nodiscard]] const SeparationMinima& GetMinima() const { return mMinima; }
 };

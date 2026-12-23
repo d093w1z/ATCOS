@@ -1,10 +1,7 @@
 #include <gtest/gtest.h>
 #include "core/aircraft.hpp"
 
-struct PhysicsAircraft : Aircraft
-{
-    void update() override {}
-};
+using PhysicsAircraft = Aircraft;
 
 static PhysicsAircraft MakeAc(float x = 0.f, float y = 0.f, float hdg = 0.f,
                                float spd = 0.f, unsigned int fl = 0U)
@@ -114,8 +111,8 @@ TEST(AircraftPhysics, MovesNorthAtHeading0)
     auto a = MakeAc(100.f, 100.f, 0.f, 10.f);
     a.SetTargetHeading(0.f);
     a.Update(1.0f);
-    EXPECT_NEAR(a.GetPosition().Lat, 100.f, 0.1f);   // no x movement
-    EXPECT_NEAR(a.GetPosition().Long, 90.f, 0.1f);   // y decreases (screen north)
+    EXPECT_NEAR(a.GetPosition().x, 100.f, 0.1f);   // no x movement
+    EXPECT_NEAR(a.GetPosition().y, 90.f, 0.1f);   // y decreases (screen north)
 }
 
 TEST(AircraftPhysics, MovesEastAtHeading90)
@@ -123,8 +120,8 @@ TEST(AircraftPhysics, MovesEastAtHeading90)
     auto a = MakeAc(100.f, 100.f, 90.f, 10.f);
     a.SetTargetHeading(90.f);
     a.Update(1.0f);
-    EXPECT_NEAR(a.GetPosition().Lat, 110.f, 0.1f);   // x increases
-    EXPECT_NEAR(a.GetPosition().Long, 100.f, 0.1f);  // no y movement
+    EXPECT_NEAR(a.GetPosition().x, 110.f, 0.1f);   // x increases
+    EXPECT_NEAR(a.GetPosition().y, 100.f, 0.1f);  // no y movement
 }
 
 TEST(AircraftPhysics, MovesSouthAtHeading180)
@@ -132,8 +129,8 @@ TEST(AircraftPhysics, MovesSouthAtHeading180)
     auto a = MakeAc(100.f, 100.f, 180.f, 10.f);
     a.SetTargetHeading(180.f);
     a.Update(1.0f);
-    EXPECT_NEAR(a.GetPosition().Lat, 100.f, 0.1f);   // no x movement
-    EXPECT_NEAR(a.GetPosition().Long, 110.f, 0.1f);  // y increases
+    EXPECT_NEAR(a.GetPosition().x, 100.f, 0.1f);   // no x movement
+    EXPECT_NEAR(a.GetPosition().y, 110.f, 0.1f);  // y increases
 }
 
 TEST(AircraftPhysics, MovesWestAtHeading270)
@@ -141,16 +138,16 @@ TEST(AircraftPhysics, MovesWestAtHeading270)
     auto a = MakeAc(100.f, 100.f, 270.f, 10.f);
     a.SetTargetHeading(270.f);
     a.Update(1.0f);
-    EXPECT_NEAR(a.GetPosition().Lat, 90.f, 0.1f);    // x decreases
-    EXPECT_NEAR(a.GetPosition().Long, 100.f, 0.1f);  // no y movement
+    EXPECT_NEAR(a.GetPosition().x, 90.f, 0.1f);    // x decreases
+    EXPECT_NEAR(a.GetPosition().y, 100.f, 0.1f);  // no y movement
 }
 
 TEST(AircraftPhysics, ZeroSpeedDoesNotMove)
 {
     auto a = MakeAc(50.f, 50.f, 45.f, 0.f);
     a.Update(5.0f);
-    EXPECT_FLOAT_EQ(a.GetPosition().Lat, 50.f);
-    EXPECT_FLOAT_EQ(a.GetPosition().Long, 50.f);
+    EXPECT_FLOAT_EQ(a.GetPosition().x, 50.f);
+    EXPECT_FLOAT_EQ(a.GetPosition().y, 50.f);
 }
 
 // ─── Flight level ─────────────────────────────────────────────────────────────

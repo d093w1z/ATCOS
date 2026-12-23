@@ -1,13 +1,10 @@
-#include <functional>
+#pragma once
 #include <iostream>
 #include <optional>
 #include <string>
-#include <vector>
-
-#ifndef AIRCRAFT_HPP
-#define AIRCRAFT_HPP
 
 #include "aircraft_type.hpp"
+#include "geometry.hpp"
 #include "waypoint.hpp"
 
 class SquawkCode
@@ -50,37 +47,24 @@ class SquawkCode
 struct AircraftState
 {
     SquawkCode squawkCode;
-    float speed = 0;
-    float heading = 0;
-    float flightLevel = 0;  // stored as float for smooth interpolation; exposed as uint via API
-    struct _position
-    {
-        float Lat = 0;
-        float Long = 0;
-    } position;
+    float speed = 0;        // internal px/s (see kSpeedKtToInternal)
+    float heading = 0;      // degrees, [0, 360)
+    float flightLevel = 0;  // float for smooth interpolation; exposed as uint via the API
+    Vec2 position;          // screen px
 };
 
 struct AircraftTargetState
 {
     float speed = 0;
     float heading = 0;
-    float flightLevel = 0;  // float internally; set/get via unsigned int API
+    float flightLevel = 0;
 };
 
+// One aircraft's flight model and autopilot. A plain value type: copy it to predict
+// its future path.
 class Aircraft
 {
    public:
-    AircraftState mState;
-    AircraftTargetState mTargetState;
-    std::vector<std::function<void(const AircraftState&)>> m_onStateChanged;
-
-    void NotifyStateChanged()
-    {
-        update();
-    }
-
-   public:
-    // ILS approach state (set by game layer via ArmILS)
     enum class ApproachMode { None, Intercepting, OnGlideslope, Landed };
 
     struct ILSTarget
@@ -92,19 +76,24 @@ class Aircraft
         float captureHalfAngleDeg = kIlsCaptureHalfAngleDeg;
     };
 
-    Aircraft();
-    virtual ~Aircraft() = default;
-
+    // Advance the autopilot and flight model by dt seconds
     void Update(float dt);
-    virtual void update() = 0;
 
     // Aircraft type and performance
     void SetType(AircraftType t);
     [[nodiscard]] AircraftType GetType() const;
     [[nodiscard]] const AircraftPerformance& GetPerf() const;
 
+    // Controller instruction: fly this heading, cancelling any direct-to or ILS clearance
+    void AssignHeading(float deg);
+
+    // Direct-to: steer toward a point until within arrival radius. Cancels ILS.
+    void SetWaypoint(Vec2 point);
+    void ClearWaypoint();
+    [[nodiscard]] const std::optional<Vec2>& GetWaypoint() const;
+
     // ILS approach. Returns false (and changes nothing) unless the aircraft is inside the
-    // capture cone and heading roughly toward the runway.
+    // capture cone and heading roughly toward the runway. Cancels direct-to.
     [[nodiscard]] bool ArmILS(const ILSTarget& ils);
     void CancelILS();
     [[nodiscard]] bool IsOnILS() const;
@@ -132,14 +121,17 @@ class Aircraft
     void SetTargetFlightLevel(unsigned int);
     [[nodiscard]] unsigned int GetTargetFlightLevel() const;
 
-    void SetPosition(float, float);
-    [[nodiscard]] const AircraftState::_position& GetPosition() const;
+    void SetPosition(float x, float y);
+    [[nodiscard]] Vec2 GetPosition() const;
 
    private:
+    AircraftState mState;
+    AircraftTargetState mTargetState;
     AircraftType mType = AircraftType::B737;
     ApproachMode mApproachMode = ApproachMode::None;
     std::optional<ILSTarget> mILSTarget;
+    std::optional<Vec2> mWaypoint;
 
+    void UpdateWaypoint();
     void UpdateILS();
 };
-#endif

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "geometry.hpp"
+
 static const AircraftPerformance kTable[kAircraftTypeCount] = {
     // icaoCode  wtc  minKt  maxKt  appKt  maxFL  bankDeg
     {"B777", "H", 160.f, 320.f, 145.f, 430U, 30.f},
@@ -26,7 +28,6 @@ float ComputeTurnRate(float speedInternalPxs, float maxBankDeg)
     //   1 px/s visual = 1852 m/nm / 15 px/nm / 15 compression = 8.23 m/s
     static constexpr float kPxToMs = 8.23f;
     static constexpr float kG = 9.81f;
-    static constexpr float kPi = 3.14159265f;
     static constexpr float kTimeCompression = 15.f;
 
     const float tasMs = speedInternalPxs * kPxToMs;

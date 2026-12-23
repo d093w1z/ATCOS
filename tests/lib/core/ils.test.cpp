@@ -5,14 +5,9 @@
 
 namespace
 {
-struct IlsAircraft : Aircraft
+Aircraft MakeAc(float x, float y, float hdg, unsigned int fl)
 {
-    void update() override {}
-};
-
-IlsAircraft MakeAc(float x, float y, float hdg, unsigned int fl)
-{
-    IlsAircraft a;
+    Aircraft a;
     a.SetPosition(x, y);
     a.SetHeading(hdg);
     a.SetTargetHeading(hdg);

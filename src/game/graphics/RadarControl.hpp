@@ -1,6 +1,7 @@
 #pragma once
+#include <map>
 #include <memory>
-#include <random>
+#include <optional>
 
 #include "AircraftShape.hpp"
 #include "AirspaceShape.hpp"
@@ -8,21 +9,20 @@
 #include "GameOverlay.hpp"
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
-#include "core/conflict_detector.hpp"
-#include "core/radar.hpp"
-#include "game_session.hpp"
+#include "core/simulation.hpp"
 
-class RadarControl : public Radar
+// The radar scope: turns player input into simulation commands and simulation state into
+// drawables. All game rules live in Simulation.
+class RadarControl
 {
    public:
     RadarControl();
-    ~RadarControl() = default;
 
     void AddRenderEngine(std::shared_ptr<RenderEngine> re);
+    // Lay out widgets for the window and start a new game
     void SetWindowSize(unsigned int width, unsigned int height);
 
-    void Update(float dt) override;
-    void DrawEntities();
+    void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);
     // Continuous (held-key) controls; call once per frame while the window has focus
     void UpdateHeldKeys(float dt);
@@ -31,34 +31,27 @@ class RadarControl : public Radar
     void Reset();
 
    private:
+    Simulation mSim;
+    std::map<SquawkCode, std::shared_ptr<AircraftShape>> mShapes;
+    std::optional<SquawkCode> mSelected;
+
     std::shared_ptr<RenderEngine> mRenderEngine;
-    std::shared_ptr<AircraftShape> mSelected;
     std::shared_ptr<CommandInput> mCommandInput;
     std::shared_ptr<GameOverlay> mGameOverlay;
     std::shared_ptr<RadarBackground> mRadarBackground;
     std::shared_ptr<AirspaceShape> mAirspaceShape;
 
-    ConflictDetector mConflictDetector;
-    // 1.5× the standard minima — aircraft within this zone get an amber warning.
-    // Also the clearance a newly spawned aircraft must have from existing traffic.
-    static constexpr SeparationMinima kProximityMinima{67.5f, 15U};
-    ConflictDetector mProximityDetector{kProximityMinima};
-    GameSession mSession;
-
-    std::mt19937 mRng{std::random_device{}()};
-    unsigned int mNextSquawk = 0;
-    sf::Vector2f mWindowSize{600.f, 500.f};
-
-    // Heading drag state (Endless ATC-style click-drag control)
+    // Heading drag state (click-drag from an aircraft to point it)
     bool mDragging = false;
     bool mSwallowRestartChar = false;
     sf::Vector2f mDragWorldPos;
     std::shared_ptr<sf::VertexArray> mHeadingDragLine;
 
-    // Predictive path trace for selected aircraft
+    // Predictive path trace for the selected aircraft
     std::shared_ptr<sf::VertexArray> mPredictivePath;
 
-    void DrawPredictivePath();
-
-    void SpawnAircraft();
+    [[nodiscard]] Aircraft* Selected();
+    void Deselect();
+    void SyncShapes();
+    void DrawPredictivePath(const Aircraft& aircraft);
 };

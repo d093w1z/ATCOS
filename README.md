@@ -64,21 +64,32 @@ Scoring: +1 for each aircraft that leaves the sector safely, +3 for each landing
 
 ## Architecture
 
+The game is split into a simulation library with no graphics dependency and a thin
+SFML front end:
+
 ```
 src/
-├── lib/core/      ATCOS_lib: simulation only, no SFML dependency, unit-tested
-│   ├── aircraft        flight model, ILS autopilot, squawk codes
+├── lib/core/      ATCOS_lib: the game world, no SFML, fully unit-tested
+│   ├── simulation      traffic, spawning, command execution, separation, scoring
+│   ├── aircraft        flight model and autopilot (direct-to, ILS); a plain value type
 │   ├── aircraft_type   performance table and turn-rate model
 │   ├── command_parser  text command → ParsedCommand
 │   ├── conflict_detector  pairwise separation check
-│   └── waypoint        airspace data (fixes, runways)
+│   ├── game_session    score, strikes, spawn timer
+│   ├── waypoint        airspace data (fixes, runways, ILS)
+│   └── geometry        screen-space vector and heading math
 ├── game/          ATCOS executable (SFML)
 │   ├── atcos           app root and main loop
-│   ├── game_session    score, strikes, spawn timer
-│   └── graphics/       radar display, input handling, HUD
+│   └── graphics/       RadarControl (input → Simulation, Simulation → drawables), HUD
 └── utils/         logging (spdlog), config (toml++), timers
 tests/             GoogleTest suites for the core library
 ```
+
+Each frame, `RadarControl` advances the `Simulation`, sends it any typed command, and
+then syncs one `AircraftShape` per aircraft from the simulation state. Rendering never
+changes game state. Because `Aircraft` is a value type, the predicted path for the
+selected aircraft comes from flying a copy forward with the real flight model, so it
+also shows direct-to turns and ILS intercepts.
 
 Libraries: [SFML](https://www.sfml-dev.org/), [spdlog](https://github.com/gabime/spdlog),
 [toml++](https://github.com/marzer/tomlplusplus), [Tracy](https://github.com/wolfpld/tracy)

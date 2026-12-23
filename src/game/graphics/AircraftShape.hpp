@@ -2,39 +2,32 @@
 #include <SFML/Graphics.hpp>
 #include <chrono>
 #include <deque>
-#include <optional>
+#include <string>
+
 #include "core/aircraft.hpp"
 
-class AircraftShape : public Aircraft, public sf::Drawable
+// Radar blip, velocity vector, trail and data block for one aircraft. Holds no flight
+// state of its own: call Sync() each frame with the aircraft it represents.
+class AircraftShape : public sf::Drawable
 {
    public:
-    AircraftShape(const AircraftShape&);
-    explicit AircraftShape(float size = 8.f, float angleDeg = 90.f);
+    explicit AircraftShape(float size = 8.f);
 
-   public:
-    void Initialize();
-
-    std::string GetStateLabel() const;
-
-    bool ContainsPoint(const sf::Vector2f& point) const;
-    void SetSelected(bool state)
+    struct Highlight
     {
-        mSelected = state;
-        update();
-    }
+        bool selected = false;
+        bool conflict = false;
+        bool proximity = false;
+    };
 
-    void SetConflictAlert(bool flag);
-    void SetProximityAlert(bool flag);
-    void SetWaypoint(float x, float y);
-    void ClearWaypoint();
-    [[nodiscard]] bool HasWaypoint() const;
-    [[nodiscard]] sf::Vector2f GetWaypoint() const;
+    void Sync(const Aircraft& aircraft, Highlight highlight);
+
+    [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;
+
+    [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft);
 
    private:
     float mSize;
-
-    // mFont MUST be declared before any sf::Text member (SFML 3 construction order)
-    sf::Font mFont;
 
     sf::VertexArray mBody;           // diamond blip (5 vertices, LineStrip)
     sf::VertexArray mVelocityVector; // speed vector showing future position
@@ -48,10 +41,6 @@ class AircraftShape : public Aircraft, public sf::Drawable
         std::chrono::steady_clock::now();
 
     bool mSelected = false;
-    bool mConflictFlag = false;
-    bool mProximityFlag = false;
-    std::optional<sf::Vector2f> mWaypoint;
 
-    virtual void update() override;
-    virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
+    void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };

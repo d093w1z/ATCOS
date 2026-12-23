@@ -5,9 +5,6 @@
 
 #include "log.hpp"
 
-// Internal → displayed knots (15px/nm at 15× compression)
-static constexpr float kToKnots = 15.f;
-
 // Normal / proximity / conflict / selected colours
 static const sf::Color kColorNormal{0, 210, 120};
 static const sf::Color kColorProximity{255, 200, 50};
@@ -17,12 +14,25 @@ static const sf::Color kColorSelected{0, 200, 255};
 // Velocity vector: shows 8 visual seconds of future travel
 static constexpr float kVelVectorSecs = 8.f;
 
-void AircraftShape::Initialize()
+// One font shared by every aircraft (was reloaded from disk per spawn)
+static const sf::Font& LabelFont()
 {
-    if (!mFont.openFromFile("assets/DejaVuSansMono-Bold.ttf"))
-        throw std::runtime_error("Failed to load font for AircraftShape");
+    static const sf::Font font = [] {
+        sf::Font f;
+        if (!f.openFromFile("assets/DejaVuSansMono-Bold.ttf"))
+            throw std::runtime_error("Failed to load font for AircraftShape");
+        return f;
+    }();
+    return font;
+}
 
-    mLabel.setFont(mFont);
+AircraftShape::AircraftShape(float size)
+    : mSize(size),
+      mBody(sf::PrimitiveType::LineStrip, 5),
+      mVelocityVector(sf::PrimitiveType::Lines, 2),
+      mLeaderLine(sf::PrimitiveType::Lines, 2),
+      mLabel(LabelFont())
+{
     mLabel.setCharacterSize(11);
 
     mRing.setFillColor(sf::Color::Transparent);
@@ -31,21 +41,6 @@ void AircraftShape::Initialize()
     mRing.setOrigin(rb.getCenter());
 
     mDataBg.setOutlineThickness(0.5f);
-}
-
-AircraftShape::AircraftShape(float size, float /*angleDeg*/)
-    : mSize(size),
-      mBody(sf::PrimitiveType::LineStrip, 5),
-      mVelocityVector(sf::PrimitiveType::Lines, 2),
-      mLeaderLine(sf::PrimitiveType::Lines, 2),
-      mLabel(mFont)
-{
-    Initialize();
-}
-
-AircraftShape::AircraftShape(const AircraftShape& /*other*/) : mLabel(mFont)
-{
-    Initialize();
 }
 
 void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) const
@@ -59,15 +54,17 @@ void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
     if (mSelected) target.draw(mRing, states);
 }
 
-void AircraftShape::update()
+void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight)
 {
-    const sf::Vector2f center{GetPosition().Lat, GetPosition().Long};
+    mSelected = highlight.selected;
+    const Vec2 pos = aircraft.GetPosition();
+    const sf::Vector2f center{pos.x, pos.y};
 
     // Resolve display colour by priority: conflict > proximity > selected > normal
     sf::Color col;
-    if (mConflictFlag)
+    if (highlight.conflict)
         col = kColorConflict;
-    else if (mProximityFlag)
+    else if (highlight.proximity)
         col = kColorProximity;
     else if (mSelected)
         col = kColorSelected;
@@ -75,7 +72,7 @@ void AircraftShape::update()
         col = kColorNormal;
 
     // Trail dots (update every 120 ms using wall clock)
-    if (GetSpeed() > 0.f)
+    if (aircraft.GetSpeed() > 0.f)
     {
         auto now = std::chrono::steady_clock::now();
         auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - mTrailTimer).count();
@@ -105,22 +102,22 @@ void AircraftShape::update()
     for (int i = 0; i < 5; ++i) mBody[i].color = col;
 
     // Velocity vector (8-second speed arrow)
-    const float rad = GetHeading() * 3.14159265f / 180.f;
-    const sf::Vector2f dir{std::sin(rad), -std::cos(rad)};
-    const sf::Vector2f vecEnd = center + dir * GetSpeed() * kVelVectorSecs;
+    const Vec2 dir = HeadingVector(aircraft.GetHeading());
+    const sf::Vector2f vecEnd =
+        center + sf::Vector2f{dir.x, dir.y} * aircraft.GetSpeed() * kVelVectorSecs;
     mVelocityVector[0] = {center, {col.r, col.g, col.b, 180}};
     mVelocityVector[1] = {vecEnd, {col.r, col.g, col.b, 60}};
 
     // Selection ring
     mRing.setPosition(center);
     mRing.setOutlineColor({col.r, col.g, col.b, 160});
-    mRing.setOutlineThickness(mConflictFlag ? 2.f : 1.f);
+    mRing.setOutlineThickness(highlight.conflict ? 2.f : 1.f);
 
     // Data block — offset up-right from blip
     const sf::Vector2f labelOffset{14.f, -52.f};
     const sf::Vector2f labelPos = center + labelOffset;
 
-    mLabel.setString(GetStateLabel());
+    mLabel.setString(StateLabel(aircraft));
     mLabel.setFillColor(col);
     mLabel.setPosition(labelPos);
     mLabel.setOrigin({0.f, 0.f});
@@ -138,18 +135,19 @@ void AircraftShape::update()
     mLeaderLine[1] = {leaderEnd, {col.r, col.g, col.b, 50}};
 }
 
-std::string AircraftShape::GetStateLabel() const
+std::string AircraftShape::StateLabel(const Aircraft& aircraft)
 {
+    using ApproachMode = Aircraft::ApproachMode;
     std::ostringstream ss;
-    const int spd = static_cast<int>(GetSpeed() * kToKnots);
-    const int hdg = static_cast<int>(GetHeading());
-    const int thdg = static_cast<int>(GetTargetHeading());
-    const int fl = static_cast<int>(GetFlightLevel());
-    const int tfl = static_cast<int>(GetTargetFlightLevel());
+    const int spd = static_cast<int>(aircraft.GetSpeed() * kSpeedInternalToKt);
+    const int hdg = static_cast<int>(aircraft.GetHeading());
+    const int thdg = static_cast<int>(aircraft.GetTargetHeading());
+    const int fl = static_cast<int>(aircraft.GetFlightLevel());
+    const int tfl = static_cast<int>(aircraft.GetTargetFlightLevel());
 
     // Line 1: squawk + type code + WTC
-    const auto& perf = GetPerf();
-    ss << GetSquawkCode() << " " << perf.icaoCode << "/" << perf.wtcLabel << "\n";
+    const auto& perf = aircraft.GetPerf();
+    ss << aircraft.GetSquawkCode() << " " << perf.icaoCode << "/" << perf.wtcLabel << "\n";
 
     // Line 2: flight level (with trend arrow) + speed
     ss << "FL" << std::setw(3) << std::setfill('0') << fl;
@@ -157,7 +155,7 @@ std::string AircraftShape::GetStateLabel() const
     ss << "  " << spd << "kt\n";
 
     // Line 3: heading (with target) or ILS mode indicator
-    const ApproachMode mode = GetApproachMode();
+    const ApproachMode mode = aircraft.GetApproachMode();
     if (mode == ApproachMode::Intercepting)
     {
         ss << "HDG " << std::setw(3) << std::setfill('0') << hdg << " [ILS]";
@@ -177,36 +175,6 @@ std::string AircraftShape::GetStateLabel() const
     }
 
     return ss.str();
-}
-
-void AircraftShape::SetConflictAlert(bool flag)
-{
-    mConflictFlag = flag;
-}
-
-void AircraftShape::SetProximityAlert(bool flag)
-{
-    mProximityFlag = flag;
-}
-
-void AircraftShape::SetWaypoint(float x, float y)
-{
-    mWaypoint = sf::Vector2f{x, y};
-}
-
-void AircraftShape::ClearWaypoint()
-{
-    mWaypoint.reset();
-}
-
-bool AircraftShape::HasWaypoint() const
-{
-    return mWaypoint.has_value();
-}
-
-sf::Vector2f AircraftShape::GetWaypoint() const
-{
-    return mWaypoint.value_or(sf::Vector2f{});
 }
 
 bool AircraftShape::ContainsPoint(const sf::Vector2f& point) const

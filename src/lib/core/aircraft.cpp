@@ -106,8 +106,6 @@ bool SquawkCode::operator<(const SquawkCode& other) const
     return GetAsInt() < other.GetAsInt();
 }
 
-Aircraft::Aircraft() = default;
-
 static float lerp(float v0, float v1, float t)
 {
     return (1 - t) * v0 + t * v1;
@@ -122,7 +120,7 @@ static float step_toward_angle(float current, float target, float maxChange)
 {
     float delta = fmodf((target - current + 540.0f), 360.0f) - 180.0f;
     if (fabsf(delta) <= maxChange) return target;
-    return fmodf((current + (delta > 0.f ? maxChange : -maxChange) + 360.f), 360.f);
+    return WrapHeading(current + (delta > 0.f ? maxChange : -maxChange));
 }
 
 static float step_toward(float current, float target, float maxChange)
@@ -134,11 +132,11 @@ static float step_toward(float current, float target, float maxChange)
 
 void Aircraft::Update(float dt)
 {
-    // ILS autopilot overrides target heading and FL before physics runs
+    // Autopilot modes set target heading / FL before the flight model runs
+    if (mWaypoint) UpdateWaypoint();
     if (mApproachMode != ApproachMode::None && mApproachMode != ApproachMode::Landed)
         UpdateILS();
 
-    float rad = mState.heading * 3.14159265f / 180.f;
     SetSpeed(lerp(GetSpeed(), GetTargetSpeed(), dt));
 
     // Speed-dependent turn rate (bank-angle limited, capped at standard rate)
@@ -149,20 +147,23 @@ void Aircraft::Update(float dt)
     mState.flightLevel =
         step_toward(mState.flightLevel, mTargetState.flightLevel, kVSRateFLPerSec * dt);
 
-    SetPosition(mState.position.Lat + dt * mState.speed * std::sin(rad),
-                mState.position.Long - dt * mState.speed * std::cos(rad));
+    const Vec2 dir = HeadingVector(mState.heading);
+    SetPosition(mState.position.x + dt * mState.speed * dir.x,
+                mState.position.y + dt * mState.speed * dir.y);
+}
+
+void Aircraft::UpdateWaypoint()
+{
+    // Arrival radius: autopilot releases and the aircraft holds its last heading
+    static constexpr float kArrivalRadiusPx = 20.f;
+    if (Distance(mState.position, *mWaypoint) < kArrivalRadiusPx)
+        mWaypoint.reset();
+    else
+        SetTargetHeading(BearingDeg(mState.position, *mWaypoint));
 }
 
 namespace
 {
-constexpr float kDegToRad = 3.14159265f / 180.f;
-
-// Absolute difference between two headings, in [0, 180]
-float HeadingDiff(float a, float b)
-{
-    return fabsf(fmodf((a - b + 540.f), 360.f) - 180.f);
-}
-
 // Aircraft position relative to the localiser course
 struct CourseOffset
 {
@@ -170,11 +171,11 @@ struct CourseOffset
     float cross;     // lateral offset from the centreline (> 0 = right of course)
 };
 
-CourseOffset OffsetFromCourse(const AircraftState::_position& pos, const Aircraft::ILSTarget& ils)
+CourseOffset OffsetFromCourse(Vec2 pos, const Aircraft::ILSTarget& ils)
 {
     const float rad = ils.localiserHeadingDeg * kDegToRad;
-    const float dx = pos.Lat - ils.thresholdX;
-    const float dy = pos.Long - ils.thresholdY;
+    const float dx = pos.x - ils.thresholdX;
+    const float dy = pos.y - ils.thresholdY;
     // Screen axes: x right, y down, heading 0 = up. Course direction (sin, -cos);
     // its right-hand normal is (cos, sin).
     const float along = dx * std::sin(rad) - dy * std::cos(rad);
@@ -265,11 +266,35 @@ bool Aircraft::ArmILS(const ILSTarget& ils)
     if (HeadingDiff(mState.heading, ils.localiserHeadingDeg) > kMaxInterceptAngleDeg)
         return false;
 
+    mWaypoint.reset();
     mILSTarget = ils;
     mApproachMode = ApproachMode::Intercepting;
     // Reduce to approach speed for this aircraft type
     SetTargetSpeed(GetPerf().approachSpeedKt * kSpeedKtToInternal);
     return true;
+}
+
+void Aircraft::AssignHeading(float deg)
+{
+    ClearWaypoint();
+    CancelILS();
+    SetTargetHeading(deg);
+}
+
+void Aircraft::SetWaypoint(Vec2 point)
+{
+    CancelILS();
+    mWaypoint = point;
+}
+
+void Aircraft::ClearWaypoint()
+{
+    mWaypoint.reset();
+}
+
+const std::optional<Vec2>& Aircraft::GetWaypoint() const
+{
+    return mWaypoint;
 }
 
 void Aircraft::CancelILS()
@@ -313,7 +338,7 @@ float Aircraft::GetSpeed() const
     return mState.speed;
 }
 
-const AircraftState::_position& Aircraft::GetPosition() const
+Vec2 Aircraft::GetPosition() const
 {
     return mState.position;
 }
@@ -335,49 +360,37 @@ void Aircraft::SetSquawkCode(const std::string& inputCode)
 
 void Aircraft::SetHeading(float h)
 {
-    mState.heading = fmodf(fmodf(h, 360.f) + 360.f, 360.f);
-    NotifyStateChanged();
+    mState.heading = WrapHeading(h);
 }
 
 void Aircraft::SetSpeed(float s)
 {
-    if (s < 0)
-    {
-        mState.speed = 0;
-        return;
-    }
-    mState.speed = s;
-    NotifyStateChanged();
+    mState.speed = std::max(0.f, s);
 }
 
 void Aircraft::SetFlightLevel(unsigned int fl)
 {
     mState.flightLevel = static_cast<float>(fl);
-    NotifyStateChanged();
 }
 
-void Aircraft::SetPosition(float latitude, float longitude)
+void Aircraft::SetPosition(float x, float y)
 {
-    mState.position = {latitude, longitude};
-    NotifyStateChanged();
+    mState.position = {x, y};
 }
 
 void Aircraft::SetTargetHeading(float h)
 {
-    mTargetState.heading = fmodf(fmodf(h, 360.f) + 360.f, 360.f);
-    NotifyStateChanged();
+    mTargetState.heading = WrapHeading(h);
 }
 
 void Aircraft::SetTargetSpeed(float s)
 {
-    mTargetState.speed = s < 0.f ? 0.f : s;
-    NotifyStateChanged();
+    mTargetState.speed = std::max(0.f, s);
 }
 
 void Aircraft::SetTargetFlightLevel(unsigned int fl)
 {
     mTargetState.flightLevel = static_cast<float>(fl);
-    NotifyStateChanged();
 }
 
 unsigned int Aircraft::GetTargetFlightLevel() const

@@ -2,9 +2,8 @@
 
 #include <cmath>
 
+#include "core/geometry.hpp"
 #include "core/waypoint.hpp"
-
-static constexpr float kPi = 3.14159265f;
 
 // Airport / airspace geometry (screen pixels)
 static constexpr sf::Vector2f kAirportCenter{300.f, 280.f};

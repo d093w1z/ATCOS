@@ -1,7 +1,7 @@
 #pragma once
 #include <SFML/Graphics.hpp>
 
-#include "../game_session.hpp"
+#include "core/game_session.hpp"
 
 class GameOverlay : public sf::Drawable
 {
