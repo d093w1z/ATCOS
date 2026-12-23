@@ -1,0 +1,93 @@
+# ATCOS — Air Traffic Control Simulator
+
+[![CI](https://github.com/d093w1z/atcos/actions/workflows/ci.yml/badge.svg)](https://github.com/d093w1z/atcos/actions/workflows/ci.yml)
+
+A real-time approach-control game in modern C++17 with SFML 3. Aircraft enter the
+sector from every edge; you vector them with the mouse or with typed ATC
+commands, keep them separated, and either land them on the ILS or hand them off
+to the next sector.
+
+![ATCOS radar screen](docs/screenshot.png)
+
+## Features
+
+- **Flight model.** Speed-dependent turn rate (bank-angle limited, capped at standard
+  rate), smooth climb/descent and speed changes, and per-type performance for B777,
+  B737, A320, ATR72 and C172.
+- **ATC command line.** `HDG`, `SPD`, `FL`, `DCT <fix>`, `ILS <rwy>` and `HND`, with
+  validation and feedback for each.
+- **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
+  touchdown detection, and a go-around if the aircraft overshoots.
+- **Separation monitoring.** 3 nm / 1000 ft minima with red conflict and amber
+  proximity alerts. A conflict that lasts 5 s is a strike, and 3 strikes end the game.
+- **Radar display.** Data blocks with type, wake category and climb/descent trend,
+  velocity vectors, history trails, and a 90-second predicted path for the selected
+  aircraft.
+
+## Building
+
+Requirements: CMake ≥ 3.12, Ninja, and a C++17 compiler (GCC, Clang or MSVC). All
+libraries are fetched automatically. On Linux, SFML also needs the X11/OpenGL
+development packages; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+```bash
+cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build          # also builds and runs the unit tests
+cd bin && ./ATCOS            # run from bin/ so config and assets are found
+```
+
+Window settings live in [`GameConfiguration.toml`](GameConfiguration.toml).
+
+## How to play
+
+| Input | Action |
+|---|---|
+| Click aircraft | Select |
+| Drag from aircraft / right-click | Turn to that heading |
+| Arrow keys | Adjust heading / speed of the selected aircraft |
+| `F1` | Toggle help |
+| `R` (game over) | Restart |
+
+Type commands into the bar at the bottom and press Enter. Each command starts with
+the aircraft's 4-digit squawk code:
+
+```
+1234 HDG 270      turn to heading 270
+1234 SPD 220      set speed to 220 kt
+1234 FL 80        climb/descend to FL080
+1234 DCT ALPHA    fly direct to fix ALPHA (ALPHA–ECHO)
+1234 ILS 27       cleared ILS approach runway 27 (must be inside the cone)
+1234 HND          hand off to the next sector (near the boundary)
+```
+
+Scoring: +1 for each aircraft that leaves the sector safely, +3 for each landing.
+
+## Architecture
+
+```
+src/
+├── lib/core/      ATCOS_lib: simulation only, no SFML dependency, unit-tested
+│   ├── aircraft        flight model, ILS autopilot, squawk codes
+│   ├── aircraft_type   performance table and turn-rate model
+│   ├── command_parser  text command → ParsedCommand
+│   ├── conflict_detector  pairwise separation check
+│   └── waypoint        airspace data (fixes, runways)
+├── game/          ATCOS executable (SFML)
+│   ├── atcos           app root and main loop
+│   ├── game_session    score, strikes, spawn timer
+│   └── graphics/       radar display, input handling, HUD
+└── utils/         logging (spdlog), config (toml++), timers
+tests/             GoogleTest suites for the core library
+```
+
+Libraries: [SFML](https://www.sfml-dev.org/), [spdlog](https://github.com/gabime/spdlog),
+[toml++](https://github.com/marzer/tomlplusplus), [Tracy](https://github.com/wolfpld/tracy)
+(on-demand profiling) and [GoogleTest](https://github.com/google/googletest), all
+pulled in with CMake `FetchContent`.
+
+## Tests
+
+```bash
+ctest --test-dir build --output-on-failure
+./bin/atcos_tests --gtest_filter='CommandParser.*'
+```
