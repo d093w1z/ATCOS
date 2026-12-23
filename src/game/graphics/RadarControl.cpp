@@ -86,7 +86,7 @@ void RadarControl::Update(float dt)
             }
             else
             {
-                float heading = std::atan2f(dx, -dy) * 180.f / kPi;
+                float heading = std::atan2(dx, -dy) * 180.f / kPi;
                 if (heading < 0.f) heading += 360.f;
                 shape->SetTargetHeading(heading);
             }
@@ -460,7 +460,7 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             const auto& pos = mSelected->GetPosition();
             const float dx = worldPos.x - pos.Lat;
             const float dy = worldPos.y - pos.Long;
-            float heading = std::atan2f(dx, -dy) * 180.f / kPi;
+            float heading = std::atan2(dx, -dy) * 180.f / kPi;
             if (heading < 0.f) heading += 360.f;
             mSelected->SetTargetHeading(heading);
             mSelected->ClearWaypoint();
@@ -486,7 +486,7 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
                 // Only apply if dragged far enough to be intentional (> 15px)
                 if (dx * dx + dy * dy > 225.f)
                 {
-                    float heading = std::atan2f(dx, -dy) * 180.f / kPi;
+                    float heading = std::atan2(dx, -dy) * 180.f / kPi;
                     if (heading < 0.f) heading += 360.f;
                     mSelected->SetTargetHeading(heading);
                     mSelected->ClearWaypoint();
@@ -571,7 +571,7 @@ void RadarControl::SpawnAircraft()
     // Heading toward waypoint plus a small random deviation for natural variation
     const float dx = wx - x;
     const float dy = wy - y;
-    float heading = std::atan2f(dx, -dy) * 180.f / kPi;
+    float heading = std::atan2(dx, -dy) * 180.f / kPi;
     if (heading < 0.f) heading += 360.f;
     heading += deviationDist(mRng);
     if (heading < 0.f) heading += 360.f;
