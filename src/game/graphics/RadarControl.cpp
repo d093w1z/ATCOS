@@ -3,6 +3,7 @@
 #include <SFML/Window/Event.hpp>
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
+#include <algorithm>
 #include <cmath>
 #include <set>
 #include <utility>
@@ -14,6 +15,8 @@
 
 static constexpr float kPi = 3.14159265f;
 static constexpr unsigned int kMaxAircraft = 8;
+// HND is only accepted this close to the sector (window) edge
+static constexpr float kHandoffZonePx = 60.f;
 
 // Speed scale: internal px/s * kToKnots = displayed knots.
 // At 15x time compression over a 40nm/600px display (15px/nm),
@@ -236,7 +239,17 @@ void RadarControl::Update(float dt)
                         break;
                     }
 
-                    case CommandType::Handoff:
+                    case CommandType::Handoff: {
+                        const auto& pos = it->second->GetPosition();
+                        const float edgeDist =
+                            std::min({pos.Lat, mWindowSize.x - pos.Lat, pos.Long,
+                                      mWindowSize.y - pos.Long});
+                        if (edgeDist > kHandoffZonePx)
+                        {
+                            mCommandInput->SetFeedback("Unable HND: " + sqwk +
+                                                       " not near the sector boundary");
+                            break;
+                        }
                         if (mSelected && mSelected->GetSquawkCode() == sqwk)
                         {
                             mSelected->SetSelected(false);
@@ -247,6 +260,7 @@ void RadarControl::Update(float dt)
                         GetEntities().erase(it);
                         mCommandInput->SetFeedback("HND " + sqwk + " -> CTR");
                         break;
+                    }
                 }
             }
             else
@@ -547,27 +561,49 @@ void RadarControl::SpawnAircraft()
     const float maxKt = perf.maxSpeedKt * 0.85f;
     std::uniform_real_distribution<float> ktDist(minKt, maxKt);
 
-    const int edge = edgeDist(mRng);
+    // Pick an entry point and level clear of existing traffic; skip this spawn if the
+    // entry gates are too busy (the next spawn interval tries again).
+    static constexpr int kSpawnAttempts = 10;
     float x = 0.f, y = 0.f, wx = 0.f, wy = 0.f;
-
-    switch (edge)
+    unsigned int fl = 0U;
+    bool clear = false;
+    for (int attempt = 0; attempt < kSpawnAttempts && !clear; ++attempt)
     {
-        case 0:  // top → bottom
-            x = edgePosX(mRng); y = -10.f;
-            wx = w - x;         wy = h + 10.f;
-            break;
-        case 1:  // right → left
-            x = w + 10.f; y = edgePosY(mRng);
-            wx = -10.f;   wy = h - y;
-            break;
-        case 2:  // bottom → top
-            x = edgePosX(mRng); y = h + 10.f;
-            wx = w - x;         wy = -10.f;
-            break;
-        default:  // left → right
-            x = -10.f;     y = edgePosY(mRng);
-            wx = w + 10.f; wy = h - y;
-            break;
+        switch (edgeDist(mRng))
+        {
+            case 0:  // top → bottom
+                x = edgePosX(mRng); y = -10.f;
+                wx = w - x;         wy = h + 10.f;
+                break;
+            case 1:  // right → left
+                x = w + 10.f; y = edgePosY(mRng);
+                wx = -10.f;   wy = h - y;
+                break;
+            case 2:  // bottom → top
+                x = edgePosX(mRng); y = h + 10.f;
+                wx = w - x;         wy = -10.f;
+                break;
+            default:  // left → right
+                x = -10.f;     y = edgePosY(mRng);
+                wx = w + 10.f; wy = h - y;
+                break;
+        }
+        fl = flDist(mRng) * 10U;
+
+        clear = std::none_of(GetEntities().begin(), GetEntities().end(), [&](const auto& entry) {
+            const auto& other = *entry.second;
+            const float dx = other.GetPosition().Lat - x;
+            const float dy = other.GetPosition().Long - y;
+            const unsigned int ofl = other.GetFlightLevel();
+            const unsigned int vert = ofl > fl ? ofl - fl : fl - ofl;
+            return dx * dx + dy * dy < kProximityMinima.horizontal * kProximityMinima.horizontal &&
+                   vert < kProximityMinima.vertical;
+        });
+    }
+    if (!clear)
+    {
+        ATCOS_LIB_DEBUG("Spawn skipped: no conflict-free entry found");
+        return;
     }
 
     // Heading toward waypoint plus a small random deviation for natural variation
@@ -581,7 +617,6 @@ void RadarControl::SpawnAircraft()
 
     const float kt = ktDist(mRng);
     const float speed = kt * kFromKnots;  // convert to internal px/s
-    const unsigned int fl = flDist(mRng) * 10U;
 
     auto shape = std::make_shared<AircraftShape>();
     shape->SetType(acType);

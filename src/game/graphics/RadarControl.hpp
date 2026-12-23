@@ -39,8 +39,10 @@ class RadarControl : public Radar
     std::shared_ptr<AirspaceShape> mAirspaceShape;
 
     ConflictDetector mConflictDetector;
-    // 1.5× the standard minima — aircraft within this zone get an amber warning
-    ConflictDetector mProximityDetector{SeparationMinima{67.5f, 15U}};
+    // 1.5× the standard minima — aircraft within this zone get an amber warning.
+    // Also the clearance a newly spawned aircraft must have from existing traffic.
+    static constexpr SeparationMinima kProximityMinima{67.5f, 15U};
+    ConflictDetector mProximityDetector{kProximityMinima};
     GameSession mSession;
 
     std::mt19937 mRng{std::random_device{}()};
