@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include <string>
 
 struct Settings
 {
@@ -8,8 +9,8 @@ struct Settings
         unsigned int Height = 0;
         unsigned int Width = 0;
         unsigned int FPS = 0;
-        int PositionX;
-        int PositionY;
+        int PositionX = 0;
+        int PositionY = 0;
         std::string Title = "";
     } Window;
 };
@@ -17,12 +18,11 @@ struct Settings
 class AppConfig
 {
    private:
-    static Settings mSettings;
+    Settings mSettings;
 
    public:
-    AppConfig(/* args */);
-    ~AppConfig();
-    static void parseFile(const std::filesystem::path&);
+    // Missing file or keys fall back to defaults; a parse error is logged, not fatal.
+    void parseFile(const std::filesystem::path&);
 
     Settings& GetSettings();
 };
