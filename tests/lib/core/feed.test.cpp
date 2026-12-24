@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <sstream>
 #include <stdexcept>
 #include <thread>
 
@@ -130,4 +131,26 @@ TEST(LiveFeed, StopsPromptlyWithLongInterval)
         std::this_thread::sleep_for(10ms);
     }
     EXPECT_LT(std::chrono::steady_clock::now() - start, 2s);
+}
+
+TEST(TrafficSource, ReplayAdvancesAtSpeedAndLoops)
+{
+    std::istringstream file(
+        "# ref EGLL 51.47 -0.46\n"
+        "100.0 aaa000 - - 51.4 -0.5 4000 210.0 270.0 0\n"
+        "110.0 aaa000 - - 51.4 -0.6 4000 210.0 270.0 0\n");
+    TrafficSource source(*ReplaySource::Load(file), 5.f);
+    EXPECT_FALSE(source.IsLive());
+    EXPECT_EQ(source.Name(), "EGLL");
+
+    bool restarted = false;
+    EXPECT_EQ(source.Poll(1.f, restarted).size(), 1u);  // t = 5 s
+    EXPECT_EQ(source.Poll(1.f, restarted).size(), 1u);  // t = 10 s
+    EXPECT_DOUBLE_EQ(source.Clock(), 10.0);
+    EXPECT_FALSE(restarted);
+
+    // Past the end (plus the extrapolation time) it starts again
+    (void)source.Poll(5.f, restarted);
+    EXPECT_TRUE(restarted);
+    EXPECT_DOUBLE_EQ(source.Clock(), 0.0);
 }

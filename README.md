@@ -29,6 +29,9 @@ mouse or typed ATC commands while keeping everyone separated.
   selected aircraft.
 - **Real airports.** Play at any of 2,800 airports with scheduled service: real runway
   layouts (each with an ILS), with entry/exit gates on nearby VORs and NDBs.
+- **Real traffic as the game.** With `--game`, real flights join the game as they enter
+  the sector, under their real callsigns, and a ghost marker shows where each one
+  really went while you were vectoring it.
 - **Real traffic.** Live ADS-B traffic around any point on the same scope, polled from
   a public API on a worker thread, or a recorded session of Heathrow arrivals and
   departures played back with the same projection and display.
@@ -73,7 +76,7 @@ OurAirports CSVs with [`tools/make_airports.py`](tools/make_airports.py).
 | `R` (game over) | Restart |
 
 Type commands into the bar at the bottom and press Enter. Each command starts with
-the aircraft's 4-digit squawk code:
+the aircraft's 4-digit squawk code, or its callsign when it has one (`BAW123 HDG 270`):
 
 ```
 1234 HDG 270      turn to heading 270
@@ -103,9 +106,27 @@ cd bin && ./ATCOS --live                   # live traffic (Heathrow by default)
 ./ATCOS --live --record my-session.txt     # ...and save it for replay
 ./ATCOS --watch                            # bundled 11-minute Heathrow recording
 ./ATCOS --watch my-session.txt --speed 4   # any recording, 4x faster
+./ATCOS --watch --game --speed 5           # play the recording's traffic
+./ATCOS --live --game                      # play today's real traffic, in real time
 ```
 
-These modes show real traffic instead of the game. Each data block shows the callsign,
+Without `--game` these modes only show the traffic. In live mode, `R` starts and stops a
+recording into `bin/recordings/`.
+
+With `--game`, the traffic becomes the game:
+- **Joining.** Each real flight between FL015 and FL200 joins as it comes into the
+  sector, with its callsign, nearest modelled type, track, ground speed and level. The
+  game's 8-aircraft limit and spawn separation still apply.
+- **Flight plans.** Flights descending toward the airport become arrivals. The rest are
+  overflights, cleared to the gate most nearly ahead of them and to a level 5,000 ft up
+  or down, the way they were heading.
+- **Ghosts.** From then on the flight is yours, and the real aircraft carries on without
+  you. A grey square shows where it really is, joined to your aircraft when it's
+  selected, so you can compare your vectors with the real controller's.
+- **Speed.** Everything runs at the traffic's speed: real time when live, `--speed` for
+  a recording. The airport is the traffic's, unless `[Game] Airport` says otherwise.
+
+When only watching, each data block shows the callsign,
 aircraft type, flight level with a climb (`^`) or descent (`v`) mark, and ground speed.
 Positions between reports are dead-reckoned from track and ground speed.
 
@@ -145,7 +166,9 @@ src/
 │   ├── geometry        world-frame vectors and heading math
 │   ├── geo             lat/lon ↔ local NM projection, great-circle distance
 │   ├── traffic         real-traffic reports, merge + dead reckoning, replay files
-│   └── feed            ADS-B API JSON parser, providers, polling worker thread
+│   ├── feed            ADS-B API JSON parser, providers, polling worker thread,
+│                       TrafficSource (replay or live, with its clock)
+│   └── seed            real flight → game aircraft (type, arrival/overflight plan)
 ├── game/          ATCOS executable (SFML)
 │   ├── atcos           app root, command line, main loop
 │   ├── HttpGet         HTTPS GET via libcurl

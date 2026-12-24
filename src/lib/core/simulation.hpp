@@ -45,7 +45,8 @@ class Simulation
     // Advance one frame of dt wall-clock seconds. Frozen once the game is over.
     void Update(float dt);
 
-    // Parse and execute a typed command; returns the feedback line for the player
+    // Parse and execute a typed command; returns the feedback line for the player. The
+    // first word is a squawk code or a callsign.
     std::string Execute(std::string_view commandText);
     std::string Execute(const ParsedCommand& cmd);
 
@@ -54,6 +55,15 @@ class Simulation
     bool SpawnAircraft();
     // Insert or replace an aircraft (spawning, scenarios, tests)
     Aircraft& AddAircraft(const SquawkCode& squawk, const Aircraft& aircraft);
+    // Add an aircraft from real traffic under a free squawk, if there is room and it is
+    // clear of the traffic already in the sector
+    std::optional<SquawkCode> AddSeeded(const Aircraft& aircraft);
+    // Random spawns on the spawn timer (and at the start of a game). Off when the traffic
+    // comes from real aircraft instead.
+    void SetAutoSpawn(bool on) { mAutoSpawn = on; }
+
+    // Callsign if it has one, else the squawk code: how messages name an aircraft
+    [[nodiscard]] static std::string DisplayName(const SquawkCode& squawk, const Aircraft& aircraft);
 
     [[nodiscard]] const std::map<SquawkCode, Aircraft>& GetAircraft() const;
     [[nodiscard]] Aircraft* Find(const SquawkCode& squawk);
@@ -72,6 +82,7 @@ class Simulation
     Rect mSector;
     Airspace mAirspace;
     float mTimeScale = kDefaultTimeScale;
+    bool mAutoSpawn = true;
     std::mt19937 mRng;
     unsigned int mNextSquawk = 0;
     std::map<SquawkCode, Aircraft> mAircraft;

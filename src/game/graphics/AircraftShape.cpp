@@ -151,7 +151,8 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft)
     // Line 1: squawk + type code + WTC + clearance limit (ARR, or exit fix/level)
     const auto& perf = aircraft.GetPerf();
     const FlightPlan& plan = aircraft.GetFlightPlan();
-    ss << aircraft.GetSquawkCode() << " " << perf.icaoCode << "/" << perf.wtcLabel;
+    ss << (aircraft.GetCallsign().empty() ? aircraft.GetSquawkCode() : aircraft.GetCallsign())
+       << " " << perf.icaoCode << "/" << perf.wtcLabel;
     if (plan.IsArrival())
         ss << " ARR";
     else if (!plan.exitFix.empty())

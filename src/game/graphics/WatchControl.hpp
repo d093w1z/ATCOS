@@ -14,15 +14,12 @@
 #include "core/feed.hpp"
 #include "core/traffic.hpp"
 
-// Watch mode: real traffic on the scope, no game. The traffic comes either from a
-// recording (played in a loop) or from a live feed (optionally recorded to a file).
+// Watch mode: real traffic on the scope, no game. A recording plays in a loop; a live
+// feed can be recorded (from the start with --record, or toggled with R).
 class WatchControl
 {
    public:
-    WatchControl(ReplaySource replay, float speed);
-    // `name` labels the centre point; `recordPath`, if given, receives every new report
-    WatchControl(std::unique_ptr<LiveFeed> feed, const std::string& name, GeoPoint centre,
-                 const std::string& attribution, const std::optional<std::string>& recordPath);
+    explicit WatchControl(std::unique_ptr<TrafficSource> source);
 
     void AddRenderEngine(std::shared_ptr<RenderEngine> re);
     // Draw this airport's runways (call before Start)
@@ -31,21 +28,18 @@ class WatchControl
     void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);
 
+    // Live only: write every new report to `path` in the replay format
+    bool StartRecording(const std::string& path);
+    void StopRecording();
+
     [[nodiscard]] static std::string Label(const TrafficTrack& track);
 
    private:
-    // Exactly one source
-    std::optional<ReplaySource> mReplay;
-    std::unique_ptr<LiveFeed> mFeed;
-
-    std::string mName;
-    std::string mAttribution;
-    std::ofstream mRecord;  // live mode only; closed when not recording
-    std::string mRecordPath;
-
+    std::unique_ptr<TrafficSource> mSource;
     LiveTraffic mTraffic;
-    float mSpeed = 1.f;  // replay seconds per real second
-    double mClock = 0;   // replay: seconds since the recording's start; live: Unix time
+    std::ofstream mRecord;
+    std::string mRecordPath;  // empty when not recording
+    std::string mNotice;      // last recording message, shown in the status line
 
     ScreenTransform mTransform;
     sf::Vector2f mWindowSize;
@@ -58,7 +52,6 @@ class WatchControl
     std::shared_ptr<sf::Text> mStatus;           // top-left: place, clock, count, feed state
     std::shared_ptr<sf::Text> mAttributionText;  // bottom-left: data source (licence terms)
 
-    [[nodiscard]] std::vector<TrafficReport> NextReports(float dt);
     void RebuildScope();  // static layers, after a zoom
     [[nodiscard]] std::string StatusLine(std::size_t aircraft, bool& healthy) const;
 };

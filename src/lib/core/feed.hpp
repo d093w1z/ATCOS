@@ -2,6 +2,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -71,4 +72,35 @@ class LiveFeed
 
     std::thread mWorker;  // last: starts after the members it uses exist
     void Run();
+};
+
+// Where real traffic comes from: a recording (played at `speed`, looping) or a live feed
+// (real time). Owns the clock that reports and tracks are judged by.
+class TrafficSource
+{
+   public:
+    TrafficSource(ReplaySource replay, float speed);
+    TrafficSource(std::unique_ptr<LiveFeed> feed, std::string name, GeoPoint centre,
+                  std::string attribution);
+
+    // Advance by dt real seconds; returns the reports that arrived. `restarted` is set when
+    // a recording loops back to its start (existing tracks should be dropped).
+    [[nodiscard]] std::vector<TrafficReport> Poll(float dt, bool& restarted);
+
+    [[nodiscard]] double Clock() const { return mClock; }  // replay seconds, or Unix time
+    [[nodiscard]] float Speed() const { return mSpeed; }
+    [[nodiscard]] bool IsLive() const { return mFeed != nullptr; }
+    [[nodiscard]] const std::string& Name() const { return mName; }
+    [[nodiscard]] GeoPoint Centre() const { return mCentre; }
+    [[nodiscard]] const std::string& Attribution() const { return mAttribution; }
+    [[nodiscard]] LiveFeed::Status FeedStatus() const;  // live only
+
+   private:
+    std::optional<ReplaySource> mReplay;
+    std::unique_ptr<LiveFeed> mFeed;
+    std::string mName;
+    GeoPoint mCentre;
+    std::string mAttribution;
+    float mSpeed = 1.f;
+    double mClock = 0.0;
 };

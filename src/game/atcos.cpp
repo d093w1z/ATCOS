@@ -69,7 +69,8 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     std::optional<std::string> watchFile;
     std::optional<std::string> recordFile;
     bool live = false;
-    float watchSpeed = 1.f;
+    bool game = false;
+    float speed = 1.f;
     for (std::size_t i = 0; i < args.size(); ++i)
     {
         const bool hasValue = i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0;
@@ -77,55 +78,67 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
             watchFile = hasValue ? args[++i] : kDefaultReplay;
         else if (args[i] == "--live")
             live = true;
+        else if (args[i] == "--game")
+            game = true;
         else if (args[i] == "--record" && hasValue)
             recordFile = args[++i];
         else if (args[i] == "--speed" && hasValue)
-            watchSpeed = std::max(0.f, std::strtof(args[++i].c_str(), nullptr));
+            speed = std::max(0.f, std::strtof(args[++i].c_str(), nullptr));
         else
             ATCOS_WARN("Ignoring argument '{}'", args[i]);
     }
 
-    mRenderEngine = std::make_shared<RenderEngine>();
-    const sf::Vector2u windowSize{settings.Window.Width, settings.Window.Height};
+    // Real traffic, if asked for: a live feed or a recording
+    std::unique_ptr<TrafficSource> source;
+    std::optional<AirportRecord> sourceAirport;  // the airport the traffic is centred on
     if (live)
     {
         const auto& cfg = settings.Live;
-        const auto airport = LookupAirport(cfg.Airport);
-        const GeoPoint centre = airport ? airport->reference : GeoPoint{cfg.Latitude, cfg.Longitude};
-        const std::string name = airport ? airport->icao : cfg.Name;
+        sourceAirport = LookupAirport(cfg.Airport);
+        const GeoPoint centre =
+            sourceAirport ? sourceAirport->reference : GeoPoint{cfg.Latitude, cfg.Longitude};
+        const std::string name = sourceAirport ? sourceAirport->icao : cfg.Name;
         if (auto provider = MakeFeedProvider(cfg.Provider, centre, cfg.RadiusNM))
         {
-            ATCOS_INFO("Live mode: {} within {} NM of {}", provider->name, cfg.RadiusNM, name);
+            ATCOS_INFO("Live: {} within {} NM of {}", provider->name, cfg.RadiusNM, name);
             // The APIs ask for at most one request per second
             const auto interval = std::chrono::milliseconds(
                 static_cast<int>(std::max(1.f, cfg.PollSeconds) * 1000.f));
             auto feed = std::make_unique<LiveFeed>([url = provider->url] { return HttpGet(url); },
                                                    interval);
-            mWatch = std::make_shared<WatchControl>(std::move(feed), name, centre,
-                                                    provider->attribution, recordFile);
-            if (airport) mWatch->SetAirport(*airport);
-            mWatch->AddRenderEngine(mRenderEngine);
-            mWatch->Start(windowSize);
-            return;
+            source = std::make_unique<TrafficSource>(std::move(feed), name, centre,
+                                                     provider->attribution);
         }
-        ATCOS_ERROR("Unknown [Live] Provider '{}' (use adsb.lol or adsb.fi)", cfg.Provider);
+        else
+            ATCOS_ERROR("Unknown [Live] Provider '{}' (use adsb.lol or adsb.fi)", cfg.Provider);
     }
-    if (watchFile)
+    else if (watchFile)
     {
         if (auto replay = LoadReplay(*watchFile))
         {
-            ATCOS_INFO("Watch mode: {} ({:.0f} s)", replay->Name(), replay->Duration());
-            const auto airport = LookupAirport(replay->Name());  // draws runways if known
-            mWatch = std::make_shared<WatchControl>(std::move(*replay), watchSpeed);
-            if (airport) mWatch->SetAirport(*airport);
-            mWatch->AddRenderEngine(mRenderEngine);
-            mWatch->Start(windowSize);
-            return;
+            ATCOS_INFO("Replay: {} ({:.0f} s)", replay->Name(), replay->Duration());
+            sourceAirport = LookupAirport(replay->Name());  // draws runways if known
+            source = std::make_unique<TrafficSource>(std::move(*replay), speed);
         }
     }
+
+    mRenderEngine = std::make_shared<RenderEngine>();
+    const sf::Vector2u windowSize{settings.Window.Width, settings.Window.Height};
+    if (source && !game)
+    {
+        mWatch = std::make_shared<WatchControl>(std::move(source));
+        if (sourceAirport) mWatch->SetAirport(*sourceAirport);
+        if (recordFile) (void)mWatch->StartRecording(*recordFile);
+        mWatch->AddRenderEngine(mRenderEngine);
+        mWatch->Start(windowSize);
+        return;
+    }
+    // The game: at [Game] Airport, or where the real traffic is
+    auto airport = LookupAirport(settings.Game.Airport);
+    if (!airport && source) airport = sourceAirport;
     mRadar = std::make_shared<RadarControl>();
     mRadar->AddRenderEngine(mRenderEngine);
-    mRadar->Start(windowSize, settings.Game.TimeScale, LookupAirport(settings.Game.Airport));
+    mRadar->Start(windowSize, settings.Game.TimeScale, airport, std::move(source));
 }
 
 ATCOSApp::~ATCOSApp()

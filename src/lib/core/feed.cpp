@@ -147,3 +147,45 @@ void LiveFeed::Run()
         mWake.wait_for(lock, mInterval, [this] { return mStop; });
     }
 }
+
+TrafficSource::TrafficSource(ReplaySource replay, float speed)
+    : mName(replay.Name()),
+      mCentre(replay.Reference()),
+      mAttribution(replay.Source().empty() ? "unknown" : replay.Source()),
+      mSpeed(speed)
+{
+    mReplay = std::move(replay);
+}
+
+TrafficSource::TrafficSource(std::unique_ptr<LiveFeed> feed, std::string name, GeoPoint centre,
+                             std::string attribution)
+    : mFeed(std::move(feed)),
+      mName(std::move(name)),
+      mCentre(centre),
+      mAttribution(std::move(attribution))
+{
+}
+
+std::vector<TrafficReport> TrafficSource::Poll(float dt, bool& restarted)
+{
+    restarted = false;
+    if (mFeed)
+    {
+        // Server time, so reports are judged by the clock that stamped them
+        mClock = WallClockSeconds() + mFeed->GetStatus().clockOffset;
+        return mFeed->Drain();
+    }
+    mClock += static_cast<double>(dt) * mSpeed;
+    if (mClock > mReplay->Duration() + LiveTraffic::kMaxExtrapolationSec)
+    {
+        mClock = 0;
+        mReplay->Rewind();
+        restarted = true;
+    }
+    return mReplay->Advance(mClock);
+}
+
+LiveFeed::Status TrafficSource::FeedStatus() const
+{
+    return mFeed ? mFeed->GetStatus() : LiveFeed::Status{};
+}

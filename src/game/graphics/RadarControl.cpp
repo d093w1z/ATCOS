@@ -6,6 +6,8 @@
 #include <cmath>
 #include <utility>
 
+#include "UiFont.hpp"
+#include "core/seed.hpp"
 #include "log.hpp"
 
 
@@ -15,7 +17,9 @@ RadarControl::RadarControl()
       mRadarBackground(std::make_shared<RadarBackground>()),
       mAirspaceShape(std::make_shared<AirspaceShape>()),
       mHeadingDragLine(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines, 2)),
-      mPredictivePath(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines))
+      mPredictivePath(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
+      mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
+      mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10))
 {
     ATCOS_INFO("Radar Initialized!");
 }
@@ -26,7 +30,8 @@ void RadarControl::AddRenderEngine(std::shared_ptr<RenderEngine> re)
 }
 
 void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
-                         const std::optional<AirportRecord>& airport)
+                         const std::optional<AirportRecord>& airport,
+                         std::unique_ptr<TrafficSource> seed)
 {
     mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
     mCommandInput->Initialize({0.f, mWindowSize.y - 28.f}, mWindowSize.x);
@@ -49,6 +54,19 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
     }
     mSim = Simulation(sector, std::random_device{}(), std::move(airspace));
     mSim.SetTimeScale(timeScale);
+
+    mSeed = std::move(seed);
+    if (mSeed)
+    {
+        // One clock for everything: real and game aircraft move at the source's speed
+        mSim.SetTimeScale(mSeed->Speed());
+        mSim.SetAutoSpawn(false);
+        mSeedTraffic.emplace(LocalProjection(airport ? airport->reference : mSeed->Centre()));
+        mAttributionText->setString("Traffic data: " + mSeed->Attribution());
+        mAttributionText->setFillColor({90, 120, 110});
+        mAttributionText->setPosition({8.f, mWindowSize.y - 44.f});
+        ATCOS_INFO("Traffic from {} ({})", mSeed->Name(), mSeed->IsLive() ? "live" : "replay");
+    }
     RebuildScope();
     Reset();
 }
@@ -70,9 +88,69 @@ void RadarControl::Deselect()
     mDragging = false;
 }
 
+void RadarControl::UpdateSeed(float dt)
+{
+    bool restarted = false;
+    const auto reports = mSeed->Poll(dt, restarted);
+    if (restarted) mSeedTraffic->Clear();  // a recording looped: the same flights return
+    for (const auto& report : reports) mSeedTraffic->Ingest(report);
+    mSeedTraffic->Prune(mSeed->Clock());
+
+    std::map<std::string, Vec2> realPos;
+    for (const auto& track : mSeedTraffic->Snapshot(mSeed->Clock()))
+    {
+        realPos[track.last.icao24] = track.position;
+        if (IsGameOver() || mSeeded.count(track.last.icao24)) continue;
+        const auto ac = AircraftFromTraffic(track, mSim.GetAirspace(), mSim.GetSector());
+        if (!ac) continue;
+        if (const auto squawk = mSim.AddSeeded(*ac))
+        {
+            mSeeded.insert(track.last.icao24);
+            mGhostOf[*squawk] = track.last.icao24;
+            mCommandInput->SetFeedback(Simulation::DisplayName(*squawk, *ac) + " joined (" +
+                                       (ac->GetFlightPlan().IsArrival() ? "ARR" : "overflight") +
+                                       ")");
+        }
+    }
+
+    // Ghosts: a small hollow square where each game aircraft's real counterpart is, joined
+    // to the game aircraft when selected
+    static constexpr float kGhostHalfPx = 3.f;
+    static const sf::Color kGhostColor{150, 150, 170, 110};
+    mGhosts->clear();
+    for (auto it = mGhostOf.begin(); it != mGhostOf.end();)
+    {
+        const Aircraft* ac = mSim.Find(it->first);
+        if (!ac)
+        {
+            it = mGhostOf.erase(it);
+            continue;
+        }
+        if (const auto real = realPos.find(it->second); real != realPos.end())
+        {
+            const sf::Vector2f p = mTransform.ToScreen(real->second);
+            const float h = kGhostHalfPx;
+            const sf::Vector2f c[] = {{p.x - h, p.y - h}, {p.x + h, p.y - h}, {p.x + h, p.y + h},
+                                      {p.x - h, p.y + h}};
+            for (int i = 0; i < 4; ++i)
+            {
+                mGhosts->append({c[i], kGhostColor});
+                mGhosts->append({c[(i + 1) % 4], kGhostColor});
+            }
+            if (mSelected == it->first)
+            {
+                mGhosts->append({p, kGhostColor});
+                mGhosts->append({mTransform.ToScreen(ac->GetPosition()), kGhostColor});
+            }
+        }
+        ++it;
+    }
+}
+
 void RadarControl::Update(float dt)
 {
     mSim.Update(dt);
+    if (mSeed) UpdateSeed(dt);
     if (mSelected && !Selected()) Deselect();  // landed, exited or handed off
 
     mCommandInput->Update(dt);
@@ -89,6 +167,7 @@ void RadarControl::Update(float dt)
     mRenderEngine->ClearDrawables();
     mRenderEngine->AddDrawables(mRadarBackground);
     mRenderEngine->AddDrawables(mAirspaceShape);
+    if (mSeed) mRenderEngine->AddDrawables(mGhosts);
     for (const auto& [squawk, shape] : mShapes) mRenderEngine->AddDrawables(shape);
     if (const Aircraft* selected = Selected())
     {
@@ -101,6 +180,7 @@ void RadarControl::Update(float dt)
         }
     }
     mRenderEngine->AddDrawables(mCommandInput);
+    if (mSeed) mRenderEngine->AddDrawables(mAttributionText);
     mRenderEngine->AddDrawables(mGameOverlay);
 
     mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict(), dt);
@@ -289,6 +369,8 @@ void RadarControl::Reset()
 {
     mSim.Reset();
     mShapes.clear();
+    mSeeded.clear();  // real aircraft still in the sector join the new game
+    mGhostOf.clear();
     Deselect();
     mCommandInput->ClearBuffer();
     ATCOS_INFO("New game");

@@ -2,6 +2,8 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
+#include <string>
 
 #include "AircraftShape.hpp"
 #include "AirspaceShape.hpp"
@@ -10,6 +12,7 @@
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
 #include "ScreenTransform.hpp"
+#include "core/feed.hpp"
 #include "core/simulation.hpp"
 
 // The radar scope: turns player input into simulation commands and simulation state into
@@ -21,9 +24,12 @@ class RadarControl
 
     void AddRenderEngine(std::shared_ptr<RenderEngine> re);
     // Lay out the scope for the window and start a new game, at a real airport if given
-    // (its runways, and gates generated for the sector) or else the built-in aerodrome
+    // (its runways, and gates generated for the sector) or else the built-in aerodrome.
+    // With `seed`, the traffic is real: aircraft join the game as the real ones enter the
+    // sector, and the simulation runs at the source's speed instead of `timeScale`.
     void Start(sf::Vector2u windowSize, float timeScale,
-               const std::optional<AirportRecord>& airport = std::nullopt);
+               const std::optional<AirportRecord>& airport = std::nullopt,
+               std::unique_ptr<TrafficSource> seed = nullptr);
 
     void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);
@@ -55,9 +61,19 @@ class RadarControl
     // Predictive path trace for the selected aircraft
     std::shared_ptr<sf::VertexArray> mPredictivePath;
 
+    // Live-seeded game: real traffic source, its tracks, and which real aircraft each game
+    // aircraft came from (drawn as a ghost: where the real one actually is)
+    std::unique_ptr<TrafficSource> mSeed;
+    std::optional<LiveTraffic> mSeedTraffic;
+    std::map<SquawkCode, std::string> mGhostOf;  // game aircraft -> icao24
+    std::set<std::string> mSeeded;               // icao24s already brought into this game
+    std::shared_ptr<sf::VertexArray> mGhosts;
+    std::shared_ptr<sf::Text> mAttributionText;
+
     [[nodiscard]] Aircraft* Selected();
     void Deselect();
     void SyncShapes();
     void RebuildScope();  // static layers, after a zoom
     void DrawPredictivePath(const Aircraft& aircraft);
+    void UpdateSeed(float dt);  // spawn from real traffic, rebuild ghosts
 };

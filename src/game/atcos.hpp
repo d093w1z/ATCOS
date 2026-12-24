@@ -20,7 +20,7 @@ class ATCOSApp
     std::shared_ptr<RenderEngine> mRenderEngine;
 
    public:
-    // args: [--watch [replay-file] [--speed N]] | [--live [--record file]]
+    // args: [--watch [replay-file] [--speed N] | --live [--record file]] [--game]
     explicit ATCOSApp(const std::vector<std::string>& args);
     ~ATCOSApp();
 

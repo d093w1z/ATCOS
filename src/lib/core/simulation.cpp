@@ -1,6 +1,7 @@
 #include "simulation.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <utility>
 #include <vector>
@@ -51,7 +52,8 @@ void Simulation::Reset()
     mProximate.clear();
     mSession.Reset();
     mEvents.clear();
-    for (int i = 0; i < kInitialAircraft; ++i) SpawnAircraft();
+    if (mAutoSpawn)
+        for (int i = 0; i < kInitialAircraft; ++i) SpawnAircraft();
     mSession.spawnTimer = 0.f;  // next spawn one full interval from now
 }
 
@@ -67,7 +69,7 @@ void Simulation::Update(float dt)
 
     if (mSession.spawnTimer >= GameSession::SpawnInterval)
     {
-        SpawnAircraft();
+        if (mAutoSpawn) SpawnAircraft();
         mSession.spawnTimer = 0.f;
     }
 
@@ -99,7 +101,7 @@ void Simulation::RemoveLandedAndExited()
         if (it->second.IsLanded())
         {
             mSession.RegisterLanding();
-            mEvents.push_back(it->first.GetString() + " landed  +" +
+            mEvents.push_back(DisplayName(it->first, it->second) + " landed  +" +
                               std::to_string(GameSession::LandingPoints));
         }
         else if (exited)
@@ -115,7 +117,7 @@ void Simulation::RemoveLandedAndExited()
 
 void Simulation::ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft)
 {
-    const std::string sqwk = squawk.GetString();
+    const std::string sqwk = DisplayName(squawk, aircraft);
     if (aircraft.GetFlightPlan().IsArrival())
     {
         mSession.RegisterStrike();
@@ -135,9 +137,27 @@ void Simulation::ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft)
     }
 }
 
+std::string Simulation::DisplayName(const SquawkCode& squawk, const Aircraft& aircraft)
+{
+    return aircraft.GetCallsign().empty() ? squawk.GetString() : aircraft.GetCallsign();
+}
+
 std::string Simulation::Execute(std::string_view commandText)
 {
-    auto result = CommandParser::Parse(commandText);
+    // A callsign in place of the squawk: substitute the squawk and parse as usual
+    std::string text(commandText);
+    const auto start = text.find_first_not_of(' ');
+    if (start != std::string::npos)
+    {
+        const auto end = text.find(' ', start);
+        std::string first = text.substr(start, end == std::string::npos ? end : end - start);
+        std::transform(first.begin(), first.end(), first.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        for (const auto& [squawk, ac] : mAircraft)
+            if (!ac.GetCallsign().empty() && ac.GetCallsign() == first)
+                text.replace(start, first.size(), squawk.GetString());
+    }
+    auto result = CommandParser::Parse(text);
     if (!result.command) return result.error;
     return Execute(*result.command);
 }
@@ -145,8 +165,8 @@ std::string Simulation::Execute(std::string_view commandText)
 std::string Simulation::Execute(const ParsedCommand& cmd)
 {
     auto it = mAircraft.find(cmd.target);
-    const std::string sqwk = cmd.target.GetString();
-    if (it == mAircraft.end()) return "No aircraft: " + sqwk;
+    if (it == mAircraft.end()) return "No aircraft: " + cmd.target.GetString();
+    const std::string sqwk = DisplayName(cmd.target, it->second);
     Aircraft& ac = it->second;
 
     switch (cmd.type)
@@ -319,6 +339,16 @@ bool Simulation::SpawnAircraft()
 Aircraft& Simulation::AddAircraft(const SquawkCode& squawk, const Aircraft& aircraft)
 {
     return mAircraft[squawk] = aircraft;
+}
+
+std::optional<SquawkCode> Simulation::AddSeeded(const Aircraft& aircraft)
+{
+    if (mAircraft.size() >= kMaxAircraft ||
+        !IsClearOfTraffic(aircraft.GetPosition(), aircraft.GetFlightLevel()))
+        return std::nullopt;
+    const SquawkCode squawk = NextFreeSquawk();
+    AddAircraft(squawk, aircraft).SetSquawkCode(squawk.GetString());
+    return squawk;
 }
 
 const std::map<SquawkCode, Aircraft>& Simulation::GetAircraft() const

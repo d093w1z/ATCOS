@@ -119,6 +119,10 @@ class Aircraft
     [[nodiscard]] bool IsLanded() const;
     [[nodiscard]] ApproachMode GetApproachMode() const;
 
+    // Radio callsign, e.g. "BAW123" (real traffic); empty for generated aircraft
+    void SetCallsign(std::string callsign) { mCallsign = std::move(callsign); }
+    [[nodiscard]] const std::string& GetCallsign() const { return mCallsign; }
+
     void SetSquawkCode(const std::string&);
     [[nodiscard]] std::string GetSquawkCode() const;
 
@@ -151,6 +155,7 @@ class Aircraft
     std::optional<ILSTarget> mILSTarget;
     std::optional<Vec2> mWaypoint;
     FlightPlan mPlan;
+    std::string mCallsign;
 
     void UpdateWaypoint();
     void UpdateExitFix();
