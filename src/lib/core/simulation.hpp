@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "aircraft.hpp"
+#include "airspace.hpp"
 #include "command_parser.hpp"
 #include "conflict_detector.hpp"
 #include "game_session.hpp"
@@ -32,7 +33,8 @@ class Simulation
     // Fraction of spawns that are arrivals (the rest overflights)
     static constexpr double kArrivalShare = 0.5;
 
-    explicit Simulation(Rect sector = kDefaultSector, unsigned int seed = std::random_device{}());
+    explicit Simulation(Rect sector = kDefaultSector, unsigned int seed = std::random_device{}(),
+                        Airspace airspace = Airspace::Builtin());
 
     void SetTimeScale(float scale);
     [[nodiscard]] float GetTimeScale() const;
@@ -61,12 +63,14 @@ class Simulation
     [[nodiscard]] bool HasConflict() const;
     [[nodiscard]] const GameSession& GetSession() const;
     [[nodiscard]] Rect GetSector() const;
+    [[nodiscard]] const Airspace& GetAirspace() const { return mAirspace; }
 
     // Outcome messages since the last call (landings, exits, missed arrivals)
     [[nodiscard]] std::vector<std::string> ConsumeEvents();
 
    private:
     Rect mSector;
+    Airspace mAirspace;
     float mTimeScale = kDefaultTimeScale;
     std::mt19937 mRng;
     unsigned int mNextSquawk = 0;

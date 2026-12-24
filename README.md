@@ -27,6 +27,8 @@ mouse or typed ATC commands while keeping everyone separated.
 - **Radar display.** Data blocks with type, wake category and climb/descent trend,
   2-minute speed vectors, history trails, and a 20-minute predicted path for the
   selected aircraft.
+- **Real airports.** Play at any of 2,800 airports with scheduled service: real runway
+  layouts (each with an ILS), with entry/exit gates on nearby VORs and NDBs.
 - **Real traffic.** Live ADS-B traffic around any point on the same scope, polled from
   a public API on a worker thread, or a recorded session of Heathrow arrivals and
   departures played back with the same projection and display.
@@ -45,10 +47,19 @@ cmake --build build          # also builds and runs the unit tests
 cd bin && ./ATCOS            # run from bin/ so config and assets are found
 ```
 
-Window size and the time scale live in [`GameConfiguration.toml`](GameConfiguration.toml).
-The simulation runs in real units (nautical miles, knots, flight levels, standard-rate
-turns, 1000 ft/min climbs). `TimeScale = 15` gives the arcade pace; `TimeScale = 1` is
-real time.
+Window size, the time scale and the airport live in
+[`GameConfiguration.toml`](GameConfiguration.toml). The simulation runs in real units
+(nautical miles, knots, flight levels, standard-rate turns, 1000 ft/min climbs).
+`TimeScale = 15` gives the arcade pace; `TimeScale = 1` is real time.
+
+By default you play at the built-in ATCOS aerodrome (one runway, fixes ALPHA–ECHO). Set
+`Airport` under `[Game]` to an ICAO code (`"EGLL"`, `"KJFK"`, `"VABB"`, ...) to play at a
+real airport instead. Its runways come from [OurAirports](https://ourairports.com/data/)
+(public domain), and up to five entry/exit gates are chosen from nearby VORs and NDBs,
+spread around the airport. Compass-point gates (`NORTH`, `EAST`, ...) fill any directions
+with no suitable navaid. Then `DCT` takes the gate names and `ILS` the runway designators
+(`ILS 27L`). The bundled database is `assets/airports.txt`; rebuild it from fresh
+OurAirports CSVs with [`tools/make_airports.py`](tools/make_airports.py).
 
 ## How to play
 
@@ -68,7 +79,7 @@ the aircraft's 4-digit squawk code:
 1234 HDG 270      turn to heading 270
 1234 SPD 220      set speed to 220 kt
 1234 FL 80        climb/descend to FL080
-1234 DCT ALPHA    fly direct to fix ALPHA (ALPHA–ECHO)
+1234 DCT ALPHA    fly direct to fix ALPHA (the fixes are labelled on the scope)
 1234 ILS 27       cleared ILS approach runway 27 (arrivals, inside the cone)
 1234 HND          hand off to the next sector (overflights, near the boundary)
 ```
@@ -101,7 +112,9 @@ Positions between reports are dead-reckoned from track and ground speed.
 Live mode polls a free, keyless ADS-B API every 5 s on a worker thread. The status line
 shows the feed's state and any error. The data source is credited on screen, as its
 licence requires. The centre point, radius and provider are in the `[Live]` section of
-[`GameConfiguration.toml`](GameConfiguration.toml). To watch a private location such as
+[`GameConfiguration.toml`](GameConfiguration.toml). When the centre is an airport, its
+runways and ILS cones are drawn under the traffic, which is also true for recordings
+named after an airport. To watch a private location such as
 your home, put a `[Live]` section in `bin/GameConfiguration.local.toml` instead. That
 file overrides the main config and is not tracked by git.
 
@@ -127,7 +140,8 @@ src/
 │   ├── command_parser  text command → ParsedCommand
 │   ├── conflict_detector  pairwise separation check
 │   ├── game_session    score, strikes, spawn timer
-│   ├── waypoint        airspace data (fixes, runways, ILS) in NM
+│   ├── airspace        fixes, runways, ILS: the built-in aerodrome or a real airport
+│                       from the database, with generated gates
 │   ├── geometry        world-frame vectors and heading math
 │   ├── geo             lat/lon ↔ local NM projection, great-circle distance
 │   ├── traffic         real-traffic reports, merge + dead reckoning, replay files
@@ -139,6 +153,7 @@ src/
 │                       WatchControl (replay or live feed → LiveTraffic → drawables), HUD
 └── utils/         logging (spdlog), config (toml++), timers
 tests/             GoogleTest suites for the core library
+tools/             make_airports.py: OurAirports CSVs → assets/airports.txt
 ```
 
 The simulation works in a flat world frame in nautical miles around the aerodrome (x east,

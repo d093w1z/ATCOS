@@ -4,7 +4,6 @@
 
 #include "UiFont.hpp"
 #include "core/geometry.hpp"
-#include "core/waypoint.hpp"
 
 namespace
 {
@@ -92,9 +91,16 @@ sf::Text MakeLabel(const std::string& text, sf::Vector2f pos, sf::Color color)
     label.setPosition(pos);
     return label;
 }
+
+// World direction as a screen-space unit vector (screen y is down)
+sf::Vector2f ScreenDir(float headingDeg)
+{
+    const Vec2 v = HeadingVector(headingDeg);
+    return {v.x, -v.y};
+}
 }  // namespace
 
-void AirspaceShape::Build(const ScreenTransform& t)
+void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace)
 {
     mCtr.clear();
     mWaypoints.clear();
@@ -104,22 +110,28 @@ void AirspaceShape::Build(const ScreenTransform& t)
 
     AppendDashedCircle(mCtr, t, kAirport, kCtrRadiusNM, 64, kCtrColor);
 
-    // Runway: two edge lines between the thresholds, plus a bar across each threshold
-    const sf::Vector2f a = t.ToScreen({kRunways[0].thresholdX, kRunways[0].thresholdY});
-    const sf::Vector2f b = t.ToScreen({kRunways[1].thresholdX, kRunways[1].thresholdY});
-    for (float side : {-kRunwayHalfWidthPx, kRunwayHalfWidthPx})
-        AppendLine(mRunway, {a.x, a.y + side}, {b.x, b.y + side}, kRunwayColor, kRunwayColor);
-    for (const auto& rwy : kRunways)
+    // Each runway: two edge lines (once per strip: the two landing directions of a strip
+    // have reciprocal headings, so exactly one is below 180), a bar across each threshold,
+    // and the designator beyond the threshold on the side the approach comes from
+    static constexpr float kLabelOffsetPx = 12.f;
+    for (const auto& rwy : airspace.runways)
     {
         const sf::Vector2f th = t.ToScreen({rwy.thresholdX, rwy.thresholdY});
-        AppendLine(mRunway, {th.x, th.y - kThresholdBarPx}, {th.x, th.y + kThresholdBarPx},
+        const sf::Vector2f across = ScreenDir(rwy.headingDeg + 90.f);
+        if (rwy.headingDeg < 180.f)
+        {
+            const sf::Vector2f end = t.ToScreen({rwy.endX, rwy.endY});
+            for (float side : {-kRunwayHalfWidthPx, kRunwayHalfWidthPx})
+                AppendLine(mRunway, th + across * side, end + across * side, kRunwayColor,
+                           kRunwayColor);
+        }
+        AppendLine(mRunway, th - across * kThresholdBarPx, th + across * kThresholdBarPx,
                    kThresholdColor, kThresholdColor);
-        // Designator just beyond its threshold, on the side the approach comes from
-        const sf::Vector2f outward =
-            t.ToScreen(Vec2{rwy.thresholdX, rwy.thresholdY} +
-                       HeadingVector(rwy.headingDeg + 180.f) * (6.f / t.pxPerNM));
-        mLabels.push_back(MakeLabel(std::string(rwy.id), {outward.x - 6.f, outward.y - 16.f},
-                                    {80, 150, 90, 180}));
+
+        sf::Text label = MakeLabel(rwy.id, {}, {80, 150, 90, 180});
+        label.setOrigin(label.getLocalBounds().getCenter());
+        label.setPosition(th + ScreenDir(rwy.headingDeg + 180.f) * kLabelOffsetPx);
+        mLabels.push_back(label);
         AppendIlsCone(mIlsCones, t, rwy);
     }
 
@@ -134,14 +146,14 @@ void AirspaceShape::Build(const ScreenTransform& t)
     AppendLine(mRunway, w, n, kArpColor, kArpColor);
 
     // Fixes: a cross and a name
-    for (const auto& wp : kWaypoints)
+    for (const auto& wp : airspace.fixes)
     {
         const sf::Vector2f p = t.ToScreen({wp.x, wp.y});
         AppendLine(mWaypoints, {p.x - kFixArmPx, p.y}, {p.x + kFixArmPx, p.y}, kWaypointColor,
                    kWaypointColor);
         AppendLine(mWaypoints, {p.x, p.y - kFixArmPx}, {p.x, p.y + kFixArmPx}, kWaypointColor,
                    kWaypointColor);
-        mLabels.push_back(MakeLabel(std::string(wp.name), {p.x + kFixArmPx + 2.f, p.y - 6.f},
+        mLabels.push_back(MakeLabel(wp.name, {p.x + kFixArmPx + 2.f, p.y - 6.f},
                                     {80, 150, 90, 200}));
     }
 }

@@ -31,9 +31,11 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
     w.PositionY = tbl["Window"]["PositionY"].value_or(w.PositionY);
 
     mSettings.Game.TimeScale = tbl["Game"]["TimeScale"].value_or(mSettings.Game.TimeScale);
+    mSettings.Game.Airport = tbl["Game"]["Airport"].value_or(mSettings.Game.Airport);
 
     auto& live = mSettings.Live;
     live.Provider = tbl["Live"]["Provider"].value_or(live.Provider);
+    live.Airport = tbl["Live"]["Airport"].value_or(live.Airport);
     live.Name = tbl["Live"]["Name"].value_or(live.Name);
     live.Latitude = tbl["Live"]["Latitude"].value_or(live.Latitude);
     live.Longitude = tbl["Live"]["Longitude"].value_or(live.Longitude);

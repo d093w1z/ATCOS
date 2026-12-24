@@ -17,10 +17,14 @@ struct Settings
     {
         // Simulated seconds per real second (1 = real time)
         float TimeScale = 15.f;
+        // ICAO code of a real airport to play at; empty = the built-in aerodrome
+        std::string Airport;
     } Game;
     struct _Live
     {
         std::string Provider = "adsb.lol";  // or "adsb.fi"
+        // Centre on this airport (and draw its runways); empty = use Name/Latitude/Longitude
+        std::string Airport = "EGLL";
         std::string Name = "EGLL";          // label for the centre point
         double Latitude = 51.4706;
         double Longitude = -0.4619;

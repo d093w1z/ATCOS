@@ -25,7 +25,8 @@ void RadarControl::AddRenderEngine(std::shared_ptr<RenderEngine> re)
     mRenderEngine = std::move(re);
 }
 
-void RadarControl::Start(sf::Vector2u windowSize, float timeScale)
+void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
+                         const std::optional<AirportRecord>& airport)
 {
     mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
     mCommandInput->Initialize({0.f, mWindowSize.y - 28.f}, mWindowSize.x);
@@ -36,7 +37,17 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale)
     mTransform = ScreenTransform{mWindowSize / 2.f};
     const Vec2 topLeft = mTransform.ToWorld({0.f, 0.f});
     const Vec2 bottomRight = mTransform.ToWorld(mWindowSize);
-    mSim = Simulation(Rect{topLeft.x, bottomRight.x, bottomRight.y, topLeft.y});
+    const Rect sector{topLeft.x, bottomRight.x, bottomRight.y, topLeft.y};
+    Airspace airspace = Airspace::Builtin();
+    if (airport)
+    {
+        const LocalProjection projection(airport->reference);
+        airspace = AirportAirspace(*airport, projection);
+        AddGates(airspace, *airport, projection, sector);
+        ATCOS_INFO("Airport {} ({}): {} runway directions, {} gates", airport->icao,
+                   airport->name, airspace.runways.size(), airspace.fixes.size());
+    }
+    mSim = Simulation(sector, std::random_device{}(), std::move(airspace));
     mSim.SetTimeScale(timeScale);
     RebuildScope();
     Reset();
@@ -45,7 +56,7 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale)
 void RadarControl::RebuildScope()
 {
     mRadarBackground->Build(mWindowSize, mTransform, mSim.GetSector());
-    mAirspaceShape->Build(mTransform);
+    mAirspaceShape->Build(mTransform, mSim.GetAirspace());
 }
 
 Aircraft* RadarControl::Selected()

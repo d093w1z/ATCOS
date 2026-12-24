@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "core/aircraft.hpp"
-#include "core/waypoint.hpp"
+#include "core/airspace.hpp"
 
 namespace
 {
@@ -20,7 +20,7 @@ Aircraft MakeAc(float x, float y, float hdg, unsigned int fl)
 
 Aircraft::ILSTarget Ils(std::string_view rwyId)
 {
-    const Runway* rwy = FindRunway(rwyId);
+    const Runway* rwy = Airspace::Builtin().FindRunway(rwyId);
     return {rwy->headingDeg, rwy->thresholdX, rwy->thresholdY, kGlideslopeFLPerNM};
 }
 
@@ -37,8 +37,9 @@ void Fly(Aircraft& a, float seconds)
 
 TEST(Ils, RunwayThresholdsAreAtTheLandingEnd)
 {
-    EXPECT_GT(FindRunway("27")->thresholdX, FindRunway("09")->thresholdX);
-    EXPECT_EQ(FindRunway("18"), nullptr);
+    const Airspace& a = Airspace::Builtin();
+    EXPECT_GT(a.FindRunway("27")->thresholdX, a.FindRunway("09")->thresholdX);
+    EXPECT_EQ(a.FindRunway("18"), nullptr);
 }
 
 TEST(Ils, ArmAcceptedInsideCone)

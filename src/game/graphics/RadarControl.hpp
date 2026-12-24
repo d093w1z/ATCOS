@@ -20,8 +20,10 @@ class RadarControl
     RadarControl();
 
     void AddRenderEngine(std::shared_ptr<RenderEngine> re);
-    // Lay out the scope for the window and start a new game
-    void Start(sf::Vector2u windowSize, float timeScale);
+    // Lay out the scope for the window and start a new game, at a real airport if given
+    // (its runways, and gates generated for the sector) or else the built-in aerodrome
+    void Start(sf::Vector2u windowSize, float timeScale,
+               const std::optional<AirportRecord>& airport = std::nullopt);
 
     void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);

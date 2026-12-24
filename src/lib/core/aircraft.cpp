@@ -152,8 +152,7 @@ void Aircraft::UpdateExitFix()
 {
     // Counts as overflying the fix within this radius (wider than the DCT arrival radius)
     static constexpr float kFixPassRadiusNM = 1.7f;
-    if (const Waypoint* fix = FindWaypoint(mPlan.exitFix))
-        mPlan.passedExitFix = Distance(mState.position, {fix->x, fix->y}) < kFixPassRadiusNM;
+    mPlan.passedExitFix = Distance(mState.position, mPlan.exitFixPos) < kFixPassRadiusNM;
 }
 
 void Aircraft::SetFlightPlan(FlightPlan plan)

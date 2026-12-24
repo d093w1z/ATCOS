@@ -1,0 +1,141 @@
+#include <gtest/gtest.h>
+
+#include <fstream>
+#include <sstream>
+
+#include "core/airspace.hpp"
+#include "core/simulation.hpp"
+
+namespace
+{
+// Heathrow-like entry: two parallel runways, two VORs and an NDB inside the default
+// sector, one VOR outside it
+const char* kDb =
+    "# comment\n"
+    "A EGKK 51.148 -0.190 London Gatwick Airport\n"
+    "R 08R 51.1446 -0.2104 26L 51.1513 -0.1641\n"
+    "A EGLL 51.470748 -0.459909 London Heathrow Airport\n"
+    "R 09L 51.477490 -0.489439 27R 51.477681 -0.433227\n"
+    "R 09R 51.464780 -0.486808 27L 51.464957 -0.434048\n"
+    "N BNN 51.72610 -0.54972 VOR-DME\n"
+    "N OCK 51.30500 -0.44722 VOR-DME\n"
+    "N EPM 51.31940 -0.37194 NDB\n"
+    "N CPT 51.49170 -1.21972 VOR-DME\n"
+    "A EGSS 51.885 0.235 London Stansted Airport\n";
+
+AirportRecord Heathrow()
+{
+    std::istringstream db(kDb);
+    return *FindAirport(db, "egll");
+}
+}  // namespace
+
+TEST(AirportDb, FindsAirportWithItsRunwaysAndNavaidsOnly)
+{
+    const AirportRecord a = Heathrow();
+    EXPECT_EQ(a.icao, "EGLL");
+    EXPECT_EQ(a.name, "London Heathrow Airport");
+    EXPECT_NEAR(a.reference.lat, 51.470748, 1e-9);
+    ASSERT_EQ(a.runways.size(), 2u);
+    EXPECT_EQ(a.runways[0].id1, "09L");
+    EXPECT_EQ(a.runways[0].id2, "27R");
+    ASSERT_EQ(a.navaids.size(), 4u);
+    EXPECT_TRUE(a.navaids[0].isVor);
+    EXPECT_FALSE(a.navaids[2].isVor);
+
+    std::istringstream db(kDb);
+    EXPECT_FALSE(FindAirport(db, "KJFK"));
+}
+
+TEST(AirportDb, RunwaysGetBothLandingDirections)
+{
+    const AirportRecord a = Heathrow();
+    const Airspace airspace = AirportAirspace(a, LocalProjection(a.reference));
+    EXPECT_EQ(airspace.name, "EGLL");
+    ASSERT_EQ(airspace.runways.size(), 4u);
+    EXPECT_TRUE(airspace.fixes.empty());
+
+    const Runway* r27l = airspace.FindRunway("27L");
+    const Runway* r09r = airspace.FindRunway("09R");
+    ASSERT_TRUE(r27l && r09r);
+    // 27L lands west from the east end, south of the airport reference point
+    EXPECT_NEAR(r27l->headingDeg, 270.f, 1.f);
+    EXPECT_NEAR(r09r->headingDeg, 90.f, 1.f);
+    EXPECT_GT(r27l->thresholdX, 0.5f);
+    EXPECT_LT(r27l->thresholdY, 0.f);
+    EXPECT_FLOAT_EQ(r27l->endX, r09r->thresholdX);
+    // ~3.9 km long
+    EXPECT_NEAR(Distance({r27l->thresholdX, r27l->thresholdY}, {r27l->endX, r27l->endY}), 1.9f,
+                0.1f);
+}
+
+TEST(AirportDb, GatesAreNavaidsInsideTheSectorSpreadApart)
+{
+    const AirportRecord a = Heathrow();
+    const LocalProjection proj(a.reference);
+    Airspace airspace = AirportAirspace(a, proj);
+    AddGates(airspace, a, proj, Simulation::kDefaultSector);
+
+    // BNN (north, 15 NM) and OCK (south, 10 NM) are VORs; EPM (NDB) is too close to OCK in
+    // bearing; CPT is outside the sector. NORTH is too close to BNN; EAST and WEST fill
+    // the gaps.
+    std::vector<std::string> names;
+    for (const auto& wp : airspace.fixes) names.push_back(wp.name);
+    EXPECT_EQ(names, (std::vector<std::string>{"BNN", "OCK", "EAST", "WEST"}));
+    for (const auto& wp : airspace.fixes)
+        EXPECT_GE(Simulation::kDefaultSector.EdgeDistance({wp.x, wp.y}), 1.f) << wp.name;
+}
+
+TEST(AirportDb, NoNavaidsGivesCompassGates)
+{
+    AirportRecord a = Heathrow();
+    a.navaids.clear();
+    const LocalProjection proj(a.reference);
+    Airspace airspace = AirportAirspace(a, proj);
+    AddGates(airspace, a, proj, Simulation::kDefaultSector);
+    ASSERT_EQ(airspace.fixes.size(), 4u);
+    EXPECT_EQ(airspace.fixes[0].name, "NORTH");
+    EXPECT_FLOAT_EQ(airspace.fixes[0].y, Simulation::kDefaultSector.maxY - 3.f);
+}
+
+TEST(AirportDb, GameAtARealAirport)
+{
+    const AirportRecord a = Heathrow();
+    const LocalProjection proj(a.reference);
+    Airspace airspace = AirportAirspace(a, proj);
+    AddGates(airspace, a, proj, Simulation::kDefaultSector);
+    Simulation sim(Simulation::kDefaultSector, 7, airspace);
+
+    // Overflights leave via the airport's gates
+    for (int i = 0; i < 40; ++i) (void)sim.SpawnAircraft();
+    for (const auto& [sq, ac] : sim.GetAircraft())
+        if (!ac.GetFlightPlan().IsArrival())
+            EXPECT_TRUE(sim.GetAirspace().FindFix(ac.GetFlightPlan().exitFix))
+                << ac.GetFlightPlan().exitFix;
+
+    // An arrival on the 27L approach can be cleared for it; ALPHA isn't a fix here
+    Aircraft ac;
+    ac.SetPosition(10.f, -0.4f);
+    ac.SetHeading(270.f);
+    ac.SetSpeed(180.f);
+    ac.SetFlightLevel(30);
+    FlightPlan arrival;
+    arrival.kind = FlightPlan::Kind::Arrival;
+    ac.SetFlightPlan(arrival);
+    sim.AddAircraft("7777", ac);
+    EXPECT_EQ(sim.Execute("7777 ILS 27L"), "ILS RWY27L 7777");
+    EXPECT_NE(sim.Execute("7777 DCT ALPHA").find("Unknown waypoint"), std::string::npos);
+    EXPECT_EQ(sim.Execute("7777 DCT BNN"), "DCT 7777 -> BNN");
+}
+
+TEST(AirportDb, BundledDatabaseHasMajorAirports)
+{
+    for (const char* icao : {"EGLL", "KJFK", "VABB", "RJTT", "YSSY"})
+    {
+        std::ifstream db(ATCOS_ASSETS_DIR "/airports.txt");
+        ASSERT_TRUE(db) << "assets/airports.txt missing";
+        const auto a = FindAirport(db, icao);
+        ASSERT_TRUE(a) << icao;
+        EXPECT_GE(a->runways.size(), 1u) << icao;
+    }
+}

@@ -31,6 +31,8 @@ FlightPlan Arrival()
 FlightPlan Overflight(std::string fix, unsigned int fl)
 {
     FlightPlan p;
+    const Waypoint* wp = Airspace::Builtin().FindFix(fix);
+    p.exitFixPos = wp ? Vec2{wp->x, wp->y} : Vec2{};
     p.exitFix = std::move(fix);
     p.exitFL = fl;
     return p;
@@ -150,7 +152,7 @@ TEST(Simulation, SpeedAndLevelKeepDirectTo)
 TEST(Simulation, DirectToFlysToTheFixAndReleases)
 {
     Simulation sim(kSector, 1);
-    const Waypoint* alpha = FindWaypoint("ALPHA");
+    const Waypoint* alpha = Airspace::Builtin().FindFix("ALPHA");
     sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 2.f, 180.f, 100U));
     sim.Execute("1234 DCT ALPHA");
 
@@ -199,7 +201,7 @@ TEST(Simulation, UnconstrainedExitIsClean)
 TEST(Simulation, OverflightExitOverFixAtLevelScoresTwo)
 {
     Simulation sim(kSector, 1);
-    const Waypoint* charlie = FindWaypoint("CHARLIE");  // (540, 380), near the right edge
+    const Waypoint* charlie = Airspace::Builtin().FindFix("CHARLIE");  // (540, 380), near the right edge
     sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(charlie->x - 4.f, charlie->y, 90.f,
                                                          120U, 250.f),
                                                   Overflight("CHARLIE", 120U)));
@@ -214,7 +216,7 @@ TEST(Simulation, OverflightExitOverFixAtLevelScoresTwo)
 TEST(Simulation, OverflightAtWrongLevelScoresNothing)
 {
     Simulation sim(kSector, 1);
-    const Waypoint* charlie = FindWaypoint("CHARLIE");
+    const Waypoint* charlie = Airspace::Builtin().FindFix("CHARLIE");
     sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(charlie->x - 4.f, charlie->y, 90.f,
                                                          100U, 250.f),
                                                   Overflight("CHARLIE", 120U)));
@@ -283,7 +285,7 @@ TEST(Simulation, SpawnedFlightPlansAreActionable)
             else
             {
                 // Routed to a real exit fix, and needs a level change to meet the plan
-                const Waypoint* fix = FindWaypoint(plan.exitFix);
+                const Waypoint* fix = Airspace::Builtin().FindFix(plan.exitFix);
                 ASSERT_NE(fix, nullptr) << plan.exitFix;
                 EXPECT_FLOAT_EQ(ac.GetWaypoint()->x, fix->x);
                 EXPECT_NE(plan.exitFL, ac.GetFlightLevel());

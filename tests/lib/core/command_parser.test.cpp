@@ -150,11 +150,12 @@ TEST(CommandParser, DctAllKnownWaypoints)
     }
 }
 
-TEST(CommandParser, DctUnknownWaypoint)
+TEST(CommandParser, DctNameCheckedLater)
 {
+    // The parser doesn't know the airspace; Simulation::Execute rejects unknown fixes
     auto r = CommandParser::Parse("1234 DCT FOXTROT");
-    EXPECT_FALSE(r.command.has_value());
-    EXPECT_FALSE(r.error.empty());
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->strValue, "FOXTROT");
 }
 
 TEST(CommandParser, DctMissingWaypointName)

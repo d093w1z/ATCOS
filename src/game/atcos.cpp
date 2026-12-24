@@ -26,6 +26,16 @@ namespace
 {
 constexpr const char* kDefaultReplay = "assets/replays/egll-sample.txt";
 constexpr const char* kLocalConfig = "GameConfiguration.local.toml";
+constexpr const char* kAirportDb = "assets/airports.txt";
+
+std::optional<AirportRecord> LookupAirport(const std::string& icao)
+{
+    if (icao.empty()) return std::nullopt;
+    std::ifstream db(kAirportDb);
+    auto airport = FindAirport(db, icao);
+    if (!airport) ATCOS_WARN("Airport '{}' not in {}", icao, kAirportDb);
+    return airport;
+}
 
 std::optional<ReplaySource> LoadReplay(const std::string& path)
 {
@@ -80,17 +90,20 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     if (live)
     {
         const auto& cfg = settings.Live;
-        const GeoPoint centre{cfg.Latitude, cfg.Longitude};
+        const auto airport = LookupAirport(cfg.Airport);
+        const GeoPoint centre = airport ? airport->reference : GeoPoint{cfg.Latitude, cfg.Longitude};
+        const std::string name = airport ? airport->icao : cfg.Name;
         if (auto provider = MakeFeedProvider(cfg.Provider, centre, cfg.RadiusNM))
         {
-            ATCOS_INFO("Live mode: {} within {} NM of {}", provider->name, cfg.RadiusNM, cfg.Name);
+            ATCOS_INFO("Live mode: {} within {} NM of {}", provider->name, cfg.RadiusNM, name);
             // The APIs ask for at most one request per second
             const auto interval = std::chrono::milliseconds(
                 static_cast<int>(std::max(1.f, cfg.PollSeconds) * 1000.f));
             auto feed = std::make_unique<LiveFeed>([url = provider->url] { return HttpGet(url); },
                                                    interval);
-            mWatch = std::make_shared<WatchControl>(std::move(feed), cfg.Name, centre,
+            mWatch = std::make_shared<WatchControl>(std::move(feed), name, centre,
                                                     provider->attribution, recordFile);
+            if (airport) mWatch->SetAirport(*airport);
             mWatch->AddRenderEngine(mRenderEngine);
             mWatch->Start(windowSize);
             return;
@@ -102,7 +115,9 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
         if (auto replay = LoadReplay(*watchFile))
         {
             ATCOS_INFO("Watch mode: {} ({:.0f} s)", replay->Name(), replay->Duration());
+            const auto airport = LookupAirport(replay->Name());  // draws runways if known
             mWatch = std::make_shared<WatchControl>(std::move(*replay), watchSpeed);
+            if (airport) mWatch->SetAirport(*airport);
             mWatch->AddRenderEngine(mRenderEngine);
             mWatch->Start(windowSize);
             return;
@@ -110,7 +125,7 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     }
     mRadar = std::make_shared<RadarControl>();
     mRadar->AddRenderEngine(mRenderEngine);
-    mRadar->Start(windowSize, settings.Game.TimeScale);
+    mRadar->Start(windowSize, settings.Game.TimeScale, LookupAirport(settings.Game.Airport));
 }
 
 ATCOSApp::~ATCOSApp()

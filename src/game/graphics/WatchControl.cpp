@@ -56,6 +56,18 @@ void WatchControl::AddRenderEngine(std::shared_ptr<RenderEngine> re)
     mRenderEngine = std::move(re);
 }
 
+void WatchControl::SetAirport(const AirportRecord& airport)
+{
+    mAirspace = AirportAirspace(airport, mTraffic.Projection());
+    mAirspaceShape = std::make_shared<AirspaceShape>();
+}
+
+void WatchControl::RebuildScope()
+{
+    mRadarBackground->Build(mWindowSize, mTransform, std::nullopt);
+    if (mAirspace) mAirspaceShape->Build(mTransform, *mAirspace);
+}
+
 void WatchControl::Start(sf::Vector2u windowSize)
 {
     mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
@@ -64,7 +76,7 @@ void WatchControl::Start(sf::Vector2u windowSize)
     static constexpr float kInitialRangeNM = 30.f;
     mTransform = ScreenTransform{mWindowSize / 2.f,
                                  std::min(mWindowSize.x, mWindowSize.y) / 2.f / kInitialRangeNM};
-    mRadarBackground->Build(mWindowSize, mTransform, std::nullopt);
+    RebuildScope();
 
     mStatus->setPosition({8.f, 6.f});
     mAttributionText->setString("Traffic data: " + mAttribution);
@@ -119,6 +131,7 @@ void WatchControl::Update(float dt)
 
     mRenderEngine->ClearDrawables();
     mRenderEngine->AddDrawables(mRadarBackground);
+    if (mAirspace) mRenderEngine->AddDrawables(mAirspaceShape);
     for (const auto& [icao, shape] : mShapes) mRenderEngine->AddDrawables(shape);
     mRenderEngine->AddDrawables(mStatus);
     mRenderEngine->AddDrawables(mAttributionText);
@@ -160,7 +173,7 @@ void WatchControl::HandleInputs(const std::optional<sf::Event>& event,
         static constexpr float kZoomStep = 1.15f;
         mTransform.ZoomAt(window.mapPixelToCoords(wheel->position),
                           std::pow(kZoomStep, wheel->delta));
-        mRadarBackground->Build(mWindowSize, mTransform, std::nullopt);
+        RebuildScope();
     }
 }
 

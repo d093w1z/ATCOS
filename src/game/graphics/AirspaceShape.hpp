@@ -3,13 +3,14 @@
 #include <vector>
 
 #include "ScreenTransform.hpp"
+#include "core/airspace.hpp"
 
-// Static airspace overlay: CTR boundary, runway, ILS cones and fixes. Geometry is in world
+// Static airspace overlay: CTR boundary, runways, ILS cones and fixes. Geometry is in world
 // NM; Build() projects it to the screen and must be called again after a zoom.
 class AirspaceShape : public sf::Drawable
 {
    public:
-    void Build(const ScreenTransform& transform);
+    void Build(const ScreenTransform& transform, const Airspace& airspace);
 
    private:
     sf::VertexArray mCtr{sf::PrimitiveType::Lines};        // dashed CTR boundary circle

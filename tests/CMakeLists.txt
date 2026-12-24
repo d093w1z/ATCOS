@@ -18,6 +18,7 @@ add_executable(atcos_tests ${TEST_FILES})
 
 # Link with gtest and your main library
 target_link_libraries(atcos_tests PRIVATE ATCOS_lib GTest::gtest_main)
+target_compile_definitions(atcos_tests PRIVATE ATCOS_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
 
 # Add test to CTest
 include(GoogleTest)

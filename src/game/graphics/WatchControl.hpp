@@ -7,6 +7,7 @@
 #include <string>
 
 #include "AircraftShape.hpp"
+#include "AirspaceShape.hpp"
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
 #include "ScreenTransform.hpp"
@@ -24,6 +25,8 @@ class WatchControl
                  const std::string& attribution, const std::optional<std::string>& recordPath);
 
     void AddRenderEngine(std::shared_ptr<RenderEngine> re);
+    // Draw this airport's runways (call before Start)
+    void SetAirport(const AirportRecord& airport);
     void Start(sf::Vector2u windowSize);
     void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);
@@ -50,9 +53,12 @@ class WatchControl
 
     std::shared_ptr<RenderEngine> mRenderEngine;
     std::shared_ptr<RadarBackground> mRadarBackground;
+    std::optional<Airspace> mAirspace;  // runways only
+    std::shared_ptr<AirspaceShape> mAirspaceShape;
     std::shared_ptr<sf::Text> mStatus;           // top-left: place, clock, count, feed state
     std::shared_ptr<sf::Text> mAttributionText;  // bottom-left: data source (licence terms)
 
     [[nodiscard]] std::vector<TrafficReport> NextReports(float dt);
+    void RebuildScope();  // static layers, after a zoom
     [[nodiscard]] std::string StatusLine(std::size_t aircraft, bool& healthy) const;
 };

@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "log.hpp"
-#include "waypoint.hpp"
+#include "airspace.hpp"
 
 namespace
 {
@@ -29,7 +29,10 @@ std::string HeadingText(float value)
 }
 }  // namespace
 
-Simulation::Simulation(Rect sector, unsigned int seed) : mSector(sector), mRng(seed) {}
+Simulation::Simulation(Rect sector, unsigned int seed, Airspace airspace)
+    : mSector(sector), mAirspace(std::move(airspace)), mRng(seed)
+{
+}
 
 void Simulation::SetTimeScale(float scale)
 {
@@ -161,14 +164,14 @@ std::string Simulation::Execute(const ParsedCommand& cmd)
             return "FL " + sqwk + " -> FL" + HeadingText(cmd.value);
 
         case CommandType::Dct: {
-            const Waypoint* wp = FindWaypoint(cmd.strValue);
+            const Waypoint* wp = mAirspace.FindFix(cmd.strValue);
             if (!wp) return "Unknown waypoint '" + cmd.strValue + "'";
             ac.SetWaypoint({wp->x, wp->y});
             return "DCT " + sqwk + " -> " + cmd.strValue;
         }
 
         case CommandType::Ils: {
-            const Runway* rwy = FindRunway(cmd.strValue);
+            const Runway* rwy = mAirspace.FindRunway(cmd.strValue);
             if (!rwy) return "Unknown runway: " + cmd.strValue;
             if (!ac.GetFlightPlan().IsArrival())
                 return "Unable ILS: " + sqwk + " is an overflight, exit via " +
@@ -229,7 +232,8 @@ bool Simulation::SpawnAircraft()
     std::uniform_int_distribution<std::size_t> typeDist(0, kSpawnTypes.size() - 1);
     std::uniform_int_distribution<int> edgeDist(0, 3);
     std::bernoulli_distribution arrivalDist(kArrivalShare);
-    const bool arrival = arrivalDist(mRng);
+    // Without gates there is nowhere for an overflight to go
+    const bool arrival = arrivalDist(mRng) || mAirspace.fixes.empty();
     // Arrivals enter low, overflights higher (FL x10)
     std::uniform_int_distribution<unsigned int> flDist(arrival ? 5U : 8U, arrival ? 10U : 15U);
 
@@ -278,12 +282,13 @@ bool Simulation::SpawnAircraft()
         plan.kind = FlightPlan::Kind::Arrival;
     else
     {
-        const Waypoint* exitFix = &kWaypoints.front();
-        for (const auto& wp : kWaypoints)
+        const Waypoint* exitFix = &mAirspace.fixes.front();
+        for (const auto& wp : mAirspace.fixes)
             if (Distance(entry, {wp.x, wp.y}) > Distance(entry, {exitFix->x, exitFix->y}))
                 exitFix = &wp;
-        plan.exitFix = std::string(exitFix->name);
+        plan.exitFix = exitFix->name;
         route = {exitFix->x, exitFix->y};
+        plan.exitFixPos = route;
         std::uniform_int_distribution<unsigned int> exitFlDist(6U, 15U);
         do plan.exitFL = exitFlDist(mRng) * 10U;
         while (plan.exitFL == fl);

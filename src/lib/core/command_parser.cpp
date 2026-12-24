@@ -5,7 +5,6 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "waypoint.hpp"
 
 static std::string ToUpper(const std::string& s)
 {
@@ -64,15 +63,8 @@ ParseResult CommandParser::Parse(std::string_view input)
             const char* expected = (*verb == CommandType::Dct) ? "waypoint name" : "runway ID";
             return {{}, std::string("Missing ") + expected};
         }
-        const std::string nameUpper = ToUpper(nameToken);
-
-        if (*verb == CommandType::Dct)
-        {
-            if (!FindWaypoint(nameUpper))
-                return {{}, "Unknown waypoint '" + nameUpper + "'"};
-        }
-
-        return {ParsedCommand{squawk, *verb, 0.f, nameUpper}, {}};
+        // Names are checked against the airspace when the command is executed
+        return {ParsedCommand{squawk, *verb, 0.f, ToUpper(nameToken)}, {}};
     }
 
     // HDG, SPD, FL — numeric argument

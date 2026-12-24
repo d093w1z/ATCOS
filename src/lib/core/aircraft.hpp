@@ -5,7 +5,7 @@
 
 #include "aircraft_type.hpp"
 #include "geometry.hpp"
-#include "waypoint.hpp"
+#include "airspace.hpp"
 
 class SquawkCode
 {
@@ -67,6 +67,7 @@ struct FlightPlan
     Kind kind = Kind::Overflight;
     // Overflights: leave the sector over this fix at this level. Empty / 0 = unconstrained.
     std::string exitFix;
+    Vec2 exitFixPos;  // where exitFix is
     unsigned int exitFL = 0;
     bool passedExitFix = false;  // set by the aircraft as it flies over exitFix
 
