@@ -60,6 +60,19 @@ struct AircraftTargetState
     float flightLevel = 0;
 };
 
+// What the controller must do with an aircraft before it leaves the sector
+struct FlightPlan
+{
+    enum class Kind { Overflight, Arrival };
+    Kind kind = Kind::Overflight;
+    // Overflights: leave the sector over this fix at this level. Empty / 0 = unconstrained.
+    std::string exitFix;
+    unsigned int exitFL = 0;
+    bool passedExitFix = false;  // set by the aircraft as it flies over exitFix
+
+    [[nodiscard]] bool IsArrival() const { return kind == Kind::Arrival; }
+};
+
 // One aircraft's flight model and autopilot. A plain value type: copy it to predict
 // its future path.
 class Aircraft
@@ -78,6 +91,11 @@ class Aircraft
 
     // Advance the autopilot and flight model by dt seconds
     void Update(float dt);
+
+    void SetFlightPlan(FlightPlan plan);
+    [[nodiscard]] const FlightPlan& GetFlightPlan() const;
+    // Overflight leaving now would meet its plan: over the exit fix, at the exit level
+    [[nodiscard]] bool MeetsExitClearance() const;
 
     // Aircraft type and performance
     void SetType(AircraftType t);
@@ -131,7 +149,9 @@ class Aircraft
     ApproachMode mApproachMode = ApproachMode::None;
     std::optional<ILSTarget> mILSTarget;
     std::optional<Vec2> mWaypoint;
+    FlightPlan mPlan;
 
     void UpdateWaypoint();
+    void UpdateExitFix();
     void UpdateILS();
 };

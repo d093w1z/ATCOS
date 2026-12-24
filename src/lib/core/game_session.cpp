@@ -11,9 +11,8 @@ void GameSession::Update(float dt, bool hasActiveConflict)
         conflictTimer += dt;
         if (conflictTimer >= ConflictStrikeThreshold)
         {
-            ++strikes;
             conflictTimer = 0.f;
-            if (strikes >= MaxStrikes) state = GameState::GameOver;
+            RegisterStrike();
         }
     }
     else
@@ -22,14 +21,20 @@ void GameSession::Update(float dt, bool hasActiveConflict)
     }
 }
 
-void GameSession::RegisterHandoff()
-{
-    ++score;
-}
-
 void GameSession::RegisterLanding()
 {
-    score += 3;
+    score += LandingPoints;
+}
+
+void GameSession::RegisterExit(bool metClearance)
+{
+    score += metClearance ? CleanExitPoints : ExitPoints;
+}
+
+void GameSession::RegisterStrike()
+{
+    ++strikes;
+    if (strikes >= MaxStrikes) state = GameState::GameOver;
 }
 
 void GameSession::Reset()

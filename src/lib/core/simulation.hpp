@@ -4,6 +4,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "aircraft.hpp"
 #include "command_parser.hpp"
@@ -23,6 +24,8 @@ class Simulation
     static constexpr float kHandoffZonePx = 60.f;
     // 1.5x the standard minima: amber warning zone, and the clearance a new spawn needs
     static constexpr SeparationMinima kProximityMinima{67.5f, 15U};
+    // Fraction of spawns that are arrivals (the rest overflights)
+    static constexpr double kArrivalShare = 0.5;
 
     explicit Simulation(Vec2 sectorSize = {600.f, 500.f},
                         unsigned int seed = std::random_device{}());
@@ -52,6 +55,9 @@ class Simulation
     [[nodiscard]] const GameSession& GetSession() const;
     [[nodiscard]] Vec2 GetSectorSize() const;
 
+    // Outcome messages since the last call (landings, exits, missed arrivals)
+    [[nodiscard]] std::vector<std::string> ConsumeEvents();
+
    private:
     Vec2 mSectorSize;
     std::mt19937 mRng;
@@ -63,9 +69,12 @@ class Simulation
     std::set<SquawkCode> mConflicting;
     std::set<SquawkCode> mProximate;
     GameSession mSession;
+    std::vector<std::string> mEvents;
 
     void UpdateSeparation();
     void RemoveLandedAndExited();
+    // Score an aircraft leaving the sector (flew out or handed off) and report it
+    void ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft);
     [[nodiscard]] SquawkCode NextFreeSquawk();
     [[nodiscard]] bool IsClearOfTraffic(Vec2 pos, unsigned int fl) const;
 };

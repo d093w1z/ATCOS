@@ -20,7 +20,12 @@ class GameSession
     float spawnTimer = 0.f;
 
     void Update(float dt, bool hasActiveConflict);
-    void RegisterHandoff();   // safe exit  (+1 score)
-    void RegisterLanding();   // ILS landed (+3 score)
+    static constexpr int LandingPoints = 3;     // arrival landed on the ILS
+    static constexpr int CleanExitPoints = 2;   // overflight left over its exit fix at its level
+    static constexpr int ExitPoints = 0;        // left safely but off its clearance
+
+    void RegisterLanding();
+    void RegisterExit(bool metClearance);
+    void RegisterStrike();  // conflict timer, or an arrival lost from the sector
     void Reset();
 };

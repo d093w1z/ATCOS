@@ -142,9 +142,15 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft)
     const int fl = static_cast<int>(aircraft.GetFlightLevel());
     const int tfl = static_cast<int>(aircraft.GetTargetFlightLevel());
 
-    // Line 1: squawk + type code + WTC
+    // Line 1: squawk + type code + WTC + clearance limit (ARR, or exit fix/level)
     const auto& perf = aircraft.GetPerf();
-    ss << aircraft.GetSquawkCode() << " " << perf.icaoCode << "/" << perf.wtcLabel << "\n";
+    const FlightPlan& plan = aircraft.GetFlightPlan();
+    ss << aircraft.GetSquawkCode() << " " << perf.icaoCode << "/" << perf.wtcLabel;
+    if (plan.IsArrival())
+        ss << " ARR";
+    else if (!plan.exitFix.empty())
+        ss << " >" << plan.exitFix.substr(0, 3) << std::setw(3) << std::setfill('0') << plan.exitFL;
+    ss << "\n";
 
     // Line 2: flight level (with trend arrow) + speed
     ss << "FL" << std::setw(3) << std::setfill('0') << fl;

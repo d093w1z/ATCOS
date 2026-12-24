@@ -60,6 +60,11 @@ void RadarControl::Update(float dt)
     if (mSelected && !Selected()) Deselect();  // landed, exited or handed off
 
     mCommandInput->Update(dt);
+    for (const auto& event : mSim.ConsumeEvents())
+    {
+        ATCOS_INFO("{}", event);
+        mCommandInput->SetFeedback(event);
+    }
     if (auto cmd = mCommandInput->ConsumePendingCommand())
         mCommandInput->SetFeedback(mSim.Execute(*cmd));
 

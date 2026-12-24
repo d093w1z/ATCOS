@@ -22,6 +22,10 @@ inline constexpr std::array<Waypoint, 5> kWaypoints{{
 // Comparison is exact; caller should uppercase before calling.
 const Waypoint* FindWaypoint(std::string_view name);
 
+// Aerodrome reference point (screen px); arrivals are routed toward it on entry
+inline constexpr float kAirportX = 300.f;
+inline constexpr float kAirportY = 280.f;
+
 struct Runway
 {
     std::string_view id;     // designator, e.g. "27"

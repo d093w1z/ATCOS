@@ -19,6 +19,27 @@ Aircraft MakeAc(float x, float y, float hdg, unsigned int fl, float kt = 180.f)
     return a;
 }
 
+FlightPlan Arrival()
+{
+    FlightPlan p;
+    p.kind = FlightPlan::Kind::Arrival;
+    return p;
+}
+
+FlightPlan Overflight(std::string fix, unsigned int fl)
+{
+    FlightPlan p;
+    p.exitFix = std::move(fix);
+    p.exitFL = fl;
+    return p;
+}
+
+Aircraft WithPlan(Aircraft a, FlightPlan plan)
+{
+    a.SetFlightPlan(std::move(plan));
+    return a;
+}
+
 void Advance(Simulation& sim, float seconds)
 {
     constexpr float dt = 0.05f;
@@ -155,37 +176,136 @@ TEST(Simulation, HandoffNearBoundaryScores)
 {
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), MakeAc(560.f, 250.f, 90.f, 100U));
-    EXPECT_EQ(sim.Execute("1234 HND"), "HND 1234 -> CTR");
+    EXPECT_EQ(sim.Execute("1234 HND").rfind("HND 1234 -> CTR", 0), 0U);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
-    EXPECT_EQ(sim.GetSession().score, 1);
+    EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
 }
 
 // ─── Exits, landings, conflicts ──────────────────────────────────────────────
 
-TEST(Simulation, ExitingTheSectorScoresAHandoff)
+TEST(Simulation, UnconstrainedExitIsClean)
 {
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), MakeAc(590.f, 250.f, 90.f, 100U, 250.f));
     Advance(sim, 5.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
-    EXPECT_EQ(sim.GetSession().score, 1);
+    EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
+}
+
+// ─── Flight plans: arrivals and overflights ──────────────────────────────────
+
+TEST(Simulation, OverflightExitOverFixAtLevelScoresTwo)
+{
+    Simulation sim(kSector, 1);
+    const Waypoint* charlie = FindWaypoint("CHARLIE");  // (540, 380), near the right edge
+    sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(charlie->x - 60.f, charlie->y, 90.f,
+                                                         120U, 250.f),
+                                                  Overflight("CHARLIE", 120U)));
+    Advance(sim, 10.f);
+    EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
+    const auto events = sim.ConsumeEvents();
+    ASSERT_EQ(events.size(), 1U);
+    EXPECT_NE(events[0].find("clean exit"), std::string::npos);
+}
+
+TEST(Simulation, OverflightAtWrongLevelScoresNothing)
+{
+    Simulation sim(kSector, 1);
+    const Waypoint* charlie = FindWaypoint("CHARLIE");
+    sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(charlie->x - 60.f, charlie->y, 90.f,
+                                                         100U, 250.f),
+                                                  Overflight("CHARLIE", 120U)));
+    Advance(sim, 10.f);
+    EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.GetSession().score, 0);
+    EXPECT_EQ(sim.GetSession().strikes, 0);
+}
+
+TEST(Simulation, OverflightMissingItsFixScoresNothing)
+{
+    Simulation sim(kSector, 1);
+    // Right level, but leaves through the right edge far from CHARLIE
+    sim.AddAircraft(SquawkCode("1234"),
+                    WithPlan(MakeAc(560.f, 100.f, 90.f, 120U, 250.f), Overflight("CHARLIE", 120U)));
+    Advance(sim, 5.f);
+    EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.GetSession().score, 0);
+}
+
+TEST(Simulation, ArrivalLeavingTheSectorIsAStrike)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"),
+                    WithPlan(MakeAc(590.f, 250.f, 90.f, 60U, 250.f), Arrival()));
+    Advance(sim, 5.f);
+    EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.GetSession().strikes, 1);
+    EXPECT_EQ(sim.GetSession().score, 0);
+}
+
+TEST(Simulation, ArrivalCannotBeHandedOff)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"),
+                    WithPlan(MakeAc(570.f, 250.f, 90.f, 60U), Arrival()));
+    EXPECT_NE(sim.Execute("1234 HND").find("is an arrival"), std::string::npos);
+    EXPECT_NE(sim.Find(SquawkCode("1234")), nullptr);
+}
+
+TEST(Simulation, OverflightCannotBeClearedForIls)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"),
+                    WithPlan(MakeAc(500.f, 280.f, 270.f, 30U, 140.f), Overflight("ALPHA", 100U)));
+    EXPECT_NE(sim.Execute("1234 ILS 27").find("is an overflight"), std::string::npos);
+    EXPECT_FALSE(sim.Find(SquawkCode("1234"))->IsOnILS());
+}
+
+TEST(Simulation, SpawnedFlightPlansAreActionable)
+{
+    for (unsigned int seed = 0; seed < 30; ++seed)
+    {
+        Simulation sim(kSector, seed);
+        while (sim.SpawnAircraft()) {}
+        for (const auto& [squawk, ac] : sim.GetAircraft())
+        {
+            const FlightPlan& plan = ac.GetFlightPlan();
+            ASSERT_TRUE(ac.GetWaypoint().has_value());
+            if (plan.IsArrival())
+            {
+                // Routed toward the airport
+                EXPECT_FLOAT_EQ(ac.GetWaypoint()->x, kAirportX);
+                EXPECT_FLOAT_EQ(ac.GetWaypoint()->y, kAirportY);
+            }
+            else
+            {
+                // Routed to a real exit fix, and needs a level change to meet the plan
+                const Waypoint* fix = FindWaypoint(plan.exitFix);
+                ASSERT_NE(fix, nullptr) << plan.exitFix;
+                EXPECT_FLOAT_EQ(ac.GetWaypoint()->x, fix->x);
+                EXPECT_NE(plan.exitFL, ac.GetFlightLevel());
+            }
+        }
+    }
 }
 
 TEST(Simulation, LandingScoresThree)
 {
     Simulation sim(kSector, 1);
-    sim.AddAircraft(SquawkCode("1234"), MakeAc(500.f, 280.f, 270.f, 30U, 140.f));
+    sim.AddAircraft(SquawkCode("1234"),
+                    WithPlan(MakeAc(500.f, 280.f, 270.f, 30U, 140.f), Arrival()));
     EXPECT_EQ(sim.Execute("1234 ILS 27"), "ILS RWY27 1234");
     Advance(sim, 40.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
-    EXPECT_EQ(sim.GetSession().score, 3);
+    EXPECT_EQ(sim.GetSession().score, GameSession::LandingPoints);
 }
 
 TEST(Simulation, IlsRejectedOutsideCone)
 {
     Simulation sim(kSector, 1);
-    sim.AddAircraft(SquawkCode("1234"), MakeAc(300.f, 100.f, 270.f, 30U));
-    EXPECT_NE(sim.Execute("1234 ILS 27").find("Unable ILS"), std::string::npos);
+    sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(300.f, 100.f, 270.f, 30U), Arrival()));
+    EXPECT_NE(sim.Execute("1234 ILS 27").find("not inside the approach cone"), std::string::npos);
     EXPECT_FALSE(sim.Find(SquawkCode("1234"))->IsOnILS());
 }
 

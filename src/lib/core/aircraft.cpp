@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <sstream>
+#include <utility>
 
 #include "aircraft_type.hpp"
 #include "log.hpp"
@@ -134,6 +135,7 @@ void Aircraft::Update(float dt)
 {
     // Autopilot modes set target heading / FL before the flight model runs
     if (mWaypoint) UpdateWaypoint();
+    if (!mPlan.exitFix.empty() && !mPlan.passedExitFix) UpdateExitFix();
     if (mApproachMode != ApproachMode::None && mApproachMode != ApproachMode::Landed)
         UpdateILS();
 
@@ -150,6 +152,35 @@ void Aircraft::Update(float dt)
     const Vec2 dir = HeadingVector(mState.heading);
     SetPosition(mState.position.x + dt * mState.speed * dir.x,
                 mState.position.y + dt * mState.speed * dir.y);
+}
+
+void Aircraft::UpdateExitFix()
+{
+    // Counts as overflying the fix within this radius (the DCT autopilot releases at 20 px)
+    static constexpr float kFixPassRadiusPx = 25.f;
+    if (const Waypoint* fix = FindWaypoint(mPlan.exitFix))
+        mPlan.passedExitFix = Distance(mState.position, {fix->x, fix->y}) < kFixPassRadiusPx;
+}
+
+void Aircraft::SetFlightPlan(FlightPlan plan)
+{
+    mPlan = std::move(plan);
+}
+
+const FlightPlan& Aircraft::GetFlightPlan() const
+{
+    return mPlan;
+}
+
+bool Aircraft::MeetsExitClearance() const
+{
+    // Within 500 ft of the exit level
+    static constexpr float kLevelToleranceFL = 5.f;
+    const bool fixOk = mPlan.exitFix.empty() || mPlan.passedExitFix;
+    const bool levelOk =
+        mPlan.exitFL == 0 ||
+        std::fabs(mState.flightLevel - static_cast<float>(mPlan.exitFL)) < kLevelToleranceFL;
+    return fixOk && levelOk;
 }
 
 void Aircraft::UpdateWaypoint()

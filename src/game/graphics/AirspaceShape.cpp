@@ -7,7 +7,7 @@
 #include "core/waypoint.hpp"
 
 // Airport / airspace geometry (screen pixels)
-static constexpr sf::Vector2f kAirportCenter{300.f, 280.f};
+static constexpr sf::Vector2f kAirportCenter{kAirportX, kAirportY};
 static constexpr float kCtrRadius = 220.f;  // CTR boundary radius
 
 static constexpr float kRunwayHalfWidth = 4.f;

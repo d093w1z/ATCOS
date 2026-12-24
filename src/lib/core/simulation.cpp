@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 #include <vector>
 
 #include "log.hpp"
@@ -36,6 +37,7 @@ void Simulation::Reset()
     mConflicting.clear();
     mProximate.clear();
     mSession.Reset();
+    mEvents.clear();
     for (int i = 0; i < kInitialAircraft; ++i) SpawnAircraft();
     mSession.spawnTimer = 0.f;  // next spawn one full interval from now
 }
@@ -82,15 +84,41 @@ void Simulation::RemoveLandedAndExited()
         const bool exited = pos.x < -kExitMarginPx || pos.x > mSectorSize.x + kExitMarginPx ||
                             pos.y < -kExitMarginPx || pos.y > mSectorSize.y + kExitMarginPx;
         if (it->second.IsLanded())
+        {
             mSession.RegisterLanding();
+            mEvents.push_back(it->first.GetString() + " landed  +" +
+                              std::to_string(GameSession::LandingPoints));
+        }
         else if (exited)
-            mSession.RegisterHandoff();
+            ScoreExit(it->first, it->second);
         else
         {
             ++it;
             continue;
         }
         it = mAircraft.erase(it);
+    }
+}
+
+void Simulation::ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft)
+{
+    const std::string sqwk = squawk.GetString();
+    if (aircraft.GetFlightPlan().IsArrival())
+    {
+        mSession.RegisterStrike();
+        mEvents.push_back("Missed arrival " + sqwk + ": strike");
+    }
+    else if (aircraft.MeetsExitClearance())
+    {
+        mSession.RegisterExit(true);
+        mEvents.push_back(sqwk + " clean exit  +" + std::to_string(GameSession::CleanExitPoints));
+    }
+    else
+    {
+        mSession.RegisterExit(false);
+        const FlightPlan& plan = aircraft.GetFlightPlan();
+        mEvents.push_back(sqwk + " left off clearance (" + plan.exitFix + " FL" +
+                          std::to_string(plan.exitFL) + ")  +0");
     }
 }
 
@@ -132,6 +160,9 @@ std::string Simulation::Execute(const ParsedCommand& cmd)
         case CommandType::Ils: {
             const Runway* rwy = FindRunway(cmd.strValue);
             if (!rwy) return "Unknown runway: " + cmd.strValue;
+            if (!ac.GetFlightPlan().IsArrival())
+                return "Unable ILS: " + sqwk + " is an overflight, exit via " +
+                       ac.GetFlightPlan().exitFix;
             if (!ac.ArmILS({rwy->headingDeg, rwy->thresholdX, rwy->thresholdY,
                             kGlideslopeFLPerPx}))
                 return "Unable ILS " + cmd.strValue + ": " + sqwk + " not inside the approach cone";
@@ -142,13 +173,15 @@ std::string Simulation::Execute(const ParsedCommand& cmd)
             const Vec2 pos = ac.GetPosition();
             const float edgeDist =
                 std::min({pos.x, mSectorSize.x - pos.x, pos.y, mSectorSize.y - pos.y});
+            if (ac.GetFlightPlan().IsArrival())
+                return "Unable HND: " + sqwk + " is an arrival, clear it for the ILS";
             if (edgeDist > kHandoffZonePx)
                 return "Unable HND: " + sqwk + " not near the sector boundary";
-            mSession.RegisterHandoff();
+            ScoreExit(cmd.target, ac);
             mAircraft.erase(it);
             mConflicting.erase(cmd.target);
             mProximate.erase(cmd.target);
-            return "HND " + sqwk + " -> CTR";
+            return "HND " + sqwk + " -> CTR  " + mEvents.back();
         }
     }
     return {};
@@ -186,34 +219,33 @@ bool Simulation::SpawnAircraft()
     std::uniform_real_distribution<float> edgePosY(40.f, h - 60.f);
     std::uniform_real_distribution<float> deviationDeg(-20.f, 20.f);
     std::uniform_int_distribution<std::size_t> typeDist(0, kSpawnTypes.size() - 1);
-    std::uniform_int_distribution<unsigned int> flDist(5U, 15U);
     std::uniform_int_distribution<int> edgeDist(0, 3);
+    std::bernoulli_distribution arrivalDist(kArrivalShare);
+    const bool arrival = arrivalDist(mRng);
+    // Arrivals enter low, overflights higher (FL x10)
+    std::uniform_int_distribution<unsigned int> flDist(arrival ? 5U : 8U, arrival ? 10U : 15U);
 
-    // Entry point on a random edge, aimed at the opposite edge. Retry until clear of
-    // traffic; give up for this cycle if the entry gates are too busy.
+    // Entry point on a random edge. Retry until clear of traffic; give up for this cycle
+    // if the entry gates are too busy.
     static constexpr int kSpawnAttempts = 10;
-    Vec2 entry, exit;
+    Vec2 entry;
     unsigned int fl = 0U;
     bool clear = false;
     for (int attempt = 0; attempt < kSpawnAttempts && !clear; ++attempt)
     {
         switch (edgeDist(mRng))
         {
-            case 0:  // top -> bottom
+            case 0:  // top
                 entry = {edgePosX(mRng), -kEntryMarginPx};
-                exit = {w - entry.x, h + kEntryMarginPx};
                 break;
-            case 1:  // right -> left
+            case 1:  // right
                 entry = {w + kEntryMarginPx, edgePosY(mRng)};
-                exit = {-kEntryMarginPx, h - entry.y};
                 break;
-            case 2:  // bottom -> top
+            case 2:  // bottom
                 entry = {edgePosX(mRng), h + kEntryMarginPx};
-                exit = {w - entry.x, -kEntryMarginPx};
                 break;
-            default:  // left -> right
+            default:  // left
                 entry = {-kEntryMarginPx, edgePosY(mRng)};
-                exit = {w + kEntryMarginPx, h - entry.y};
                 break;
         }
         fl = flDist(mRng) * 10U;
@@ -230,7 +262,25 @@ bool Simulation::SpawnAircraft()
     // Approach control typically works traffic well inside the speed envelope
     std::uniform_real_distribution<float> ktDist(perf.minSpeedKt * 1.2f, perf.maxSpeedKt * 0.85f);
     const float kt = ktDist(mRng);
-    const float heading = BearingDeg(entry, exit) + deviationDeg(mRng);
+    // Route: arrivals toward the airport, overflights to the exit fix farthest from entry
+    // (crossing the sector), at a different level than they entered at.
+    FlightPlan plan;
+    Vec2 route{kAirportX, kAirportY};
+    if (arrival)
+        plan.kind = FlightPlan::Kind::Arrival;
+    else
+    {
+        const Waypoint* exitFix = &kWaypoints.front();
+        for (const auto& wp : kWaypoints)
+            if (Distance(entry, {wp.x, wp.y}) > Distance(entry, {exitFix->x, exitFix->y}))
+                exitFix = &wp;
+        plan.exitFix = std::string(exitFix->name);
+        route = {exitFix->x, exitFix->y};
+        std::uniform_int_distribution<unsigned int> exitFlDist(6U, 15U);
+        do plan.exitFL = exitFlDist(mRng) * 10U;
+        while (plan.exitFL == fl);
+    }
+    const float heading = BearingDeg(entry, route) + deviationDeg(mRng);
 
     const SquawkCode squawk = NextFreeSquawk();
     Aircraft ac;
@@ -243,11 +293,13 @@ bool Simulation::SpawnAircraft()
     ac.SetTargetSpeed(kt * kSpeedKtToInternal);
     ac.SetFlightLevel(fl);
     ac.SetTargetFlightLevel(fl);
-    ac.SetWaypoint(exit);
+    ac.SetWaypoint(route);
+    ac.SetFlightPlan(plan);
     AddAircraft(squawk, ac);
 
-    ATCOS_LIB_INFO("Spawned {} {} FL{} {}kt", perf.icaoCode, squawk.GetString(), fl,
-                   static_cast<int>(kt));
+    ATCOS_LIB_INFO("Spawned {} {} FL{} {}kt {}", perf.icaoCode, squawk.GetString(), fl,
+                   static_cast<int>(kt),
+                   arrival ? "ARR" : plan.exitFix + "/" + std::to_string(plan.exitFL));
     return true;
 }
 
@@ -290,4 +342,9 @@ const GameSession& Simulation::GetSession() const
 Vec2 Simulation::GetSectorSize() const
 {
     return mSectorSize;
+}
+
+std::vector<std::string> Simulation::ConsumeEvents()
+{
+    return std::exchange(mEvents, {});
 }

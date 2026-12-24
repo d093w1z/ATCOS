@@ -3,9 +3,9 @@
 [![CI](https://github.com/d093w1z/atcos/actions/workflows/ci.yml/badge.svg)](https://github.com/d093w1z/atcos/actions/workflows/ci.yml)
 
 A real-time approach-control game in modern C++17 with SFML 3. Aircraft enter the
-sector from every edge; you vector them with the mouse or with typed ATC
-commands, keep them separated, and either land them on the ILS or hand them off
-to the next sector.
+sector from every edge. Arrivals must be vectored onto the ILS and landed; overflights
+must leave over their exit fix at their assigned level. You control them with the
+mouse or typed ATC commands while keeping everyone separated.
 
 ![ATCOS radar screen](docs/screenshot.png)
 
@@ -14,6 +14,10 @@ to the next sector.
 - **Flight model.** Speed-dependent turn rate (bank-angle limited, capped at standard
   rate), smooth climb/descent and speed changes, and per-type performance for B777,
   B737, A320, ATR72 and C172.
+- **Flight plans.** Every aircraft is either an arrival (`ARR` in its data block) or
+  an overflight with an exit clearance (`>BRA120` = leave over BRAVO at FL120).
+  Overflights enter at a different level than their exit level, so every aircraft
+  needs work from the controller.
 - **ATC command line.** `HDG`, `SPD`, `FL`, `DCT <fix>`, `ILS <rwy>` and `HND`, with
   validation and feedback for each.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
@@ -56,11 +60,21 @@ the aircraft's 4-digit squawk code:
 1234 SPD 220      set speed to 220 kt
 1234 FL 80        climb/descend to FL080
 1234 DCT ALPHA    fly direct to fix ALPHA (ALPHA–ECHO)
-1234 ILS 27       cleared ILS approach runway 27 (must be inside the cone)
-1234 HND          hand off to the next sector (near the boundary)
+1234 ILS 27       cleared ILS approach runway 27 (arrivals, inside the cone)
+1234 HND          hand off to the next sector (overflights, near the boundary)
 ```
 
-Scoring: +1 for each aircraft that leaves the sector safely, +3 for each landing.
+Scoring:
+
+| Outcome | Points |
+|---|---|
+| Arrival landed on the ILS | +3 |
+| Overflight leaves over its exit fix at its exit level (±500 ft) | +2 |
+| Overflight leaves off its clearance | 0 |
+| Arrival leaves the sector | strike |
+| Loss of separation lasting 5 s | strike |
+
+Three strikes end the game.
 
 ## Architecture
 
