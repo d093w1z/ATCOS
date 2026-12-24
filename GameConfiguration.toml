@@ -3,3 +3,8 @@ Title = "ATCOS"
 Height = 500
 Width = 600
 FPS = 144
+
+[Game]
+# Simulated seconds per real second. 1 = real time (slow, like real approach control);
+# 15 = arcade pace.
+TimeScale = 15

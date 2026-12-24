@@ -19,20 +19,13 @@ const AircraftPerformance& GetPerformance(AircraftType t)
     return kTable[static_cast<std::size_t>(t)];
 }
 
-float ComputeTurnRate(float speedInternalPxs, float maxBankDeg)
+float ComputeTurnRate(float speedKt, float maxBankDeg)
 {
-    static constexpr float kStandardRate = 45.f;  // °/sec visual (3°/sec × 15×)
-    if (speedInternalPxs <= 0.f) return kStandardRate;
+    if (speedKt <= 0.f) return kStandardRateDegPerSec;
 
-    // Convert internal px/s to real-world m/s:
-    //   1 px/s visual = 1852 m/nm / 15 px/nm / 15 compression = 8.23 m/s
-    static constexpr float kPxToMs = 8.23f;
+    static constexpr float kMsPerKt = 0.514444f;
     static constexpr float kG = 9.81f;
-    static constexpr float kTimeCompression = 15.f;
-
-    const float tasMs = speedInternalPxs * kPxToMs;
-    const float bankRad = maxBankDeg * kPi / 180.f;
-    const float trReal = kG * std::tan(bankRad) / tasMs;        // rad/s real
-    const float trVisual = trReal * (180.f / kPi) * kTimeCompression; // °/s visual
-    return std::min(kStandardRate, trVisual);
+    const float tasMs = speedKt * kMsPerKt;
+    const float rateDeg = kG * std::tan(maxBankDeg * kDegToRad) / tasMs * kRadToDeg;
+    return std::min(kStandardRateDegPerSec, rateDeg);
 }

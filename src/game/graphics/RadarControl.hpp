@@ -9,6 +9,7 @@
 #include "GameOverlay.hpp"
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
+#include "ScreenTransform.hpp"
 #include "core/simulation.hpp"
 
 // The radar scope: turns player input into simulation commands and simulation state into
@@ -19,8 +20,8 @@ class RadarControl
     RadarControl();
 
     void AddRenderEngine(std::shared_ptr<RenderEngine> re);
-    // Lay out widgets for the window and start a new game
-    void SetWindowSize(unsigned int width, unsigned int height);
+    // Lay out the scope for the window and start a new game
+    void Start(sf::Vector2u windowSize, float timeScale);
 
     void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);
@@ -32,6 +33,8 @@ class RadarControl
 
    private:
     Simulation mSim;
+    ScreenTransform mTransform;
+    sf::Vector2f mWindowSize;
     std::map<SquawkCode, std::shared_ptr<AircraftShape>> mShapes;
     std::optional<SquawkCode> mSelected;
 
@@ -44,7 +47,7 @@ class RadarControl
     // Heading drag state (click-drag from an aircraft to point it)
     bool mDragging = false;
     bool mSwallowRestartChar = false;
-    sf::Vector2f mDragWorldPos;
+    sf::Vector2f mDragScreenPos;
     std::shared_ptr<sf::VertexArray> mHeadingDragLine;
 
     // Predictive path trace for the selected aircraft
@@ -53,5 +56,6 @@ class RadarControl
     [[nodiscard]] Aircraft* Selected();
     void Deselect();
     void SyncShapes();
+    void RebuildScope();  // static layers, after a zoom
     void DrawPredictivePath(const Aircraft& aircraft);
 };

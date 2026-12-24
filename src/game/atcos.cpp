@@ -32,7 +32,7 @@ ATCOSApp::ATCOSApp()
     mRenderEngine = std::make_shared<RenderEngine>();
     mRadar = std::make_shared<RadarControl>();
     mRadar->AddRenderEngine(mRenderEngine);
-    mRadar->SetWindowSize(settings.Window.Width, settings.Window.Height);
+    mRadar->Start({settings.Window.Width, settings.Window.Height}, settings.Game.TimeScale);
 }
 
 ATCOSApp::~ATCOSApp()

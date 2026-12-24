@@ -2,15 +2,20 @@
 #include <SFML/Graphics.hpp>
 #include <vector>
 
+#include "ScreenTransform.hpp"
+
+// Scope background: dark fill, range rings around the aerodrome, sector boundary
 class RadarBackground : public sf::Drawable
 {
    public:
-    void Initialize(sf::Vector2f windowSize);
+    // Rebuild for a window size, the current zoom and the sector (world NM)
+    void Build(sf::Vector2f windowSize, const ScreenTransform& transform, const Rect& sector);
 
    private:
     sf::RectangleShape mBackground;
     std::vector<sf::CircleShape> mRings;
-    sf::VertexArray mCrosshair;
+    sf::VertexArray mCrosshair{sf::PrimitiveType::Lines, 4};
+    sf::VertexArray mSectorOutline{sf::PrimitiveType::LineStrip, 5};
 
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };

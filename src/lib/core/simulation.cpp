@@ -16,10 +16,12 @@ constexpr std::array kSpawnTypes{
     AircraftType::B777, AircraftType::ATR72, AircraftType::C172,
 };
 
-// Aircraft leave the sector this far outside the window edge
-constexpr float kExitMarginPx = 20.f;
+// Aircraft leave the sector this far outside its edge (NM)
+constexpr float kExitMarginNM = 1.3f;
 // Spawn this far outside the edge so the blip slides in
-constexpr float kEntryMarginPx = 10.f;
+constexpr float kEntryMarginNM = 0.7f;
+// Keep entry points this far from the sector corners
+constexpr float kEntryCornerInsetNM = 4.f;
 
 std::string HeadingText(float value)
 {
@@ -27,8 +29,16 @@ std::string HeadingText(float value)
 }
 }  // namespace
 
-Simulation::Simulation(Vec2 sectorSize, unsigned int seed) : mSectorSize(sectorSize), mRng(seed)
+Simulation::Simulation(Rect sector, unsigned int seed) : mSector(sector), mRng(seed) {}
+
+void Simulation::SetTimeScale(float scale)
 {
+    mTimeScale = scale;
+}
+
+float Simulation::GetTimeScale() const
+{
+    return mTimeScale;
 }
 
 void Simulation::Reset()
@@ -46,7 +56,8 @@ void Simulation::Update(float dt)
 {
     if (mSession.state == GameState::GameOver) return;
 
-    for (auto& [squawk, aircraft] : mAircraft) aircraft.Update(dt);
+    const float simDt = dt * mTimeScale;
+    for (auto& [squawk, aircraft] : mAircraft) aircraft.Update(simDt);
 
     UpdateSeparation();
     RemoveLandedAndExited();
@@ -81,8 +92,7 @@ void Simulation::RemoveLandedAndExited()
     for (auto it = mAircraft.begin(); it != mAircraft.end();)
     {
         const Vec2 pos = it->second.GetPosition();
-        const bool exited = pos.x < -kExitMarginPx || pos.x > mSectorSize.x + kExitMarginPx ||
-                            pos.y < -kExitMarginPx || pos.y > mSectorSize.y + kExitMarginPx;
+        const bool exited = mSector.EdgeDistance(pos) < -kExitMarginNM;
         if (it->second.IsLanded())
         {
             mSession.RegisterLanding();
@@ -143,7 +153,7 @@ std::string Simulation::Execute(const ParsedCommand& cmd)
             return "HDG " + sqwk + " -> " + HeadingText(cmd.value);
 
         case CommandType::Speed:
-            ac.SetTargetSpeed(cmd.value * kSpeedKtToInternal);
+            ac.SetTargetSpeed(cmd.value);
             return "SPD " + sqwk + " -> " + HeadingText(cmd.value) + "kt";
 
         case CommandType::FlightLevel:
@@ -164,18 +174,15 @@ std::string Simulation::Execute(const ParsedCommand& cmd)
                 return "Unable ILS: " + sqwk + " is an overflight, exit via " +
                        ac.GetFlightPlan().exitFix;
             if (!ac.ArmILS({rwy->headingDeg, rwy->thresholdX, rwy->thresholdY,
-                            kGlideslopeFLPerPx}))
+                            kGlideslopeFLPerNM}))
                 return "Unable ILS " + cmd.strValue + ": " + sqwk + " not inside the approach cone";
             return "ILS RWY" + cmd.strValue + " " + sqwk;
         }
 
         case CommandType::Handoff: {
-            const Vec2 pos = ac.GetPosition();
-            const float edgeDist =
-                std::min({pos.x, mSectorSize.x - pos.x, pos.y, mSectorSize.y - pos.y});
             if (ac.GetFlightPlan().IsArrival())
                 return "Unable HND: " + sqwk + " is an arrival, clear it for the ILS";
-            if (edgeDist > kHandoffZonePx)
+            if (mSector.EdgeDistance(ac.GetPosition()) > kHandoffZoneNM)
                 return "Unable HND: " + sqwk + " not near the sector boundary";
             ScoreExit(cmd.target, ac);
             mAircraft.erase(it);
@@ -213,10 +220,11 @@ bool Simulation::SpawnAircraft()
 {
     if (mAircraft.size() >= kMaxAircraft) return false;
 
-    const float w = mSectorSize.x;
-    const float h = mSectorSize.y;
-    std::uniform_real_distribution<float> edgePosX(60.f, w - 60.f);
-    std::uniform_real_distribution<float> edgePosY(40.f, h - 60.f);
+    const Rect& s = mSector;
+    std::uniform_real_distribution<float> edgePosX(s.minX + kEntryCornerInsetNM,
+                                                   s.maxX - kEntryCornerInsetNM);
+    std::uniform_real_distribution<float> edgePosY(s.minY + kEntryCornerInsetNM,
+                                                   s.maxY - kEntryCornerInsetNM);
     std::uniform_real_distribution<float> deviationDeg(-20.f, 20.f);
     std::uniform_int_distribution<std::size_t> typeDist(0, kSpawnTypes.size() - 1);
     std::uniform_int_distribution<int> edgeDist(0, 3);
@@ -236,16 +244,16 @@ bool Simulation::SpawnAircraft()
         switch (edgeDist(mRng))
         {
             case 0:  // top
-                entry = {edgePosX(mRng), -kEntryMarginPx};
+                entry = {edgePosX(mRng), s.maxY + kEntryMarginNM};
                 break;
             case 1:  // right
-                entry = {w + kEntryMarginPx, edgePosY(mRng)};
+                entry = {s.maxX + kEntryMarginNM, edgePosY(mRng)};
                 break;
             case 2:  // bottom
-                entry = {edgePosX(mRng), h + kEntryMarginPx};
+                entry = {edgePosX(mRng), s.minY - kEntryMarginNM};
                 break;
             default:  // left
-                entry = {-kEntryMarginPx, edgePosY(mRng)};
+                entry = {s.minX - kEntryMarginNM, edgePosY(mRng)};
                 break;
         }
         fl = flDist(mRng) * 10U;
@@ -289,8 +297,8 @@ bool Simulation::SpawnAircraft()
     ac.SetPosition(entry.x, entry.y);
     ac.SetHeading(heading);
     ac.SetTargetHeading(heading);
-    ac.SetSpeed(kt * kSpeedKtToInternal);
-    ac.SetTargetSpeed(kt * kSpeedKtToInternal);
+    ac.SetSpeed(kt);
+    ac.SetTargetSpeed(kt);
     ac.SetFlightLevel(fl);
     ac.SetTargetFlightLevel(fl);
     ac.SetWaypoint(route);
@@ -339,9 +347,9 @@ const GameSession& Simulation::GetSession() const
     return mSession;
 }
 
-Vec2 Simulation::GetSectorSize() const
+Rect Simulation::GetSector() const
 {
-    return mSectorSize;
+    return mSector;
 }
 
 std::vector<std::string> Simulation::ConsumeEvents()

@@ -13,6 +13,11 @@ struct Settings
         int PositionY = 0;
         std::string Title = "";
     } Window;
+    struct _Game
+    {
+        // Simulated seconds per real second (1 = real time)
+        float TimeScale = 15.f;
+    } Game;
 };
 
 class AppConfig

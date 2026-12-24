@@ -29,4 +29,6 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
 
     mSettings.Window.PositionX = tbl["Window"]["PositionX"].value_or(0);
     mSettings.Window.PositionY = tbl["Window"]["PositionY"].value_or(0);
+
+    mSettings.Game.TimeScale = tbl["Game"]["TimeScale"].value_or(mSettings.Game.TimeScale);
 }

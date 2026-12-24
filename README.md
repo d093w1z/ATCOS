@@ -40,7 +40,10 @@ cmake --build build          # also builds and runs the unit tests
 cd bin && ./ATCOS            # run from bin/ so config and assets are found
 ```
 
-Window settings live in [`GameConfiguration.toml`](GameConfiguration.toml).
+Window size and the time scale live in [`GameConfiguration.toml`](GameConfiguration.toml).
+The simulation runs in real units (nautical miles, knots, flight levels, standard-rate
+turns, 1000 ft/min climbs). `TimeScale = 15` gives the arcade pace; `TimeScale = 1` is
+real time.
 
 ## How to play
 
@@ -49,6 +52,7 @@ Window settings live in [`GameConfiguration.toml`](GameConfiguration.toml).
 | Click aircraft | Select |
 | Drag from aircraft / right-click | Turn to that heading |
 | Arrow keys | Adjust heading / speed of the selected aircraft |
+| Mouse wheel | Zoom around the cursor |
 | `F1` | Toggle help |
 | `R` (game over) | Restart |
 
@@ -90,14 +94,20 @@ src/
 │   ├── command_parser  text command → ParsedCommand
 │   ├── conflict_detector  pairwise separation check
 │   ├── game_session    score, strikes, spawn timer
-│   ├── waypoint        airspace data (fixes, runways, ILS)
-│   └── geometry        screen-space vector and heading math
+│   ├── waypoint        airspace data (fixes, runways, ILS) in NM
+│   ├── geometry        world-frame vectors and heading math
+│   └── geo             lat/lon ↔ local NM projection, great-circle distance
 ├── game/          ATCOS executable (SFML)
 │   ├── atcos           app root and main loop
 │   └── graphics/       RadarControl (input → Simulation, Simulation → drawables), HUD
 └── utils/         logging (spdlog), config (toml++), timers
 tests/             GoogleTest suites for the core library
 ```
+
+The simulation works in a flat world frame in nautical miles around the aerodrome (x east,
+y north). Only the rendering layer knows about pixels: a `ScreenTransform` maps the world
+to the window and handles zoom. `LocalProjection` converts latitude/longitude into the
+same frame, which is what real ADS-B traffic will use.
 
 Each frame, `RadarControl` advances the `Simulation`, sends it any typed command, and
 then syncs one `AircraftShape` per aircraft from the simulation state. Rendering never

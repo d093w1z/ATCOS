@@ -1,21 +1,22 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <vector>
 
-// Draws static airspace overlay: CTR boundary, waypoints, runway, and ILS cones.
-// This is a background layer — drawn once and never changes during a session.
+#include "ScreenTransform.hpp"
+
+// Static airspace overlay: CTR boundary, runway, ILS cones and fixes. Geometry is in world
+// NM; Build() projects it to the screen and must be called again after a zoom.
 class AirspaceShape : public sf::Drawable
 {
    public:
-    AirspaceShape();
-    void Initialize(sf::Vector2f windowSize);
+    void Build(const ScreenTransform& transform);
 
    private:
-
-    sf::VertexArray mCtr;          // dashed CTR boundary circle
-    sf::VertexArray mWaypoints;    // waypoint cross-marks
-    sf::VertexArray mRunway;       // runway stripe + thresholds
-    sf::VertexArray mIlsCones;     // ILS approach cones
-    std::vector<sf::Text> mLabels; // waypoint name labels
+    sf::VertexArray mCtr{sf::PrimitiveType::Lines};        // dashed CTR boundary circle
+    sf::VertexArray mWaypoints{sf::PrimitiveType::Lines};  // waypoint cross-marks
+    sf::VertexArray mRunway{sf::PrimitiveType::Lines};     // runway, thresholds, ARP
+    sf::VertexArray mIlsCones{sf::PrimitiveType::Lines};   // ILS approach cones
+    std::vector<sf::Text> mLabels;                         // fix and runway labels
 
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };

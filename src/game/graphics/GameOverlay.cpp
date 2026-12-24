@@ -12,6 +12,7 @@ static const char* kHelpContent =
     "  Right-click          Point to heading\n"
     "  Left/Right (hold)    Turn\n"
     "  Up/Down (hold)       Adjust speed\n"
+    "  Mouse wheel          Zoom\n"
     "\n"
     "  TYPE COMMANDS + Enter:\n"
     "    1234 HDG 270    set heading\n"

@@ -47,10 +47,10 @@ class SquawkCode
 struct AircraftState
 {
     SquawkCode squawkCode;
-    float speed = 0;        // internal px/s (see kSpeedKtToInternal)
+    float speed = 0;        // knots
     float heading = 0;      // degrees, [0, 360)
     float flightLevel = 0;  // float for smooth interpolation; exposed as uint via the API
-    Vec2 position;          // screen px
+    Vec2 position;          // world NM
 };
 
 struct AircraftTargetState
@@ -83,13 +83,13 @@ class Aircraft
     struct ILSTarget
     {
         float localiserHeadingDeg;    // heading aircraft fly on approach
-        float thresholdX, thresholdY; // touchdown point (screen px)
-        float glideslopeRatioFLperPx; // FL per px from threshold (~0.21 for 3° slope)
-        float captureRangePx = kIlsCaptureRangePx;
+        float thresholdX, thresholdY; // touchdown point (NM)
+        float glideslopeFLPerNM;      // FL per NM from threshold (3.18 for a 3° slope)
+        float captureRangeNM = kIlsCaptureRangeNM;
         float captureHalfAngleDeg = kIlsCaptureHalfAngleDeg;
     };
 
-    // Advance the autopilot and flight model by dt seconds
+    // Advance the autopilot and flight model by dt simulated seconds
     void Update(float dt);
 
     void SetFlightPlan(FlightPlan plan);

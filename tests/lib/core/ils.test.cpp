@@ -11,8 +11,8 @@ Aircraft MakeAc(float x, float y, float hdg, unsigned int fl)
     a.SetPosition(x, y);
     a.SetHeading(hdg);
     a.SetTargetHeading(hdg);
-    a.SetSpeed(140.f * kSpeedKtToInternal);
-    a.SetTargetSpeed(140.f * kSpeedKtToInternal);
+    a.SetSpeed(140.f);
+    a.SetTargetSpeed(140.f);
     a.SetFlightLevel(fl);
     a.SetTargetFlightLevel(fl);
     return a;
@@ -21,18 +21,19 @@ Aircraft MakeAc(float x, float y, float hdg, unsigned int fl)
 Aircraft::ILSTarget Ils(std::string_view rwyId)
 {
     const Runway* rwy = FindRunway(rwyId);
-    return {rwy->headingDeg, rwy->thresholdX, rwy->thresholdY, kGlideslopeFLPerPx};
+    return {rwy->headingDeg, rwy->thresholdX, rwy->thresholdY, kGlideslopeFLPerNM};
 }
 
-// Step until landed, ILS dropped, or timeout
+// Step until landed, ILS dropped, or timeout (simulated seconds)
 void Fly(Aircraft& a, float seconds)
 {
-    constexpr float dt = 0.05f;
+    constexpr float dt = 0.25f;
     for (float t = 0.f; t < seconds && a.IsOnILS() && !a.IsLanded(); t += dt) a.Update(dt);
 }
 }  // namespace
 
-// RWY 27: threshold is the east end (340, 280); approach comes in from the east.
+// Positions in NM from the aerodrome. RWY 27's threshold is the east end (0.8, 0), so its
+// approach comes in from the east; 140 kt covers 12 NM in about 5 minutes.
 
 TEST(Ils, RunwayThresholdsAreAtTheLandingEnd)
 {
@@ -42,57 +43,57 @@ TEST(Ils, RunwayThresholdsAreAtTheLandingEnd)
 
 TEST(Ils, ArmAcceptedInsideCone)
 {
-    auto a = MakeAc(500.f, 290.f, 270.f, 40U);
+    auto a = MakeAc(11.5f, -0.7f, 270.f, 40U);
     EXPECT_TRUE(a.ArmILS(Ils("27")));
     EXPECT_EQ(a.GetApproachMode(), Aircraft::ApproachMode::Intercepting);
 }
 
 TEST(Ils, ArmRejectedPastThreshold)
 {
-    auto a = MakeAc(200.f, 280.f, 270.f, 40U);
+    auto a = MakeAc(-8.5f, 0.f, 270.f, 40U);
     EXPECT_FALSE(a.ArmILS(Ils("27")));
     EXPECT_FALSE(a.IsOnILS());
 }
 
 TEST(Ils, ArmRejectedOutsideCone)
 {
-    auto a = MakeAc(440.f, 380.f, 270.f, 40U);  // 100 px out, 100 px off course
+    auto a = MakeAc(7.5f, -6.7f, 270.f, 40U);  // 6.7 NM out, 6.7 NM off course
     EXPECT_FALSE(a.ArmILS(Ils("27")));
 }
 
 TEST(Ils, ArmRejectedBeyondRange)
 {
-    auto a = MakeAc(340.f + kIlsCaptureRangePx + 10.f, 280.f, 270.f, 40U);
+    auto a = MakeAc(0.8f + kIlsCaptureRangeNM + 0.7f, 0.f, 270.f, 40U);
     EXPECT_FALSE(a.ArmILS(Ils("27")));
 }
 
 TEST(Ils, ArmRejectedHeadingAway)
 {
-    auto a = MakeAc(440.f, 280.f, 90.f, 40U);
+    auto a = MakeAc(7.5f, 0.f, 90.f, 40U);
     EXPECT_FALSE(a.ArmILS(Ils("27")));
 }
 
 TEST(Ils, InterceptsFromOffsetAndLands)
 {
-    auto a = MakeAc(520.f, 300.f, 270.f, 40U);  // 20 px south of the centreline
+    auto a = MakeAc(12.8f, -1.3f, 270.f, 40U);  // 1.3 NM south of the centreline
     ASSERT_TRUE(a.ArmILS(Ils("27")));
-    Fly(a, 60.f);
+    Fly(a, 600.f);
     EXPECT_TRUE(a.IsLanded());
 }
 
 TEST(Ils, LandsOnRunway09FromTheWest)
 {
-    auto a = MakeAc(100.f, 275.f, 90.f, 35U);
+    auto a = MakeAc(-11.5f, 0.3f, 90.f, 35U);
     ASSERT_TRUE(a.ArmILS(Ils("09")));
-    Fly(a, 60.f);
+    Fly(a, 600.f);
     EXPECT_TRUE(a.IsLanded());
 }
 
 TEST(Ils, TooHighGoesAround)
 {
-    auto a = MakeAc(520.f, 280.f, 270.f, 100U);  // far above the glideslope
+    auto a = MakeAc(12.8f, 0.f, 270.f, 100U);  // far above the glideslope
     ASSERT_TRUE(a.ArmILS(Ils("27")));
-    Fly(a, 60.f);
+    Fly(a, 600.f);
     EXPECT_FALSE(a.IsLanded());
     EXPECT_FALSE(a.IsOnILS());
     EXPECT_GE(a.GetTargetFlightLevel(), 30U);

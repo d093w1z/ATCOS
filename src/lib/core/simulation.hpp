@@ -20,20 +20,27 @@ class Simulation
    public:
     static constexpr unsigned int kMaxAircraft = 8;
     static constexpr int kInitialAircraft = 2;
-    // HND is only accepted this close to the sector edge
-    static constexpr float kHandoffZonePx = 60.f;
+    // HND is only accepted this close to the sector edge (NM)
+    static constexpr float kHandoffZoneNM = 4.f;
     // 1.5x the standard minima: amber warning zone, and the clearance a new spawn needs
-    static constexpr SeparationMinima kProximityMinima{67.5f, 15U};
+    static constexpr SeparationMinima kProximityMinima{4.5f, 15U};
+    // Default sector: 40 x 33 NM around the aerodrome
+    static constexpr Rect kDefaultSector{-20.f, 20.f, -16.7f, 16.7f};
+    // Simulated seconds per wall-clock second for aircraft movement. Approach control is
+    // slow in real time; 15x keeps the arcade pace. Session timers stay in wall time.
+    static constexpr float kDefaultTimeScale = 15.f;
     // Fraction of spawns that are arrivals (the rest overflights)
     static constexpr double kArrivalShare = 0.5;
 
-    explicit Simulation(Vec2 sectorSize = {600.f, 500.f},
-                        unsigned int seed = std::random_device{}());
+    explicit Simulation(Rect sector = kDefaultSector, unsigned int seed = std::random_device{}());
+
+    void SetTimeScale(float scale);
+    [[nodiscard]] float GetTimeScale() const;
 
     // Start a new game: clear traffic, reset the session, spawn the opening aircraft
     void Reset();
 
-    // Advance one frame. Frozen once the game is over.
+    // Advance one frame of dt wall-clock seconds. Frozen once the game is over.
     void Update(float dt);
 
     // Parse and execute a typed command; returns the feedback line for the player
@@ -53,13 +60,14 @@ class Simulation
     [[nodiscard]] bool IsInProximity(const SquawkCode& squawk) const;
     [[nodiscard]] bool HasConflict() const;
     [[nodiscard]] const GameSession& GetSession() const;
-    [[nodiscard]] Vec2 GetSectorSize() const;
+    [[nodiscard]] Rect GetSector() const;
 
     // Outcome messages since the last call (landings, exits, missed arrivals)
     [[nodiscard]] std::vector<std::string> ConsumeEvents();
 
    private:
-    Vec2 mSectorSize;
+    Rect mSector;
+    float mTimeScale = kDefaultTimeScale;
     std::mt19937 mRng;
     unsigned int mNextSquawk = 0;
     std::map<SquawkCode, Aircraft> mAircraft;

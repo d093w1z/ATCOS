@@ -1,9 +1,9 @@
 #pragma once
 #include <SFML/Graphics.hpp>
-#include <chrono>
 #include <deque>
 #include <string>
 
+#include "ScreenTransform.hpp"
 #include "core/aircraft.hpp"
 
 // Radar blip, velocity vector, trail and data block for one aircraft. Holds no flight
@@ -20,7 +20,8 @@ class AircraftShape : public sf::Drawable
         bool proximity = false;
     };
 
-    void Sync(const Aircraft& aircraft, Highlight highlight, sf::Vector2f screenSize);
+    void Sync(const Aircraft& aircraft, Highlight highlight, const ScreenTransform& transform,
+              sf::Vector2f screenSize);
 
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;
 
@@ -35,10 +36,8 @@ class AircraftShape : public sf::Drawable
     sf::RectangleShape mDataBg;      // dark background behind the data block
     sf::Text mLabel;                 // data block text
     sf::CircleShape mRing;           // selection ring (drawn only when selected)
-    std::deque<sf::CircleShape> mTrail;
-
-    std::chrono::time_point<std::chrono::steady_clock> mTrailTimer =
-        std::chrono::steady_clock::now();
+    std::deque<Vec2> mTrailWorld;         // history positions (world NM), newest first
+    std::vector<sf::CircleShape> mTrail;  // trail dots for the current frame
 
     bool mSelected = false;
 

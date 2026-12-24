@@ -1,179 +1,148 @@
 #include "AirspaceShape.hpp"
-#include "UiFont.hpp"
 
 #include <cmath>
 
+#include "UiFont.hpp"
 #include "core/geometry.hpp"
 #include "core/waypoint.hpp"
 
-// Airport / airspace geometry (screen pixels)
-static constexpr sf::Vector2f kAirportCenter{kAirportX, kAirportY};
-static constexpr float kCtrRadius = 220.f;  // CTR boundary radius
-
-static constexpr float kRunwayHalfWidth = 4.f;
-
-static sf::Color ctrColor{30, 80, 50, 120};
-static sf::Color waypointColor{60, 120, 80, 180};
-static sf::Color runwayColor{80, 120, 90, 200};
-static sf::Color ilsColor{40, 80, 120, 100};
-
-// Append a dashed arc (Lines pairs) to va.
-static void AppendDashedCircle(sf::VertexArray& va, sf::Vector2f center, float radius,
-                               int segments, int dashEvery, sf::Color color)
+namespace
 {
-    for (int i = 0; i < segments; i += dashEvery)
+constexpr Vec2 kAirport{kAirportX, kAirportY};
+constexpr float kCtrRadiusNM = 15.f;
+
+// Screen-space sizes (px): stay the same at every zoom level
+constexpr float kRunwayHalfWidthPx = 3.f;
+constexpr float kThresholdBarPx = 5.f;
+constexpr float kFixArmPx = 5.f;
+constexpr float kArpSizePx = 3.f;
+
+const sf::Color kCtrColor{30, 80, 50, 120};
+const sf::Color kWaypointColor{60, 120, 80, 180};
+const sf::Color kRunwayColor{80, 120, 90, 200};
+const sf::Color kThresholdColor{100, 160, 110, 220};
+const sf::Color kArpColor{120, 180, 130, 200};
+const sf::Color kIlsColor{40, 80, 120, 100};
+
+sf::Color Faded(sf::Color c, float alphaScale)
+{
+    return {c.r, c.g, c.b, static_cast<uint8_t>(static_cast<float>(c.a) * alphaScale)};
+}
+
+void AppendLine(sf::VertexArray& va, sf::Vector2f a, sf::Vector2f b, sf::Color ca, sf::Color cb)
+{
+    va.append({a, ca});
+    va.append({b, cb});
+}
+
+// Dashed circle in world space: every other one of `segments` arcs
+void AppendDashedCircle(sf::VertexArray& va, const ScreenTransform& t, Vec2 center,
+                        float radiusNM, int segments, sf::Color color)
+{
+    for (int i = 0; i < segments; i += 2)
     {
-        float a0 = static_cast<float>(i) * 2.f * kPi / static_cast<float>(segments);
-        float a1 = static_cast<float>(i + 1) * 2.f * kPi / static_cast<float>(segments);
-        va.append(
-            {{center.x + radius * std::sin(a0), center.y - radius * std::cos(a0)}, color});
-        va.append(
-            {{center.x + radius * std::sin(a1), center.y - radius * std::cos(a1)}, color});
+        const float h0 = 360.f * static_cast<float>(i) / static_cast<float>(segments);
+        const float h1 = 360.f * static_cast<float>(i + 1) / static_cast<float>(segments);
+        AppendLine(va, t.ToScreen(center + HeadingVector(h0) * radiusNM),
+                   t.ToScreen(center + HeadingVector(h1) * radiusNM), color, color);
     }
 }
 
-// Append an ILS cone (two edge lines + a base arc) to va.
-// approachHeadingDeg: heading the aircraft FLY when on approach (e.g., 270° for RWY27).
-// The cone opens in the RECIPROCAL direction from the threshold.
-static void AppendIlsCone(sf::VertexArray& va, sf::Vector2f threshold, float approachHeadingDeg,
-                          float coneLen, float halfAngleDeg, sf::Color color)
+// ILS cone opening from the threshold back along the reciprocal of the landing heading,
+// with a dashed localiser centreline
+void AppendIlsCone(sf::VertexArray& va, const ScreenTransform& t, const Runway& rwy)
 {
-    // Reciprocal direction: aircraft approach from this bearing
-    float reciprocalRad = (approachHeadingDeg + 180.f) * kPi / 180.f;
-    float halfRad = halfAngleDeg * kPi / 180.f;
+    const Vec2 threshold{rwy.thresholdX, rwy.thresholdY};
+    const float reciprocal = rwy.headingDeg + 180.f;
+    const float half = kIlsCaptureHalfAngleDeg;
+    const float range = kIlsCaptureRangeNM;
+    const sf::Color dim = Faded(kIlsColor, 1.f / 3.f);
 
-    float leftRad = reciprocalRad - halfRad;
-    float rightRad = reciprocalRad + halfRad;
+    for (float edge : {reciprocal - half, reciprocal + half})
+        AppendLine(va, t.ToScreen(threshold),
+                   t.ToScreen(threshold + HeadingVector(edge) * range), kIlsColor, dim);
 
-    sf::Vector2f leftEnd{threshold.x + coneLen * std::sin(leftRad),
-                         threshold.y - coneLen * std::cos(leftRad)};
-    sf::Vector2f rightEnd{threshold.x + coneLen * std::sin(rightRad),
-                          threshold.y - coneLen * std::cos(rightRad)};
-
-    // Two edge lines from threshold
-    va.append({threshold, color});
-    va.append({leftEnd, {color.r, color.g, color.b, static_cast<uint8_t>(color.a / 3)}});
-    va.append({threshold, color});
-    va.append({rightEnd, {color.r, color.g, color.b, static_cast<uint8_t>(color.a / 3)}});
-
-    // Base arc connecting the two far ends (coarse, 8 segments within the cone)
-    const int arcSegs = 8;
-    for (int i = 0; i <= arcSegs; ++i)
+    constexpr int kArcSegments = 8;
+    for (int i = 0; i < kArcSegments; ++i)
     {
-        float t0 = leftRad + (rightRad - leftRad) * static_cast<float>(i) / arcSegs;
-        float t1 = leftRad + (rightRad - leftRad) * static_cast<float>(i + 1) / arcSegs;
-        if (i < arcSegs)
-        {
-            sf::Color dim{color.r, color.g, color.b, static_cast<uint8_t>(color.a / 3)};
-            va.append({{threshold.x + coneLen * std::sin(t0),
-                        threshold.y - coneLen * std::cos(t0)},
-                       dim});
-            va.append({{threshold.x + coneLen * std::sin(t1),
-                        threshold.y - coneLen * std::cos(t1)},
-                       dim});
-        }
+        const float h0 = reciprocal - half + 2.f * half * static_cast<float>(i) / kArcSegments;
+        const float h1 =
+            reciprocal - half + 2.f * half * static_cast<float>(i + 1) / kArcSegments;
+        AppendLine(va, t.ToScreen(threshold + HeadingVector(h0) * range),
+                   t.ToScreen(threshold + HeadingVector(h1) * range), dim, dim);
     }
 
-    // Centre-line (localizer course) — dotted by drawing short dashes
-    const int kDashes = 6;
+    constexpr int kDashes = 6;
+    const sf::Color dash = Faded(kIlsColor, 0.8f);
     for (int i = 0; i < kDashes; ++i)
     {
-        float t0 = static_cast<float>(i * 2) / (kDashes * 2);
-        float t1 = static_cast<float>(i * 2 + 1) / (kDashes * 2);
-        sf::Color dashCol{color.r, color.g, color.b, static_cast<uint8_t>(color.a * 0.8f)};
-        va.append({{threshold.x + coneLen * t0 * std::sin(reciprocalRad),
-                    threshold.y - coneLen * t0 * std::cos(reciprocalRad)},
-                   dashCol});
-        va.append({{threshold.x + coneLen * t1 * std::sin(reciprocalRad),
-                    threshold.y - coneLen * t1 * std::cos(reciprocalRad)},
-                   dashCol});
+        const float d0 = range * static_cast<float>(2 * i) / (2 * kDashes);
+        const float d1 = range * static_cast<float>(2 * i + 1) / (2 * kDashes);
+        AppendLine(va, t.ToScreen(threshold + HeadingVector(reciprocal) * d0),
+                   t.ToScreen(threshold + HeadingVector(reciprocal) * d1), dash, dash);
     }
 }
 
-AirspaceShape::AirspaceShape()
-    : mCtr(sf::PrimitiveType::Lines),
-      mWaypoints(sf::PrimitiveType::Lines),
-      mRunway(sf::PrimitiveType::Lines),
-      mIlsCones(sf::PrimitiveType::Lines)
+sf::Text MakeLabel(const std::string& text, sf::Vector2f pos, sf::Color color)
 {
+    sf::Text label(UiFont());
+    label.setString(text);
+    label.setCharacterSize(9);
+    label.setFillColor(color);
+    label.setPosition(pos);
+    return label;
 }
+}  // namespace
 
-void AirspaceShape::Initialize(sf::Vector2f /*windowSize*/)
+void AirspaceShape::Build(const ScreenTransform& t)
 {
+    mCtr.clear();
+    mWaypoints.clear();
+    mRunway.clear();
+    mIlsCones.clear();
+    mLabels.clear();
 
-    // CTR dashed circle (every other segment of 64 total)
-    AppendDashedCircle(mCtr, kAirportCenter, kCtrRadius, 64, 2, ctrColor);
+    AppendDashedCircle(mCtr, t, kAirport, kCtrRadiusNM, 64, kCtrColor);
 
-    // Runway stripes
-    // RWY 09/27 is horizontal. Draw a thin rectangle as line pairs.
-    const float rwy_y = kAirportCenter.y;
-    const float rwy_x0 = kRunways[1].thresholdX;  // west end (RWY 09 threshold)
-    const float rwy_x1 = kRunways[0].thresholdX;  // east end (RWY 27 threshold)
-
-    // Centre line
-    mRunway.append({{rwy_x0, rwy_y - kRunwayHalfWidth}, runwayColor});
-    mRunway.append({{rwy_x1, rwy_y - kRunwayHalfWidth}, runwayColor});
-    mRunway.append({{rwy_x0, rwy_y + kRunwayHalfWidth}, runwayColor});
-    mRunway.append({{rwy_x1, rwy_y + kRunwayHalfWidth}, runwayColor});
-
-    // Threshold bars
-    sf::Color threshColor{100, 160, 110, 220};
-    auto addThreshBar = [&](float x) {
-        mRunway.append({{x, rwy_y - kRunwayHalfWidth - 2.f}, threshColor});
-        mRunway.append({{x, rwy_y + kRunwayHalfWidth + 2.f}, threshColor});
-    };
-    addThreshBar(rwy_x0);
-    addThreshBar(rwy_x1);
-
-    // Runway designators (text labels) — drawn via mLabels below
-    // Airport symbol: small diamond at center
-    const float s = 3.f;
-    mRunway.append({{kAirportCenter.x, kAirportCenter.y - s}, {120, 180, 130, 200}});
-    mRunway.append({{kAirportCenter.x + s, kAirportCenter.y}, {120, 180, 130, 200}});
-    mRunway.append({{kAirportCenter.x + s, kAirportCenter.y}, {120, 180, 130, 200}});
-    mRunway.append({{kAirportCenter.x, kAirportCenter.y + s}, {120, 180, 130, 200}});
-    mRunway.append({{kAirportCenter.x, kAirportCenter.y + s}, {120, 180, 130, 200}});
-    mRunway.append({{kAirportCenter.x - s, kAirportCenter.y}, {120, 180, 130, 200}});
-    mRunway.append({{kAirportCenter.x - s, kAirportCenter.y}, {120, 180, 130, 200}});
-    mRunway.append({{kAirportCenter.x, kAirportCenter.y - s}, {120, 180, 130, 200}});
-
-    // ILS cones for RWY27 and RWY09
+    // Runway: two edge lines between the thresholds, plus a bar across each threshold
+    const sf::Vector2f a = t.ToScreen({kRunways[0].thresholdX, kRunways[0].thresholdY});
+    const sf::Vector2f b = t.ToScreen({kRunways[1].thresholdX, kRunways[1].thresholdY});
+    for (float side : {-kRunwayHalfWidthPx, kRunwayHalfWidthPx})
+        AppendLine(mRunway, {a.x, a.y + side}, {b.x, b.y + side}, kRunwayColor, kRunwayColor);
     for (const auto& rwy : kRunways)
-        AppendIlsCone(mIlsCones, {rwy.thresholdX, rwy.thresholdY}, rwy.headingDeg,
-                      kIlsCaptureRangePx, kIlsCaptureHalfAngleDeg, ilsColor);
+    {
+        const sf::Vector2f th = t.ToScreen({rwy.thresholdX, rwy.thresholdY});
+        AppendLine(mRunway, {th.x, th.y - kThresholdBarPx}, {th.x, th.y + kThresholdBarPx},
+                   kThresholdColor, kThresholdColor);
+        // Designator just beyond its threshold, on the side the approach comes from
+        const sf::Vector2f outward =
+            t.ToScreen(Vec2{rwy.thresholdX, rwy.thresholdY} +
+                       HeadingVector(rwy.headingDeg + 180.f) * (6.f / t.pxPerNM));
+        mLabels.push_back(MakeLabel(std::string(rwy.id), {outward.x - 6.f, outward.y - 16.f},
+                                    {80, 150, 90, 180}));
+        AppendIlsCone(mIlsCones, t, rwy);
+    }
 
-    // Waypoint markers: cross (+) for each fix
-    constexpr float crossArm = 5.f;
+    // Aerodrome reference point: small diamond
+    const sf::Vector2f arp = t.ToScreen(kAirport);
+    const float s = kArpSizePx;
+    const sf::Vector2f n{arp.x, arp.y - s}, e{arp.x + s, arp.y}, so{arp.x, arp.y + s},
+        w{arp.x - s, arp.y};
+    AppendLine(mRunway, n, e, kArpColor, kArpColor);
+    AppendLine(mRunway, e, so, kArpColor, kArpColor);
+    AppendLine(mRunway, so, w, kArpColor, kArpColor);
+    AppendLine(mRunway, w, n, kArpColor, kArpColor);
+
+    // Fixes: a cross and a name
     for (const auto& wp : kWaypoints)
     {
-        mWaypoints.append({{wp.x - crossArm, wp.y}, waypointColor});
-        mWaypoints.append({{wp.x + crossArm, wp.y}, waypointColor});
-        mWaypoints.append({{wp.x, wp.y - crossArm}, waypointColor});
-        mWaypoints.append({{wp.x, wp.y + crossArm}, waypointColor});
-
-        sf::Text label(UiFont());
-        label.setString(std::string(wp.name));
-        label.setCharacterSize(9);
-        label.setFillColor({80, 150, 90, 200});
-        label.setPosition({wp.x + crossArm + 2.f, wp.y - 6.f});
-        mLabels.push_back(std::move(label));
-    }
-
-    // Runway label (RWY 09/27)
-    {
-        sf::Text rwy27Label(UiFont());
-        rwy27Label.setString("27");
-        rwy27Label.setCharacterSize(9);
-        rwy27Label.setFillColor({80, 150, 90, 180});
-        rwy27Label.setPosition({rwy_x1 + 4.f, rwy_y - 14.f});
-        mLabels.push_back(std::move(rwy27Label));
-
-        sf::Text rwy09Label(UiFont());
-        rwy09Label.setString("09");
-        rwy09Label.setCharacterSize(9);
-        rwy09Label.setFillColor({80, 150, 90, 180});
-        rwy09Label.setPosition({rwy_x0 - 18.f, rwy_y - 14.f});
-        mLabels.push_back(std::move(rwy09Label));
+        const sf::Vector2f p = t.ToScreen({wp.x, wp.y});
+        AppendLine(mWaypoints, {p.x - kFixArmPx, p.y}, {p.x + kFixArmPx, p.y}, kWaypointColor,
+                   kWaypointColor);
+        AppendLine(mWaypoints, {p.x, p.y - kFixArmPx}, {p.x, p.y + kFixArmPx}, kWaypointColor,
+                   kWaypointColor);
+        mLabels.push_back(MakeLabel(std::string(wp.name), {p.x + kFixArmPx + 2.f, p.y - 6.f},
+                                    {80, 150, 90, 200}));
     }
 }
 

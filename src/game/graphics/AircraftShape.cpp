@@ -12,8 +12,11 @@ static const sf::Color kColorProximity{255, 200, 50};
 static const sf::Color kColorConflict{255, 70, 70};
 static const sf::Color kColorSelected{0, 200, 255};
 
-// Velocity vector: shows 8 visual seconds of future travel
-static constexpr float kVelVectorSecs = 8.f;
+// Speed vector: where the aircraft will be in 2 minutes (a common radar setting)
+static constexpr float kVelVectorSecs = 120.f;
+// History dots: one per this much distance flown, at most kTrailDots
+static constexpr float kTrailSpacingNM = 0.3f;
+static constexpr std::size_t kTrailDots = 8;
 
 AircraftShape::AircraftShape(float size)
     : mSize(size),
@@ -43,11 +46,12 @@ void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
     if (mSelected) target.draw(mRing, states);
 }
 
-void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight, sf::Vector2f screenSize)
+void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
+                         const ScreenTransform& transform, sf::Vector2f screenSize)
 {
     mSelected = highlight.selected;
     const Vec2 pos = aircraft.GetPosition();
-    const sf::Vector2f center{pos.x, pos.y};
+    const sf::Vector2f center = transform.ToScreen(pos);
 
     // Resolve display colour by priority: conflict > proximity > selected > normal
     sf::Color col;
@@ -60,25 +64,20 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight, sf::Vect
     else
         col = kColorNormal;
 
-    // Trail dots (update every 120 ms using wall clock)
-    if (aircraft.GetSpeed() > 0.f)
+    // History trail: drop a dot each time the aircraft has flown kTrailSpacingNM
+    if (mTrailWorld.empty() || Distance(mTrailWorld.front(), pos) >= kTrailSpacingNM)
     {
-        auto now = std::chrono::steady_clock::now();
-        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - mTrailTimer).count();
-        if (ms >= 120)
-        {
-            sf::CircleShape dot(2.f);
-            dot.setOrigin({2.f, 2.f});
-            dot.setPosition(center);
-            dot.setFillColor({col.r, col.g, col.b, 60});
-            mTrail.push_front(dot);
-            mTrailTimer = std::chrono::steady_clock::now();
-        }
-        if (mTrail.size() > 8) mTrail.pop_back();
+        mTrailWorld.push_front(pos);
+        if (mTrailWorld.size() > kTrailDots) mTrailWorld.pop_back();
     }
-    else
+    mTrail.clear();
+    for (const Vec2& p : mTrailWorld)
     {
-        mTrail.clear();
+        sf::CircleShape dot(2.f);
+        dot.setOrigin({2.f, 2.f});
+        dot.setPosition(transform.ToScreen(p));
+        dot.setFillColor({col.r, col.g, col.b, 60});
+        mTrail.push_back(dot);
     }
 
     // Diamond blip
@@ -91,9 +90,9 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight, sf::Vect
     for (int i = 0; i < 5; ++i) mBody[i].color = col;
 
     // Velocity vector (8-second speed arrow)
-    const Vec2 dir = HeadingVector(aircraft.GetHeading());
-    const sf::Vector2f vecEnd =
-        center + sf::Vector2f{dir.x, dir.y} * aircraft.GetSpeed() * kVelVectorSecs;
+    const sf::Vector2f vecEnd = transform.ToScreen(
+        pos + HeadingVector(aircraft.GetHeading()) *
+                  DistanceFlown(aircraft.GetSpeed(), kVelVectorSecs));
     mVelocityVector[0] = {center, {col.r, col.g, col.b, 180}};
     mVelocityVector[1] = {vecEnd, {col.r, col.g, col.b, 60}};
 
@@ -136,7 +135,7 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft)
 {
     using ApproachMode = Aircraft::ApproachMode;
     std::ostringstream ss;
-    const int spd = static_cast<int>(aircraft.GetSpeed() * kSpeedInternalToKt);
+    const int spd = static_cast<int>(aircraft.GetSpeed());
     const int hdg = static_cast<int>(aircraft.GetHeading());
     const int thdg = static_cast<int>(aircraft.GetTargetHeading());
     const int fl = static_cast<int>(aircraft.GetFlightLevel());

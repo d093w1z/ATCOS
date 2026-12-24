@@ -3,17 +3,11 @@
 #include <SFML/Window/Event.hpp>
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
+#include <cmath>
 #include <utility>
 
 #include "log.hpp"
 
-namespace
-{
-Vec2 ToVec2(sf::Vector2f v)
-{
-    return {v.x, v.y};
-}
-}  // namespace
 
 RadarControl::RadarControl()
     : mCommandInput(std::make_shared<CommandInput>()),
@@ -31,16 +25,27 @@ void RadarControl::AddRenderEngine(std::shared_ptr<RenderEngine> re)
     mRenderEngine = std::move(re);
 }
 
-void RadarControl::SetWindowSize(unsigned int width, unsigned int height)
+void RadarControl::Start(sf::Vector2u windowSize, float timeScale)
 {
-    const sf::Vector2f size{static_cast<float>(width), static_cast<float>(height)};
-    mCommandInput->Initialize({0.f, size.y - 28.f}, size.x);
-    mGameOverlay->Initialize(size);
-    mRadarBackground->Initialize(size);
-    mAirspaceShape->Initialize(size);
+    mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
+    mCommandInput->Initialize({0.f, mWindowSize.y - 28.f}, mWindowSize.x);
+    mGameOverlay->Initialize(mWindowSize);
 
-    mSim = Simulation({size.x, size.y});
+    // Aerodrome in the middle of the window at the default scale; the sector is the
+    // world area the window shows at that scale
+    mTransform = ScreenTransform{mWindowSize / 2.f};
+    const Vec2 topLeft = mTransform.ToWorld({0.f, 0.f});
+    const Vec2 bottomRight = mTransform.ToWorld(mWindowSize);
+    mSim = Simulation(Rect{topLeft.x, bottomRight.x, bottomRight.y, topLeft.y});
+    mSim.SetTimeScale(timeScale);
+    RebuildScope();
     Reset();
+}
+
+void RadarControl::RebuildScope()
+{
+    mRadarBackground->Build(mWindowSize, mTransform, mSim.GetSector());
+    mAirspaceShape->Build(mTransform);
 }
 
 Aircraft* RadarControl::Selected()
@@ -79,9 +84,8 @@ void RadarControl::Update(float dt)
         DrawPredictivePath(*selected);
         if (mDragging)
         {
-            const Vec2 pos = selected->GetPosition();
-            (*mHeadingDragLine)[0] = {{pos.x, pos.y}, sf::Color::Cyan};
-            (*mHeadingDragLine)[1] = {mDragWorldPos, sf::Color{0, 255, 255, 80}};
+            (*mHeadingDragLine)[0] = {mTransform.ToScreen(selected->GetPosition()), sf::Color::Cyan};
+            (*mHeadingDragLine)[1] = {mDragScreenPos, sf::Color{0, 255, 255, 80}};
             mRenderEngine->AddDrawables(mHeadingDragLine);
         }
     }
@@ -94,7 +98,6 @@ void RadarControl::Update(float dt)
 void RadarControl::SyncShapes()
 {
     const auto& aircraft = mSim.GetAircraft();
-    const Vec2 sector = mSim.GetSectorSize();
 
     // Drop shapes whose aircraft left; create shapes for new arrivals
     for (auto it = mShapes.begin(); it != mShapes.end();)
@@ -105,45 +108,45 @@ void RadarControl::SyncShapes()
         auto& shape = mShapes[squawk];
         if (!shape) shape = std::make_shared<AircraftShape>();
         shape->Sync(ac, {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk)},
-                    {sector.x, sector.y});
+                    mTransform, mWindowSize);
     }
 }
 
 void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
 {
-    // Fly a copy of the aircraft forward 90 s in 1 s steps: same flight model and
-    // autopilot (direct-to, ILS) as the real one.
-    static constexpr float kSimStep = 1.f;
-    static constexpr int kSimSteps = 90;
+    // Fly a copy of the aircraft 20 simulated minutes ahead in 15 s steps, with the same
+    // flight model and autopilot (direct-to, ILS) as the real one. Ticks mark each minute,
+    // long ticks every five.
+    static constexpr float kStepSec = 15.f;
+    static constexpr int kSteps = 80;
+    static constexpr int kStepsPerMinute = 4;
 
     mPredictivePath->clear();
     Aircraft ghost = aircraft;
-    Vec2 prev = ghost.GetPosition();
+    sf::Vector2f prev = mTransform.ToScreen(ghost.GetPosition());
 
-    for (int i = 1; i <= kSimSteps; ++i)
+    for (int i = 1; i <= kSteps; ++i)
     {
-        ghost.Update(kSimStep);
-        const Vec2 p = ghost.GetPosition();
-        const float t = static_cast<float>(i) / kSimSteps;
+        ghost.Update(kStepSec);
+        const sf::Vector2f p = mTransform.ToScreen(ghost.GetPosition());
+        const float t = static_cast<float>(i) / kSteps;
         const auto alpha = static_cast<uint8_t>(130.f * (1.f - t));
 
-        if (i % 5 == 0)
+        if (i % kStepsPerMinute == 0)
         {
-            // Tick marks across the track: long every 10 s, short every 5 s
-            const bool major = i % 10 == 0;
+            const bool major = i % (5 * kStepsPerMinute) == 0;
             const float tickLen = major ? 6.f : 3.f;
             const sf::Color tickCol =
                 major ? sf::Color{80, 200, 255, alpha} : sf::Color{40, 150, 200, alpha};
-            const Vec2 perp = HeadingVector(ghost.GetHeading() + 90.f);
-            mPredictivePath->append({{p.x + perp.x * tickLen, p.y + perp.y * tickLen}, tickCol});
-            mPredictivePath->append({{p.x - perp.x * tickLen, p.y - perp.y * tickLen}, tickCol});
+            // Perpendicular to the track, in screen space (y down)
+            const Vec2 dir = HeadingVector(ghost.GetHeading() + 90.f);
+            const sf::Vector2f perp{dir.x * tickLen, -dir.y * tickLen};
+            mPredictivePath->append({p + perp, tickCol});
+            mPredictivePath->append({p - perp, tickCol});
         }
-        else
-        {
-            const sf::Color dashCol{0, 100, 160, static_cast<uint8_t>(alpha / 2)};
-            mPredictivePath->append({{prev.x, prev.y}, dashCol});
-            mPredictivePath->append({{p.x, p.y}, dashCol});
-        }
+        const sf::Color dashCol{0, 100, 160, static_cast<uint8_t>(alpha / 2)};
+        mPredictivePath->append({prev, dashCol});
+        mPredictivePath->append({p, dashCol});
         prev = p;
     }
 
@@ -184,9 +187,18 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
     mCommandInput->HandleEvent(event);
 
+    // Mouse wheel: zoom about the cursor
+    if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>())
+    {
+        static constexpr float kZoomStep = 1.15f;
+        mTransform.ZoomAt(window.mapPixelToCoords(wheel->position),
+                          std::pow(kZoomStep, wheel->delta));
+        RebuildScope();
+    }
+
     if (const auto* mb = event->getIf<sf::Event::MouseButtonPressed>())
     {
-        const sf::Vector2f worldPos = window.mapPixelToCoords(mb->position);
+        const sf::Vector2f clickPos = window.mapPixelToCoords(mb->position);
 
         if (mb->button == sf::Mouse::Button::Left)
         {
@@ -194,11 +206,11 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             Deselect();
             for (const auto& [squawk, shape] : mShapes)
             {
-                if (shape->ContainsPoint(worldPos))
+                if (shape->ContainsPoint(clickPos))
                 {
                     mSelected = squawk;
                     mDragging = true;
-                    mDragWorldPos = worldPos;
+                    mDragScreenPos = clickPos;
                     break;
                 }
             }
@@ -208,13 +220,13 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         if (mb->button == sf::Mouse::Button::Right)
         {
             if (Aircraft* ac = Selected())
-                ac->AssignHeading(BearingDeg(ac->GetPosition(), ToVec2(worldPos)));
+                ac->AssignHeading(BearingDeg(ac->GetPosition(), mTransform.ToWorld(clickPos)));
         }
     }
 
     if (const auto* mm = event->getIf<sf::Event::MouseMoved>())
     {
-        if (mDragging) mDragWorldPos = window.mapPixelToCoords(mm->position);
+        if (mDragging) mDragScreenPos = window.mapPixelToCoords(mm->position);
     }
 
     if (const auto* mr = event->getIf<sf::Event::MouseButtonReleased>())
@@ -224,11 +236,12 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             mDragging = false;
             if (Aircraft* ac = Selected())
             {
-                // Only apply if dragged far enough to be intentional
+                // Only apply if dragged far enough (on screen) to be intentional
                 static constexpr float kMinDragPx = 15.f;
-                const Vec2 target = ToVec2(mDragWorldPos);
-                if (Distance(ac->GetPosition(), target) > kMinDragPx)
-                    ac->AssignHeading(BearingDeg(ac->GetPosition(), target));
+                const sf::Vector2f from = mTransform.ToScreen(ac->GetPosition());
+                if (std::hypot(mDragScreenPos.x - from.x, mDragScreenPos.y - from.y) > kMinDragPx)
+                    ac->AssignHeading(
+                        BearingDeg(ac->GetPosition(), mTransform.ToWorld(mDragScreenPos)));
             }
         }
     }
@@ -253,8 +266,7 @@ void RadarControl::UpdateHeldKeys(float dt)
     const float accel =
         (isKeyPressed(Key::Up) ? 1.f : 0.f) - (isKeyPressed(Key::Down) ? 1.f : 0.f);
     if (accel != 0.f)
-        ac->SetTargetSpeed(ac->GetTargetSpeed() +
-                           accel * kSpeedRateKtPerSec * kSpeedKtToInternal * dt);
+        ac->SetTargetSpeed(ac->GetTargetSpeed() + accel * kSpeedRateKtPerSec * dt);
 }
 
 bool RadarControl::IsGameOver() const
