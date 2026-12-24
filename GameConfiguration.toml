@@ -15,7 +15,10 @@ Airport = ""
 
 [Live]
 # Real traffic for ./ATCOS --live. Providers: "adsb.lol" (ODbL) or "adsb.fi"
-# (personal, non-commercial use). Both are free and need no key; keep PollSeconds >= 1.
+# (personal, non-commercial use), both free and keyless; or "opensky" (non-commercial;
+# polled every 10 s at most, and requests spend a daily credit allowance). OpenSky works
+# anonymously, or set OpenSkyClientId / OpenSkyClientSecret (an API client from your
+# OpenSky account page) in bin/GameConfiguration.local.toml for higher limits.
 # Centre on Airport (ICAO code), or set Airport = "" and give Name/Latitude/Longitude.
 # To watch somewhere private (e.g. home), put a [Live] section in
 # bin/GameConfiguration.local.toml instead: it overrides this file and is not tracked.

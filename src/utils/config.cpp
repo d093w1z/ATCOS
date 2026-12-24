@@ -41,4 +41,7 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
     live.Longitude = tbl["Live"]["Longitude"].value_or(live.Longitude);
     live.RadiusNM = tbl["Live"]["RadiusNM"].value_or(live.RadiusNM);
     live.PollSeconds = tbl["Live"]["PollSeconds"].value_or(live.PollSeconds);
+    live.OpenSkyClientId = tbl["Live"]["OpenSkyClientId"].value_or(live.OpenSkyClientId);
+    live.OpenSkyClientSecret =
+        tbl["Live"]["OpenSkyClientSecret"].value_or(live.OpenSkyClientSecret);
 }

@@ -1,4 +1,4 @@
-#include "HttpGet.hpp"
+#include "Http.hpp"
 
 #include <stdexcept>
 
@@ -16,7 +16,7 @@ size_t AppendBody(char* data, size_t size, size_t count, void* body)
 }
 }  // namespace
 
-std::string HttpGet(const std::string& url)
+std::string HttpSend(const HttpRequest& request)
 {
     static const bool kInitialised = curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
     if (!kInitialised) throw std::runtime_error("libcurl failed to initialise");
@@ -26,7 +26,13 @@ std::string HttpGet(const std::string& url)
     if (!curl) throw std::runtime_error("libcurl: no handle");
 
     std::string body;
-    curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
+    curl_slist* headers = nullptr;
+    for (const auto& h : request.headers) headers = curl_slist_append(headers, h.c_str());
+    const std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headerList(
+        headers, curl_slist_free_all);
+    curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers);
+    if (request.form) curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, request.form->c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_URL, request.url.c_str());
     curl_easy_setopt(curl.get(), CURLOPT_USERAGENT, "ATCOS");
     curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 10L);
@@ -43,7 +49,7 @@ std::string HttpGet(const std::string& url)
     return body;
 }
 #else
-std::string HttpGet(const std::string&)
+std::string HttpSend(const HttpRequest&)
 {
     throw std::runtime_error("built without libcurl");
 }

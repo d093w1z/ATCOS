@@ -11,7 +11,8 @@ using namespace std::chrono_literals;
 
 namespace
 {
-// Trimmed adsb.lol response: one airborne aircraft, one on the ground, one without position
+// Trimmed adsb.lol response: one airborne aircraft, one on the ground, one without
+// position, one not heard from for over a minute
 const char* kAdsbLolBody = R"({
   "now": 1798128514500, "total": 3, "msg": "No error",
   "ac": [
@@ -19,7 +20,9 @@ const char* kAdsbLolBody = R"({
      "track": 212.84, "baro_rate": 1440, "lat": 51.170872, "lon": -1.124496, "seen_pos": 0.5},
     {"hex": "42592e", "flight": "SQB09   ", "alt_baro": "ground", "gs": 0.0,
      "lat": 51.28, "lon": -0.77, "seen_pos": 1.0},
-    {"hex": "4ca7b2", "alt_baro": 3000, "gs": 200.0, "track": 90.0}
+    {"hex": "4ca7b2", "alt_baro": 3000, "gs": 200.0, "track": 90.0},
+    {"hex": "4ca7b3", "alt_baro": 3000, "gs": 200.0, "track": 90.0, "lat": 51.0, "lon": 0.0,
+     "seen_pos": 95.0}
   ]})";
 
 // adsb.fi: seconds, list under "aircraft", no vertical rate, no callsign
@@ -33,7 +36,7 @@ const char* kAdsbFiBody = R"({
 
 TEST(Readsb, ParsesAirborneAircraftOnly)
 {
-    const ReadsbSnapshot snap = ParseReadsb(kAdsbLolBody);
+    const FeedSnapshot snap = ParseReadsb(kAdsbLolBody);
     EXPECT_DOUBLE_EQ(snap.now, 1798128514.5);
     ASSERT_EQ(snap.reports.size(), 1u);
     const TrafficReport& r = snap.reports[0];
@@ -50,7 +53,7 @@ TEST(Readsb, ParsesAirborneAircraftOnly)
 
 TEST(Readsb, AcceptsAdsbFiShape)
 {
-    const ReadsbSnapshot snap = ParseReadsb(kAdsbFiBody);
+    const FeedSnapshot snap = ParseReadsb(kAdsbFiBody);
     EXPECT_DOUBLE_EQ(snap.now, 1798129760.0);
     ASSERT_EQ(snap.reports.size(), 1u);
     EXPECT_EQ(snap.reports[0].icao24, "~2a1b3c");
@@ -153,4 +156,88 @@ TEST(TrafficSource, ReplayAdvancesAtSpeedAndLoops)
     (void)source.Poll(5.f, restarted);
     EXPECT_TRUE(restarted);
     EXPECT_DOUBLE_EQ(source.Clock(), 0.0);
+}
+
+namespace
+{
+const char* kOpenSkyBody = R"({"time": 1798133924, "states": [
+  ["4acb58", "SAS86Y  ", "Sweden", 1798133920, 1798133924, -0.1478, 51.7797, 2316.48, false,
+   189.26, 82.82, 23.41, null, 2453.64, "1405", false, 0],
+  ["400a1b", "EZY12   ", "United Kingdom", 1798133921, 1798133924, -0.45, 51.47, null, true,
+   5.0, 90.0, null, null, null, null, false, 0],
+  ["400a1c", null, "United Kingdom", null, 1798133924, null, null, null, false,
+   null, null, null, null, null, null, false, 0],
+  ["400a1d", "OLD1    ", "United Kingdom", 1798133700, 1798133924, -0.3, 51.5, 3000.0, false,
+   150.0, 10.0, 0.0, null, null, null, false, 0]
+]})";
+}  // namespace
+
+TEST(OpenSky, ParsesStateVectorsIntoFeetAndKnots)
+{
+    const FeedSnapshot snap = ParseOpenSky(kOpenSkyBody);
+    EXPECT_DOUBLE_EQ(snap.now, 1798133924.0);
+    ASSERT_EQ(snap.reports.size(), 1u);  // on the ground / no position / stale: skipped
+    const TrafficReport& r = snap.reports[0];
+    EXPECT_EQ(r.icao24, "4acb58");
+    EXPECT_EQ(r.callsign, "SAS86Y");
+    EXPECT_TRUE(r.type.empty());
+    EXPECT_DOUBLE_EQ(r.time, 1798133920.0);  // time of the position, not of the poll
+    EXPECT_NEAR(r.position.lat, 51.7797, 1e-9);
+    EXPECT_NEAR(r.altitudeFt, 7600.f, 1.f);
+    EXPECT_NEAR(r.groundSpeedKt, 367.9f, 0.1f);
+    EXPECT_NEAR(r.trackDeg, 82.82f, 1e-3f);
+    EXPECT_NEAR(r.verticalRateFpm, 4608.f, 1.f);
+
+    EXPECT_TRUE(ParseOpenSky(R"({"time": 1, "states": null})").reports.empty());
+}
+
+TEST(OpenSky, ProviderQueriesABoundingBox)
+{
+    const auto p = MakeFeedProvider("opensky", {60.0, 10.0}, 60.f);
+    ASSERT_TRUE(p);
+    // 60 NM = 1 degree of latitude, 2 degrees of longitude at 60 N
+    EXPECT_EQ(p->url,
+              "https://opensky-network.org/api/states/all?lamin=59.0000&lomin=8.0000"
+              "&lamax=61.0000&lomax=12.0000");
+    EXPECT_GE(p->minPollSeconds, 5.f);
+    EXPECT_EQ(p->parse(kOpenSkyBody).reports.size(), 1u);
+}
+
+TEST(OpenSky, AnonymousFetchSendsNoToken)
+{
+    std::vector<HttpRequest> calls;
+    auto fetch = OpenSkyFetch("https://api/states", "", "", [&](const HttpRequest& req) {
+        calls.push_back(req);
+        return std::string("{}");
+    });
+    (void)fetch();
+    ASSERT_EQ(calls.size(), 1u);
+    EXPECT_TRUE(calls[0].headers.empty());
+    EXPECT_FALSE(calls[0].form);
+}
+
+TEST(OpenSky, TokenIsFetchedOnceAndDroppedOn401)
+{
+    std::vector<HttpRequest> calls;
+    bool reject = false;
+    auto fetch = OpenSkyFetch("https://api/states", "my client", "s3cr&t", [&](const HttpRequest& req) {
+        calls.push_back(req);
+        if (req.form) return std::string(R"({"access_token": "tok", "expires_in": 1800})");
+        if (reject) throw std::runtime_error("HTTP 401");
+        return std::string("{}");
+    });
+
+    (void)fetch();
+    (void)fetch();
+    ASSERT_EQ(calls.size(), 3u);  // token, states, states
+    ASSERT_TRUE(calls[0].form);
+    EXPECT_EQ(*calls[0].form,
+              "grant_type=client_credentials&client_id=my%20client&client_secret=s3cr%26t");
+    EXPECT_EQ(calls[1].headers, std::vector<std::string>{"Authorization: Bearer tok"});
+
+    reject = true;
+    EXPECT_THROW((void)fetch(), std::runtime_error);
+    reject = false;
+    (void)fetch();
+    EXPECT_TRUE(calls[calls.size() - 2].form);  // a new token before the retry
 }

@@ -130,7 +130,7 @@ When only watching, each data block shows the callsign,
 aircraft type, flight level with a climb (`^`) or descent (`v`) mark, and ground speed.
 Positions between reports are dead-reckoned from track and ground speed.
 
-Live mode polls a free, keyless ADS-B API every 5 s on a worker thread. The status line
+Live mode polls a free ADS-B API every 5 s on a worker thread. The status line
 shows the feed's state and any error. The data source is credited on screen, as its
 licence requires. The centre point, radius and provider are in the `[Live]` section of
 [`GameConfiguration.toml`](GameConfiguration.toml). When the centre is an airport, its
@@ -143,6 +143,14 @@ file overrides the main config and is not tracked by git.
 |---|---|
 | [adsb.lol](https://adsb.lol) (default) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 | [adsb.fi](https://adsb.fi) | personal, non-commercial use |
+| [OpenSky Network](https://opensky-network.org) (`"opensky"`) | non-commercial; polled every 10 s; daily credit limits |
+
+adsb.lol and adsb.fi need no account. OpenSky works anonymously with low limits, or with
+an API client from your OpenSky account, which gets higher limits. The game fetches an
+OAuth2 token with the client credentials, keeps it until it expires, and requests a new
+one if it's rejected. Put `OpenSkyClientId` and `OpenSkyClientSecret` under `[Live]` in
+`bin/GameConfiguration.local.toml`, never in the tracked config. OpenSky doesn't send
+aircraft types, so data blocks show the callsign alone.
 
 Recordings are plain text (one position report per line) and carry their own reference
 point; see [`assets/replays/`](assets/replays/README.md).
@@ -166,12 +174,13 @@ src/
 │   ├── geometry        world-frame vectors and heading math
 │   ├── geo             lat/lon ↔ local NM projection, great-circle distance
 │   ├── traffic         real-traffic reports, merge + dead reckoning, replay files
-│   ├── feed            ADS-B API JSON parser, providers, polling worker thread,
+│   ├── feed            ADS-B API parsers (readsb, OpenSky), providers, OpenSky OAuth2,
+│                       polling worker thread,
 │                       TrafficSource (replay or live, with its clock)
 │   └── seed            real flight → game aircraft (type, arrival/overflight plan)
 ├── game/          ATCOS executable (SFML)
 │   ├── atcos           app root, command line, main loop
-│   ├── HttpGet         HTTPS GET via libcurl
+│   ├── Http            HTTPS GET/POST via libcurl
 │   └── graphics/       RadarControl (input → Simulation, Simulation → drawables),
 │                       WatchControl (replay or live feed → LiveTraffic → drawables), HUD
 └── utils/         logging (spdlog), config (toml++), timers

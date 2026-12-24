@@ -22,7 +22,7 @@ struct Settings
     } Game;
     struct _Live
     {
-        std::string Provider = "adsb.lol";  // or "adsb.fi"
+        std::string Provider = "adsb.lol";  // or "adsb.fi", "opensky"
         // Centre on this airport (and draw its runways); empty = use Name/Latitude/Longitude
         std::string Airport = "EGLL";
         std::string Name = "EGLL";          // label for the centre point
@@ -30,6 +30,10 @@ struct Settings
         double Longitude = -0.4619;
         float RadiusNM = 40.f;
         float PollSeconds = 5.f;
+        // OpenSky API client (optional; anonymous access without). Put these in
+        // GameConfiguration.local.toml, never in the tracked file.
+        std::string OpenSkyClientId;
+        std::string OpenSkyClientSecret;
     } Live;
 };
 

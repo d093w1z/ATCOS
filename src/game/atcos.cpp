@@ -18,7 +18,7 @@
 #include <tracy/Tracy.hpp>
 #include "graphics/RadarControl.hpp"
 #include "graphics/RenderEngine.hpp"
-#include "HttpGet.hpp"
+#include "Http.hpp"
 #include "core/feed.hpp"
 #include "log.hpp"
 
@@ -101,16 +101,23 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
         if (auto provider = MakeFeedProvider(cfg.Provider, centre, cfg.RadiusNM))
         {
             ATCOS_INFO("Live: {} within {} NM of {}", provider->name, cfg.RadiusNM, name);
-            // The APIs ask for at most one request per second
-            const auto interval = std::chrono::milliseconds(
-                static_cast<int>(std::max(1.f, cfg.PollSeconds) * 1000.f));
-            auto feed = std::make_unique<LiveFeed>([url = provider->url] { return HttpGet(url); },
-                                                   interval);
+            const auto interval = std::chrono::milliseconds(static_cast<int>(
+                std::max(provider->minPollSeconds, cfg.PollSeconds) * 1000.f));
+            LiveFeed::Fetch fetch = [url = provider->url] { return HttpSend({url, {}, {}}); };
+            if (provider->name == "opensky")
+            {
+                fetch = OpenSkyFetch(provider->url, cfg.OpenSkyClientId, cfg.OpenSkyClientSecret,
+                                     HttpSend);
+                ATCOS_INFO("OpenSky: {}", cfg.OpenSkyClientId.empty() ? "anonymous"
+                                                                       : "API client credentials");
+            }
+            auto feed = std::make_unique<LiveFeed>(std::move(fetch), interval, provider->parse);
             source = std::make_unique<TrafficSource>(std::move(feed), name, centre,
                                                      provider->attribution);
         }
         else
-            ATCOS_ERROR("Unknown [Live] Provider '{}' (use adsb.lol or adsb.fi)", cfg.Provider);
+            ATCOS_ERROR("Unknown [Live] Provider '{}' (use adsb.lol, adsb.fi or opensky)",
+                        cfg.Provider);
     }
     else if (watchFile)
     {

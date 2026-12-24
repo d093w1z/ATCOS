@@ -52,7 +52,7 @@ void WatchControl::StopRecording()
 {
     if (mRecordPath.empty()) return;
     mRecord.close();
-    mNotice = "saved " + mRecordPath;
+    mNotice = "saved " + std::filesystem::path(mRecordPath).filename().string();
     ATCOS_INFO("Recording saved: {}", mRecordPath);
     mRecordPath.clear();
 }
