@@ -20,6 +20,17 @@ class AircraftShape : public sf::Drawable
         bool proximity = false;
     };
 
+    // What the scope shows for any target: a simulated aircraft or a real one
+    struct Blip
+    {
+        Vec2 position;  // world NM
+        float trackDeg;
+        float speedKt;
+        std::string label;  // data block text
+    };
+
+    void Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform,
+              sf::Vector2f screenSize);
     void Sync(const Aircraft& aircraft, Highlight highlight, const ScreenTransform& transform,
               sf::Vector2f screenSize);
 

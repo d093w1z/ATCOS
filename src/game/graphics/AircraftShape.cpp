@@ -49,8 +49,16 @@ void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
 void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
                          const ScreenTransform& transform, sf::Vector2f screenSize)
 {
+    Sync(Blip{aircraft.GetPosition(), aircraft.GetHeading(), aircraft.GetSpeed(),
+              StateLabel(aircraft)},
+         highlight, transform, screenSize);
+}
+
+void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform,
+                         sf::Vector2f screenSize)
+{
     mSelected = highlight.selected;
-    const Vec2 pos = aircraft.GetPosition();
+    const Vec2 pos = blip.position;
     const sf::Vector2f center = transform.ToScreen(pos);
 
     // Resolve display colour by priority: conflict > proximity > selected > normal
@@ -89,10 +97,9 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
     mBody[4].position = center + sf::Vector2f{0.f, -s};  // close
     for (int i = 0; i < 5; ++i) mBody[i].color = col;
 
-    // Velocity vector (8-second speed arrow)
+    // Speed vector
     const sf::Vector2f vecEnd = transform.ToScreen(
-        pos + HeadingVector(aircraft.GetHeading()) *
-                  DistanceFlown(aircraft.GetSpeed(), kVelVectorSecs));
+        pos + HeadingVector(blip.trackDeg) * DistanceFlown(blip.speedKt, kVelVectorSecs));
     mVelocityVector[0] = {center, {col.r, col.g, col.b, 180}};
     mVelocityVector[1] = {vecEnd, {col.r, col.g, col.b, 60}};
 
@@ -108,7 +115,7 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
     static constexpr float kBelowY = 14.f;
     static constexpr float kTopBarHeight = 30.f;
 
-    mLabel.setString(StateLabel(aircraft));
+    mLabel.setString(blip.label);
     mLabel.setFillColor(col);
     const sf::FloatRect lb = mLabel.getLocalBounds();
 

@@ -1,9 +1,12 @@
 #pragma once
 #include <SFML/Graphics.hpp>
 #include <memory>
+#include <string>
+#include <vector>
 #include "config.hpp"
 #include "graphics/RadarControl.hpp"
 #include "graphics/RenderEngine.hpp"
+#include "graphics/WatchControl.hpp"
 
 class ATCOSApp
 {
@@ -11,11 +14,14 @@ class ATCOSApp
     sf::RenderWindow mWindow;
     AppConfig mConfig;
 
+    // Exactly one of these runs: the game, or watch mode (real traffic)
     std::shared_ptr<RadarControl> mRadar;
+    std::shared_ptr<WatchControl> mWatch;
     std::shared_ptr<RenderEngine> mRenderEngine;
 
    public:
-    ATCOSApp();
+    // args: [--watch [replay-file]] [--speed N]
+    explicit ATCOSApp(const std::vector<std::string>& args);
     ~ATCOSApp();
 
     void RunLoop();

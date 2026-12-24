@@ -10,10 +10,11 @@ target_include_directories(ATCOS PUBLIC ${CMAKE_SOURCE_DIR}/src/game ${CMAKE_SOU
 set_target_properties(ATCOS PROPERTIES FOLDER "Executables")
 
 
-# Copy assets to bin/ directory after build
-add_custom_command(
-    TARGET ATCOS POST_BUILD
+# Copy assets to bin/ on every build (a post-build step would skip new assets when the
+# executable is up to date)
+add_custom_target(ATCOS_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_SOURCE_DIR}/assets
             ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets
 )
+add_dependencies(ATCOS ATCOS_assets)

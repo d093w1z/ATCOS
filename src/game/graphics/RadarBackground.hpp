@@ -1,5 +1,6 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <optional>
 #include <vector>
 
 #include "ScreenTransform.hpp"
@@ -8,14 +9,15 @@
 class RadarBackground : public sf::Drawable
 {
    public:
-    // Rebuild for a window size, the current zoom and the sector (world NM)
-    void Build(sf::Vector2f windowSize, const ScreenTransform& transform, const Rect& sector);
+    // Rebuild for a window size, the current zoom and the sector (world NM), if any
+    void Build(sf::Vector2f windowSize, const ScreenTransform& transform,
+               const std::optional<Rect>& sector);
 
    private:
     sf::RectangleShape mBackground;
     std::vector<sf::CircleShape> mRings;
     sf::VertexArray mCrosshair{sf::PrimitiveType::Lines, 4};
-    sf::VertexArray mSectorOutline{sf::PrimitiveType::LineStrip, 5};
+    sf::VertexArray mSectorOutline{sf::PrimitiveType::LineStrip};
 
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };

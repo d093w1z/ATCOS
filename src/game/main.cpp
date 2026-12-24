@@ -1,9 +1,10 @@
-
+#include <string>
+#include <vector>
 
 #include "atcos.hpp"
 
-int main()
+int main(int argc, char** argv)
 {
-    ATCOSApp game;
+    ATCOSApp game(std::vector<std::string>(argv + 1, argv + argc));
     game.RunLoop();
 }

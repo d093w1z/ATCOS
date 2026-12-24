@@ -25,8 +25,10 @@ mouse or typed ATC commands while keeping everyone separated.
 - **Separation monitoring.** 3 nm / 1000 ft minima with red conflict and amber
   proximity alerts. A conflict that lasts 5 s is a strike, and 3 strikes end the game.
 - **Radar display.** Data blocks with type, wake category and climb/descent trend,
-  velocity vectors, history trails, and a 90-second predicted path for the selected
-  aircraft.
+  2-minute speed vectors, history trails, and a 20-minute predicted path for the
+  selected aircraft.
+- **Watch mode.** Real air traffic from ADS-B on the same scope: a recorded session of
+  Heathrow arrivals and departures plays back with the same projection and display.
 
 ## Building
 
@@ -80,6 +82,19 @@ Scoring:
 
 Three strikes end the game.
 
+## Watch mode
+
+```bash
+cd bin && ./ATCOS --watch                  # bundled 10-minute Heathrow recording
+./ATCOS --watch path/to/file.txt --speed 4 # another recording, 4x faster
+```
+
+Shows real traffic instead of the game, looping the recording. Each data block shows
+the callsign, aircraft type, flight level with a climb (`^`) or descent (`v`) mark, and
+ground speed. Positions between reports are dead-reckoned from track and ground speed.
+Recordings are plain text (one position report per line) and carry their own reference
+point; see [`assets/replays/`](assets/replays/README.md).
+
 ## Architecture
 
 The game is split into a simulation library with no graphics dependency and a thin
@@ -96,10 +111,12 @@ src/
 │   ├── game_session    score, strikes, spawn timer
 │   ├── waypoint        airspace data (fixes, runways, ILS) in NM
 │   ├── geometry        world-frame vectors and heading math
-│   └── geo             lat/lon ↔ local NM projection, great-circle distance
+│   ├── geo             lat/lon ↔ local NM projection, great-circle distance
+│   └── traffic         real-traffic reports, merge + dead reckoning, replay files
 ├── game/          ATCOS executable (SFML)
 │   ├── atcos           app root and main loop
-│   └── graphics/       RadarControl (input → Simulation, Simulation → drawables), HUD
+│   └── graphics/       RadarControl (input → Simulation, Simulation → drawables),
+│                       WatchControl (replay → LiveTraffic → drawables), HUD
 └── utils/         logging (spdlog), config (toml++), timers
 tests/             GoogleTest suites for the core library
 ```
@@ -107,7 +124,9 @@ tests/             GoogleTest suites for the core library
 The simulation works in a flat world frame in nautical miles around the aerodrome (x east,
 y north). Only the rendering layer knows about pixels: a `ScreenTransform` maps the world
 to the window and handles zoom. `LocalProjection` converts latitude/longitude into the
-same frame, which is what real ADS-B traffic will use.
+same frame, which is how real ADS-B traffic gets onto the scope: `LiveTraffic` keeps the
+newest report per aircraft (keyed by transponder address, so several sources can feed
+it), extrapolates between reports and drops aircraft not heard for 60 s.
 
 Each frame, `RadarControl` advances the `Simulation`, sends it any typed command, and
 then syncs one `AircraftShape` per aircraft from the simulation state. Rendering never
