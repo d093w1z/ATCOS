@@ -1,5 +1,6 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <optional>
@@ -9,13 +10,18 @@
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
 #include "ScreenTransform.hpp"
+#include "core/feed.hpp"
 #include "core/traffic.hpp"
 
-// Watch mode: real traffic on the scope, no game. Plays a recorded session in a loop.
+// Watch mode: real traffic on the scope, no game. The traffic comes either from a
+// recording (played in a loop) or from a live feed (optionally recorded to a file).
 class WatchControl
 {
    public:
     WatchControl(ReplaySource replay, float speed);
+    // `name` labels the centre point; `recordPath`, if given, receives every new report
+    WatchControl(std::unique_ptr<LiveFeed> feed, const std::string& name, GeoPoint centre,
+                 const std::string& attribution, const std::optional<std::string>& recordPath);
 
     void AddRenderEngine(std::shared_ptr<RenderEngine> re);
     void Start(sf::Vector2u windowSize);
@@ -25,10 +31,18 @@ class WatchControl
     [[nodiscard]] static std::string Label(const TrafficTrack& track);
 
    private:
-    ReplaySource mReplay;
+    // Exactly one source
+    std::optional<ReplaySource> mReplay;
+    std::unique_ptr<LiveFeed> mFeed;
+
+    std::string mName;
+    std::string mAttribution;
+    std::ofstream mRecord;  // live mode only; closed when not recording
+    std::string mRecordPath;
+
     LiveTraffic mTraffic;
-    float mSpeed;        // replay seconds per real second
-    double mClock = 0;   // replay seconds since the start of the recording
+    float mSpeed = 1.f;  // replay seconds per real second
+    double mClock = 0;   // replay: seconds since the recording's start; live: Unix time
 
     ScreenTransform mTransform;
     sf::Vector2f mWindowSize;
@@ -36,6 +50,9 @@ class WatchControl
 
     std::shared_ptr<RenderEngine> mRenderEngine;
     std::shared_ptr<RadarBackground> mRadarBackground;
-    std::shared_ptr<sf::Text> mStatus;       // top-left: place, clock, count
-    std::shared_ptr<sf::Text> mAttribution;  // bottom-left: data source (licence terms)
+    std::shared_ptr<sf::Text> mStatus;           // top-left: place, clock, count, feed state
+    std::shared_ptr<sf::Text> mAttributionText;  // bottom-left: data source (licence terms)
+
+    [[nodiscard]] std::vector<TrafficReport> NextReports(float dt);
+    [[nodiscard]] std::string StatusLine(std::size_t aircraft, bool& healthy) const;
 };

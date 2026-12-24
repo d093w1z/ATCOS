@@ -10,17 +10,22 @@
 #include <SFML/Window/WindowEnums.hpp>
 #include <algorithm>
 #include <cstdlib>
+#include <chrono>
+#include <filesystem>
 #include <fstream>
 #include <optional>
 #include <memory>
 #include <tracy/Tracy.hpp>
 #include "graphics/RadarControl.hpp"
 #include "graphics/RenderEngine.hpp"
+#include "HttpGet.hpp"
+#include "core/feed.hpp"
 #include "log.hpp"
 
 namespace
 {
 constexpr const char* kDefaultReplay = "assets/replays/egll-sample.txt";
+constexpr const char* kLocalConfig = "GameConfiguration.local.toml";
 
 std::optional<ReplaySource> LoadReplay(const std::string& path)
 {
@@ -42,6 +47,8 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     ATCOS_INFO("Game Starting Up");
 
     mConfig.parseFile("GameConfiguration.toml");
+    // Untracked per-user overrides (e.g. a private location for --live)
+    if (std::filesystem::exists(kLocalConfig)) mConfig.parseFile(kLocalConfig);
     Settings& settings = mConfig.GetSettings();
 
     mWindow = sf::RenderWindow(sf::VideoMode({settings.Window.Width, settings.Window.Height}),
@@ -50,12 +57,18 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     mWindow.setPosition(sf::Vector2i({settings.Window.PositionX, settings.Window.PositionY}));
 
     std::optional<std::string> watchFile;
+    std::optional<std::string> recordFile;
+    bool live = false;
     float watchSpeed = 1.f;
     for (std::size_t i = 0; i < args.size(); ++i)
     {
         const bool hasValue = i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0;
         if (args[i] == "--watch")
             watchFile = hasValue ? args[++i] : kDefaultReplay;
+        else if (args[i] == "--live")
+            live = true;
+        else if (args[i] == "--record" && hasValue)
+            recordFile = args[++i];
         else if (args[i] == "--speed" && hasValue)
             watchSpeed = std::max(0.f, std::strtof(args[++i].c_str(), nullptr));
         else
@@ -64,6 +77,26 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
 
     mRenderEngine = std::make_shared<RenderEngine>();
     const sf::Vector2u windowSize{settings.Window.Width, settings.Window.Height};
+    if (live)
+    {
+        const auto& cfg = settings.Live;
+        const GeoPoint centre{cfg.Latitude, cfg.Longitude};
+        if (auto provider = MakeFeedProvider(cfg.Provider, centre, cfg.RadiusNM))
+        {
+            ATCOS_INFO("Live mode: {} within {} NM of {}", provider->name, cfg.RadiusNM, cfg.Name);
+            // The APIs ask for at most one request per second
+            const auto interval = std::chrono::milliseconds(
+                static_cast<int>(std::max(1.f, cfg.PollSeconds) * 1000.f));
+            auto feed = std::make_unique<LiveFeed>([url = provider->url] { return HttpGet(url); },
+                                                   interval);
+            mWatch = std::make_shared<WatchControl>(std::move(feed), cfg.Name, centre,
+                                                    provider->attribution, recordFile);
+            mWatch->AddRenderEngine(mRenderEngine);
+            mWatch->Start(windowSize);
+            return;
+        }
+        ATCOS_ERROR("Unknown [Live] Provider '{}' (use adsb.lol or adsb.fi)", cfg.Provider);
+    }
     if (watchFile)
     {
         if (auto replay = LoadReplay(*watchFile))

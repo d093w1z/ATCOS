@@ -4,10 +4,13 @@
 #include <iomanip>
 #include <sstream>
 
-void LiveTraffic::Ingest(const TrafficReport& report)
+bool LiveTraffic::Ingest(const TrafficReport& report)
 {
     auto [it, inserted] = mLatest.try_emplace(report.icao24, report);
-    if (!inserted && report.time >= it->second.time) it->second = report;
+    if (inserted) return true;
+    if (report.time <= it->second.time) return false;
+    it->second = report;
+    return true;
 }
 
 void LiveTraffic::Prune(double now)

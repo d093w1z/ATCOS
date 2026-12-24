@@ -34,3 +34,10 @@ FetchContent_Declare (
     GIT_PROGRESS TRUE
 )
 FetchContent_MakeAvailable ( tracy )
+
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+    EXCLUDE_FROM_ALL
+    SYSTEM)
+FetchContent_MakeAvailable(json)

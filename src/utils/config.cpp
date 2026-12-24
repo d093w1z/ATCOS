@@ -22,13 +22,21 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
                         filePath.string(), err.description(), err.source().begin.line,
                         err.source().begin.column);
     }
-    mSettings.Window.Title = tbl["Window"]["Title"].value_or("ATCOS Game");
-    mSettings.Window.Height = tbl["Window"]["Height"].value_or(500u);
-    mSettings.Window.Width = tbl["Window"]["Width"].value_or(600u);
-    mSettings.Window.FPS = tbl["Window"]["FPS"].value_or(144u);
-
-    mSettings.Window.PositionX = tbl["Window"]["PositionX"].value_or(0);
-    mSettings.Window.PositionY = tbl["Window"]["PositionY"].value_or(0);
+    auto& w = mSettings.Window;
+    w.Title = tbl["Window"]["Title"].value_or(w.Title);
+    w.Height = tbl["Window"]["Height"].value_or(w.Height);
+    w.Width = tbl["Window"]["Width"].value_or(w.Width);
+    w.FPS = tbl["Window"]["FPS"].value_or(w.FPS);
+    w.PositionX = tbl["Window"]["PositionX"].value_or(w.PositionX);
+    w.PositionY = tbl["Window"]["PositionY"].value_or(w.PositionY);
 
     mSettings.Game.TimeScale = tbl["Game"]["TimeScale"].value_or(mSettings.Game.TimeScale);
+
+    auto& live = mSettings.Live;
+    live.Provider = tbl["Live"]["Provider"].value_or(live.Provider);
+    live.Name = tbl["Live"]["Name"].value_or(live.Name);
+    live.Latitude = tbl["Live"]["Latitude"].value_or(live.Latitude);
+    live.Longitude = tbl["Live"]["Longitude"].value_or(live.Longitude);
+    live.RadiusNM = tbl["Live"]["RadiusNM"].value_or(live.RadiusNM);
+    live.PollSeconds = tbl["Live"]["PollSeconds"].value_or(live.PollSeconds);
 }

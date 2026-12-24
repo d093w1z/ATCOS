@@ -27,14 +27,17 @@ mouse or typed ATC commands while keeping everyone separated.
 - **Radar display.** Data blocks with type, wake category and climb/descent trend,
   2-minute speed vectors, history trails, and a 20-minute predicted path for the
   selected aircraft.
-- **Watch mode.** Real air traffic from ADS-B on the same scope: a recorded session of
-  Heathrow arrivals and departures plays back with the same projection and display.
+- **Real traffic.** Live ADS-B traffic around any point on the same scope, polled from
+  a public API on a worker thread, or a recorded session of Heathrow arrivals and
+  departures played back with the same projection and display.
 
 ## Building
 
 Requirements: CMake ≥ 3.12, Ninja, and a C++17 compiler (GCC, Clang or MSVC). All
 libraries are fetched automatically. On Linux, SFML also needs the X11/OpenGL
 development packages; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+Live traffic needs libcurl (`libcurl4-openssl-dev`); without it the game builds with
+`--live` disabled.
 
 ```bash
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
@@ -82,16 +85,31 @@ Scoring:
 
 Three strikes end the game.
 
-## Watch mode
+## Real traffic
 
 ```bash
-cd bin && ./ATCOS --watch                  # bundled 10-minute Heathrow recording
-./ATCOS --watch path/to/file.txt --speed 4 # another recording, 4x faster
+cd bin && ./ATCOS --live                   # live traffic (Heathrow by default)
+./ATCOS --live --record my-session.txt     # ...and save it for replay
+./ATCOS --watch                            # bundled 11-minute Heathrow recording
+./ATCOS --watch my-session.txt --speed 4   # any recording, 4x faster
 ```
 
-Shows real traffic instead of the game, looping the recording. Each data block shows
-the callsign, aircraft type, flight level with a climb (`^`) or descent (`v`) mark, and
-ground speed. Positions between reports are dead-reckoned from track and ground speed.
+These modes show real traffic instead of the game. Each data block shows the callsign,
+aircraft type, flight level with a climb (`^`) or descent (`v`) mark, and ground speed.
+Positions between reports are dead-reckoned from track and ground speed.
+
+Live mode polls a free, keyless ADS-B API every 5 s on a worker thread. The status line
+shows the feed's state and any error. The data source is credited on screen, as its
+licence requires. The centre point, radius and provider are in the `[Live]` section of
+[`GameConfiguration.toml`](GameConfiguration.toml). To watch a private location such as
+your home, put a `[Live]` section in `bin/GameConfiguration.local.toml` instead. That
+file overrides the main config and is not tracked by git.
+
+| Provider | Data terms |
+|---|---|
+| [adsb.lol](https://adsb.lol) (default) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| [adsb.fi](https://adsb.fi) | personal, non-commercial use |
+
 Recordings are plain text (one position report per line) and carry their own reference
 point; see [`assets/replays/`](assets/replays/README.md).
 
@@ -112,11 +130,13 @@ src/
 │   ├── waypoint        airspace data (fixes, runways, ILS) in NM
 │   ├── geometry        world-frame vectors and heading math
 │   ├── geo             lat/lon ↔ local NM projection, great-circle distance
-│   └── traffic         real-traffic reports, merge + dead reckoning, replay files
+│   ├── traffic         real-traffic reports, merge + dead reckoning, replay files
+│   └── feed            ADS-B API JSON parser, providers, polling worker thread
 ├── game/          ATCOS executable (SFML)
-│   ├── atcos           app root and main loop
+│   ├── atcos           app root, command line, main loop
+│   ├── HttpGet         HTTPS GET via libcurl
 │   └── graphics/       RadarControl (input → Simulation, Simulation → drawables),
-│                       WatchControl (replay → LiveTraffic → drawables), HUD
+│                       WatchControl (replay or live feed → LiveTraffic → drawables), HUD
 └── utils/         logging (spdlog), config (toml++), timers
 tests/             GoogleTest suites for the core library
 ```
@@ -128,6 +148,11 @@ same frame, which is how real ADS-B traffic gets onto the scope: `LiveTraffic` k
 newest report per aircraft (keyed by transponder address, so several sources can feed
 it), extrapolates between reports and drops aircraft not heard for 60 s.
 
+`LiveFeed` polls on its own thread and hands reports over under a mutex. It takes the
+HTTP request as a function, so the unit tests drive it with canned JSON and never touch
+the network. Report times come from the server's clock (its time minus each report's
+age), so the same report seen in two polls is recognised and recorded only once.
+
 Each frame, `RadarControl` advances the `Simulation`, sends it any typed command, and
 then syncs one `AircraftShape` per aircraft from the simulation state. Rendering never
 changes game state. Because `Aircraft` is a value type, the predicted path for the
@@ -135,9 +160,10 @@ selected aircraft comes from flying a copy forward with the real flight model, s
 also shows direct-to turns and ILS intercepts.
 
 Libraries: [SFML](https://www.sfml-dev.org/), [spdlog](https://github.com/gabime/spdlog),
-[toml++](https://github.com/marzer/tomlplusplus), [Tracy](https://github.com/wolfpld/tracy)
-(on-demand profiling) and [GoogleTest](https://github.com/google/googletest), all
-pulled in with CMake `FetchContent`.
+[toml++](https://github.com/marzer/tomlplusplus), [nlohmann/json](https://github.com/nlohmann/json),
+[Tracy](https://github.com/wolfpld/tracy) (on-demand profiling) and
+[GoogleTest](https://github.com/google/googletest), all pulled in with CMake
+`FetchContent`, plus the system libcurl.
 
 ## Tests
 

@@ -6,18 +6,27 @@ struct Settings
 {
     struct _Window
     {
-        unsigned int Height = 0;
-        unsigned int Width = 0;
-        unsigned int FPS = 0;
+        unsigned int Height = 500;
+        unsigned int Width = 600;
+        unsigned int FPS = 144;
         int PositionX = 0;
         int PositionY = 0;
-        std::string Title = "";
+        std::string Title = "ATCOS Game";
     } Window;
     struct _Game
     {
         // Simulated seconds per real second (1 = real time)
         float TimeScale = 15.f;
     } Game;
+    struct _Live
+    {
+        std::string Provider = "adsb.lol";  // or "adsb.fi"
+        std::string Name = "EGLL";          // label for the centre point
+        double Latitude = 51.4706;
+        double Longitude = -0.4619;
+        float RadiusNM = 40.f;
+        float PollSeconds = 5.f;
+    } Live;
 };
 
 class AppConfig
@@ -26,7 +35,8 @@ class AppConfig
     Settings mSettings;
 
    public:
-    // Missing file or keys fall back to defaults; a parse error is logged, not fatal.
+    // Keys present in the file override the current settings, so files can be layered.
+    // A parse error is logged, not fatal.
     void parseFile(const std::filesystem::path&);
 
     Settings& GetSettings();

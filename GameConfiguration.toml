@@ -8,3 +8,15 @@ FPS = 144
 # Simulated seconds per real second. 1 = real time (slow, like real approach control);
 # 15 = arcade pace.
 TimeScale = 15
+
+[Live]
+# Real traffic for ./ATCOS --live. Providers: "adsb.lol" (ODbL) or "adsb.fi"
+# (personal, non-commercial use). Both are free and need no key; keep PollSeconds >= 1.
+# To watch somewhere private (e.g. home), put a [Live] section in
+# bin/GameConfiguration.local.toml instead: it overrides this file and is not tracked.
+Provider = "adsb.lol"
+Name = "EGLL"
+Latitude = 51.4706
+Longitude = -0.4619
+RadiusNM = 40
+PollSeconds = 5

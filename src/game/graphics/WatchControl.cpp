@@ -7,17 +7,48 @@
 #include <utility>
 
 #include "UiFont.hpp"
+#include "log.hpp"
+
+static const sf::Color kStatusColor{0, 210, 120};
+static const sf::Color kStatusErrorColor{255, 200, 50};
 
 WatchControl::WatchControl(ReplaySource replay, float speed)
     : mReplay(std::move(replay)),
-      mTraffic(LocalProjection(mReplay.Reference())),
+      mName(mReplay->Name()),
+      mAttribution(mReplay->Source().empty() ? "unknown" : mReplay->Source()),
+      mTraffic(LocalProjection(mReplay->Reference())),
       mSpeed(speed),
       mRadarBackground(std::make_shared<RadarBackground>()),
       mStatus(std::make_shared<sf::Text>(UiFont(), "", 12)),
-      mAttribution(std::make_shared<sf::Text>(UiFont(), "", 10))
+      mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10))
 {
-    mStatus->setFillColor({0, 210, 120});
-    mAttribution->setFillColor({90, 120, 110});
+}
+
+WatchControl::WatchControl(std::unique_ptr<LiveFeed> feed, const std::string& name,
+                           GeoPoint centre, const std::string& attribution,
+                           const std::optional<std::string>& recordPath)
+    : mFeed(std::move(feed)),
+      mName(name),
+      mAttribution(attribution),
+      mTraffic(LocalProjection(centre)),
+      mRadarBackground(std::make_shared<RadarBackground>()),
+      mStatus(std::make_shared<sf::Text>(UiFont(), "", 12)),
+      mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10))
+{
+    if (!recordPath) return;
+    mRecord.open(*recordPath);
+    if (!mRecord)
+    {
+        ATCOS_ERROR("Cannot write recording '{}'", *recordPath);
+        return;
+    }
+    mRecordPath = *recordPath;
+    std::string refName = name;  // the header is whitespace-separated
+    std::replace(refName.begin(), refName.end(), ' ', '_');
+    mRecord << std::fixed << std::setprecision(4) << "# ATCOS traffic v1\n# ref " << refName
+            << ' ' << centre.lat << ' ' << centre.lon << "\n# source " << attribution
+            << "\n# time icao24 callsign type lat lon altFt gsKt trackDeg vrateFpm\n";
+    ATCOS_INFO("Recording to {}", mRecordPath);
 }
 
 void WatchControl::AddRenderEngine(std::shared_ptr<RenderEngine> re)
@@ -29,28 +60,43 @@ void WatchControl::Start(sf::Vector2u windowSize)
 {
     mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
 
-    // Fit about 30 NM around the reference point in the smaller window dimension
+    // Fit about 30 NM around the centre point in the smaller window dimension
     static constexpr float kInitialRangeNM = 30.f;
     mTransform = ScreenTransform{mWindowSize / 2.f,
                                  std::min(mWindowSize.x, mWindowSize.y) / 2.f / kInitialRangeNM};
     mRadarBackground->Build(mWindowSize, mTransform, std::nullopt);
 
     mStatus->setPosition({8.f, 6.f});
-    mAttribution->setString("Traffic data: " +
-                            (mReplay.Source().empty() ? std::string("unknown") : mReplay.Source()));
-    mAttribution->setPosition({8.f, mWindowSize.y - 18.f});
+    mAttributionText->setString("Traffic data: " + mAttribution);
+    mAttributionText->setFillColor({90, 120, 110});
+    mAttributionText->setPosition({8.f, mWindowSize.y - 18.f});
+}
+
+std::vector<TrafficReport> WatchControl::NextReports(float dt)
+{
+    if (mFeed)
+    {
+        // Server time, so reports are judged by the clock that stamped them
+        mClock = WallClockSeconds() + mFeed->GetStatus().clockOffset;
+        return mFeed->Drain();
+    }
+    mClock += static_cast<double>(dt) * mSpeed;
+    if (mClock > mReplay->Duration() + LiveTraffic::kMaxExtrapolationSec)  // loop
+    {
+        mClock = 0;
+        mReplay->Rewind();
+        mTraffic.Clear();
+    }
+    return mReplay->Advance(mClock);
 }
 
 void WatchControl::Update(float dt)
 {
-    mClock += static_cast<double>(dt) * mSpeed;
-    if (mClock > mReplay.Duration() + LiveTraffic::kMaxExtrapolationSec)  // loop the recording
+    for (const auto& report : NextReports(dt))
     {
-        mClock = 0;
-        mReplay.Rewind();
-        mTraffic.Clear();
+        if (mTraffic.Ingest(report) && mRecord) mRecord << FormatReport(report) << '\n';
     }
-    for (const auto& report : mReplay.Advance(mClock)) mTraffic.Ingest(report);
+    if (mRecord) mRecord.flush();  // a crash or kill still leaves a usable file
     mTraffic.Prune(mClock);
     const auto tracks = mTraffic.Snapshot(mClock);
 
@@ -67,18 +113,42 @@ void WatchControl::Update(float dt)
     }
     mShapes = std::move(shapes);
 
-    const auto secs = static_cast<int>(mClock);
-    std::ostringstream status;
-    status << "WATCH  " << mReplay.Name() << "  replay " << secs / 60 << ":" << std::setw(2)
-           << std::setfill('0') << secs % 60 << "  x" << mSpeed << "  " << tracks.size()
-           << " aircraft";
-    mStatus->setString(status.str());
+    bool healthy = true;
+    mStatus->setString(StatusLine(tracks.size(), healthy));
+    mStatus->setFillColor(healthy ? kStatusColor : kStatusErrorColor);
 
     mRenderEngine->ClearDrawables();
     mRenderEngine->AddDrawables(mRadarBackground);
     for (const auto& [icao, shape] : mShapes) mRenderEngine->AddDrawables(shape);
     mRenderEngine->AddDrawables(mStatus);
-    mRenderEngine->AddDrawables(mAttribution);
+    mRenderEngine->AddDrawables(mAttributionText);
+}
+
+std::string WatchControl::StatusLine(std::size_t aircraft, bool& healthy) const
+{
+    std::ostringstream ss;
+    if (mReplay)
+    {
+        const auto secs = static_cast<int>(mClock);
+        ss << "WATCH  " << mName << "  replay " << secs / 60 << ":" << std::setw(2)
+           << std::setfill('0') << secs % 60 << "  x" << mSpeed << "  " << aircraft
+           << " aircraft";
+        return ss.str();
+    }
+
+    // A feed that hasn't answered for a few polls is shown as stale
+    static constexpr double kStaleFeedSec = 20.0;
+    const LiveFeed::Status status = mFeed->GetStatus();
+    const double age = WallClockSeconds() - status.lastSuccess;
+    ss << "LIVE  " << mName << "  " << aircraft << " aircraft";
+    if (status.successes == 0)
+        ss << "  connecting...";
+    else
+        ss << "  updated " << static_cast<int>(age) << "s ago";
+    if (!status.lastError.empty()) ss << "  feed error: " << status.lastError;
+    if (!mRecordPath.empty()) ss << "  REC";
+    healthy = status.lastError.empty() && (status.successes == 0 || age < kStaleFeedSec);
+    return ss.str();
 }
 
 void WatchControl::HandleInputs(const std::optional<sf::Event>& event,

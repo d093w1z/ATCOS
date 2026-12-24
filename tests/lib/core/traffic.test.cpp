@@ -25,9 +25,10 @@ TrafficReport Report(const std::string& icao, double t, GeoPoint pos, float trac
 TEST(LiveTraffic, NewestReportWinsPerAircraft)
 {
     LiveTraffic traffic{LocalProjection(kRef)};
-    traffic.Ingest(Report("abc123", 10.0, kRef));
-    traffic.Ingest(Report("abc123", 5.0, {52.0, 0.0}));  // older, from a slower source
-    traffic.Ingest(Report("def456", 10.0, kRef));
+    EXPECT_TRUE(traffic.Ingest(Report("abc123", 10.0, kRef)));
+    EXPECT_FALSE(traffic.Ingest(Report("abc123", 5.0, {52.0, 0.0})));  // older, slower source
+    EXPECT_FALSE(traffic.Ingest(Report("abc123", 10.0, kRef)));         // repeat sighting
+    EXPECT_TRUE(traffic.Ingest(Report("def456", 10.0, kRef)));
 
     const auto tracks = traffic.Snapshot(10.0);
     ASSERT_EQ(tracks.size(), 2u);

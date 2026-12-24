@@ -1,6 +1,8 @@
 # Traffic recordings
 
-Plain-text recordings for watch mode (`./ATCOS --watch <file>`).
+Plain-text recordings for watch mode (`./ATCOS --watch <file>`). Make your own with
+`./ATCOS --live --record <file>`. Recordings keep the data terms of their source, which
+is named in the `# source` line.
 
 ## Format (ATCOS traffic v1)
 

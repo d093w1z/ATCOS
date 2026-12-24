@@ -41,7 +41,8 @@ class LiveTraffic
 
     explicit LiveTraffic(LocalProjection projection) : mProjection(projection) {}
 
-    void Ingest(const TrafficReport& report);
+    // True if the report was new: a first sighting, or newer than the track's last report
+    bool Ingest(const TrafficReport& report);
     void Prune(double now);
     void Clear() { mLatest.clear(); }
 
