@@ -47,6 +47,9 @@ class AircraftShape : public sf::Drawable
     float mSize;
 
     sf::VertexArray mBody;           // diamond blip (5 vertices, LineStrip)
+    // Shape cues besides colour: filled in conflict, a second outline when close
+    sf::VertexArray mFill;           // TriangleFan, empty unless in conflict
+    sf::VertexArray mOuter;          // LineStrip, empty unless in proximity
     sf::VertexArray mVelocityVector; // speed vector showing future position
     sf::VertexArray mLeaderLine;     // thin line from blip to data block
     sf::RectangleShape mDataBg;      // dark background behind the data block

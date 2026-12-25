@@ -22,8 +22,8 @@ mouse or typed ATC commands while keeping everyone separated.
   validation and feedback for each.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
   touchdown detection, and a go-around if the aircraft overshoots.
-- **Separation monitoring.** 3 nm / 1000 ft minima with red conflict and amber
-  proximity alerts. A conflict that lasts 5 s is a strike, and 3 strikes end the game.
+- **Separation monitoring.** 3 nm / 1000 ft minima. Aircraft in conflict turn red with a
+  filled blip and `CNF` in the data block; close ones turn amber with a double outline. A conflict that lasts 5 s is a strike, and 3 strikes end the game.
 - **Radar display.** Data blocks with type, wake category and climb/descent trend,
   2-minute speed vectors, history trails, and a 20-minute predicted path for the
   selected aircraft.

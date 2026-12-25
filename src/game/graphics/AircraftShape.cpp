@@ -20,6 +20,8 @@ AircraftShape::AircraftShape(float size)
       mBody(sf::PrimitiveType::LineStrip, 5),
       mVelocityVector(sf::PrimitiveType::Lines, 2),
       mLeaderLine(sf::PrimitiveType::Lines, 2),
+      mFill(sf::PrimitiveType::TriangleFan),
+      mOuter(sf::PrimitiveType::LineStrip),
       mLabel(UiFont())
 {
     mLabel.setCharacterSize(11);
@@ -39,7 +41,9 @@ void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
     target.draw(mLeaderLine, states);
     target.draw(mDataBg, states);
     target.draw(mLabel, states);
+    target.draw(mFill, states);
     target.draw(mBody, states);
+    target.draw(mOuter, states);
     if (mSelected) target.draw(mRing, states);
 }
 
@@ -92,6 +96,13 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mBody[3].position = center + sf::Vector2f{-s, 0.f};
     mBody[4].position = center + sf::Vector2f{0.f, -s};  // close
     for (int i = 0; i < 5; ++i) mBody[i].color = col;
+    mFill.clear();
+    mOuter.clear();
+    if (highlight.conflict)
+        for (int i = 0; i < 4; ++i) mFill.append({mBody[i].position, col});
+    else if (highlight.proximity)
+        for (int i = 0; i < 5; ++i)
+            mOuter.append({center + (mBody[i].position - center) * 2.f, col});
 
     // Speed vector
     const sf::Vector2f vecEnd = transform.ToScreen(
@@ -104,7 +115,10 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mRing.setOutlineColor({col.r, col.g, col.b, 160});
     mRing.setOutlineThickness(highlight.conflict ? 2.f : 1.f);
 
-    mLabel.setString(blip.label);
+    // In conflict the data block says so too, at the end of its first line
+    std::string label = blip.label;
+    if (highlight.conflict) label.insert(std::min(label.find('\n'), label.size()), " CNF");
+    mLabel.setString(label);
     mLabel.setFillColor(col);
     const sf::FloatRect lb = mLabel.getLocalBounds();
     mBlockSize = {lb.size.x + 8.f, lb.size.y + 6.f};
