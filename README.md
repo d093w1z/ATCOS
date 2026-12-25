@@ -28,7 +28,8 @@ mouse or typed ATC commands while keeping everyone separated.
   2-minute speed vectors, history trails, and a 20-minute predicted path for the
   selected aircraft.
 - **Real airports.** Play at any of 2,800 airports with scheduled service: real runway
-  layouts (each with an ILS), with entry/exit gates on nearby VORs and NDBs.
+  layouts, landing in one direction like the real thing, with entry/exit gates on
+  nearby VORs and NDBs.
 - **Real traffic as the game.** With `--game`, real flights join the game as they enter
   the sector, under their real callsigns, and a ghost marker shows where each one
   really went while you were vectoring it.
@@ -61,7 +62,9 @@ real airport instead. Its runways come from [OurAirports](https://ourairports.co
 (public domain), and up to five entry/exit gates are chosen from nearby VORs and NDBs,
 spread around the airport. Compass-point gates (`NORTH`, `EAST`, ...) fill any directions
 with no suitable navaid. Then `DCT` takes the gate names and `ILS` the runway designators
-(`ILS 27L`). The bundled database is `assets/airports.txt`; rebuild it from fresh
+(`ILS 27L`). As at a real airport, only one landing direction is in use: the longest
+runway's end facing a westerly wind, plus the runways within 30° of it (both 27s at
+Heathrow). Only those runways have ILS cones and accept an ILS clearance. The bundled database is `assets/airports.txt`; rebuild it from fresh
 OurAirports CSVs with [`tools/make_airports.py`](tools/make_airports.py).
 
 ## How to play
@@ -134,7 +137,7 @@ Live mode polls a free ADS-B API every 5 s on a worker thread. The status line
 shows the feed's state and any error. The data source is credited on screen, as its
 licence requires. The centre point, radius and provider are in the `[Live]` section of
 [`GameConfiguration.toml`](GameConfiguration.toml). When the centre is an airport, its
-runways and ILS cones are drawn under the traffic, which is also true for recordings
+runways are drawn under the traffic, which is also true for recordings
 named after an airport. To watch a private location such as
 your home, put a `[Live]` section in `bin/GameConfiguration.local.toml` instead. That
 file overrides the main config and is not tracked by git.

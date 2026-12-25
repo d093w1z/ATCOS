@@ -193,6 +193,9 @@ std::string Simulation::Execute(const ParsedCommand& cmd)
         case CommandType::Ils: {
             const Runway* rwy = mAirspace.FindRunway(cmd.strValue);
             if (!rwy) return "Unknown runway: " + cmd.strValue;
+            if (!rwy->active)
+                return "Unable ILS: runway " + cmd.strValue + " not in use, active " +
+                       mAirspace.ActiveRunways();
             if (!ac.GetFlightPlan().IsArrival())
                 return "Unable ILS: " + sqwk + " is an overflight, exit via " +
                        ac.GetFlightPlan().exitFix;

@@ -71,7 +71,9 @@ void WatchControl::SetAirport(const AirportRecord& airport)
 void WatchControl::RebuildScope()
 {
     mRadarBackground->Build(mWindowSize, mTransform, std::nullopt);
-    if (mAirspace) mAirspaceShape->Build(mTransform, *mAirspace);
+    // No ILS cones: they are the game's clearance zones, and which way the real traffic
+    // is landing isn't known
+    if (mAirspace) mAirspaceShape->Build(mTransform, *mAirspace, false);
 }
 
 void WatchControl::Start(sf::Vector2u windowSize)

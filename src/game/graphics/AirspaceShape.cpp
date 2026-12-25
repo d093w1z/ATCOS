@@ -100,7 +100,7 @@ sf::Vector2f ScreenDir(float headingDeg)
 }
 }  // namespace
 
-void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace)
+void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bool ilsCones)
 {
     mCtr.clear();
     mWaypoints.clear();
@@ -128,11 +128,14 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace)
         AppendLine(mRunway, th - across * kThresholdBarPx, th + across * kThresholdBarPx,
                    kThresholdColor, kThresholdColor);
 
-        sf::Text label = MakeLabel(rwy.id, {}, {80, 150, 90, 180});
+        // Active runways' designators stand out: those are the ones to clear for the ILS
+        sf::Text label = MakeLabel(
+            rwy.id, {},
+            rwy.active && ilsCones ? sf::Color{110, 200, 130, 230} : sf::Color{80, 150, 90, 140});
         label.setOrigin(label.getLocalBounds().getCenter());
         label.setPosition(th + ScreenDir(rwy.headingDeg + 180.f) * kLabelOffsetPx);
         mLabels.push_back(label);
-        AppendIlsCone(mIlsCones, t, rwy);
+        if (ilsCones && rwy.active) AppendIlsCone(mIlsCones, t, rwy);
     }
 
     // Aerodrome reference point: small diamond

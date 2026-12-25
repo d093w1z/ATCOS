@@ -18,6 +18,14 @@ const Runway* Airspace::FindRunway(std::string_view id) const
     return nullptr;
 }
 
+std::string Airspace::ActiveRunways() const
+{
+    std::string ids;
+    for (const auto& rwy : runways)
+        if (rwy.active) ids += (ids.empty() ? "" : " ") + rwy.id;
+    return ids;
+}
+
 const Airspace& Airspace::Builtin()
 {
     // RWY 09/27: 1.6 NM (~3 km) east-west through the aerodrome. Landing on 27 means
@@ -93,6 +101,25 @@ Airspace AirportAirspace(const AirportRecord& airport, const LocalProjection& pr
         airspace.runways.push_back({r.id1, a.x, a.y, BearingDeg(a, b), b.x, b.y});
         airspace.runways.push_back({r.id2, b.x, b.y, BearingDeg(b, a), a.x, a.y});
     }
+    if (airspace.runways.empty()) return airspace;
+
+    // ponytail: fixed westerly flow; real wind (METAR) would pick the direction if wanted
+    static constexpr float kWindFromDeg = 270.f;
+    static constexpr float kSameFlowDeg = 30.f;
+    const auto length = [](const Runway& r)
+    { return Distance({r.thresholdX, r.thresholdY}, {r.endX, r.endY}); };
+    const auto& runways = airspace.runways;
+    const Runway* main = &runways.front();
+    for (const Runway& r : runways)
+    {
+        // Strips come in pairs of equal length: of the longest, the end into the wind
+        const float dl = length(r) - length(*main);
+        if (dl > 0.01f || (dl > -0.01f && HeadingDiff(r.headingDeg, kWindFromDeg) <
+                                              HeadingDiff(main->headingDeg, kWindFromDeg)))
+            main = &r;
+    }
+    const float flow = main->headingDeg;
+    for (Runway& r : airspace.runways) r.active = HeadingDiff(r.headingDeg, flow) <= kSameFlowDeg;
     return airspace;
 }
 

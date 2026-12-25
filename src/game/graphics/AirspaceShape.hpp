@@ -10,7 +10,8 @@
 class AirspaceShape : public sf::Drawable
 {
    public:
-    void Build(const ScreenTransform& transform, const Airspace& airspace);
+    // ILS cones are drawn for the active runways only, and only when `ilsCones` is set
+    void Build(const ScreenTransform& transform, const Airspace& airspace, bool ilsCones = true);
 
    private:
     sf::VertexArray mCtr{sf::PrimitiveType::Lines};        // dashed CTR boundary circle

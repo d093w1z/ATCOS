@@ -47,6 +47,20 @@ TEST(AirportDb, FindsAirportWithItsRunwaysAndNavaidsOnly)
     EXPECT_FALSE(FindAirport(db, "KJFK"));
 }
 
+TEST(AirportDb, OneLandingDirectionIsActive)
+{
+    // Heathrow: both westerly runways
+    const AirportRecord egll = Heathrow();
+    EXPECT_EQ(AirportAirspace(egll, LocalProjection(egll.reference)).ActiveRunways(), "27R 27L");
+
+    // A long 13/31 and a short crosswind 04/22: only 31 (lands on ~314°, nearer to into
+    // the west wind than 13), and 22 (~217°) is more than 30° off 31, so it stays closed
+    AirportRecord a{"TEST", "Test", {40.0, -74.0}, {}, {}};
+    a.runways.push_back({"13", {40.03, -74.04}, "31", {39.97, -73.96}});
+    a.runways.push_back({"04", {39.99, -74.01}, "22", {40.01, -73.99}});
+    EXPECT_EQ(AirportAirspace(a, LocalProjection(a.reference)).ActiveRunways(), "31");
+}
+
 TEST(AirportDb, RunwaysGetBothLandingDirections)
 {
     const AirportRecord a = Heathrow();
@@ -124,6 +138,7 @@ TEST(AirportDb, GameAtARealAirport)
     ac.SetFlightPlan(arrival);
     sim.AddAircraft("7777", ac);
     EXPECT_EQ(sim.Execute("7777 ILS 27L"), "ILS RWY27L 7777");
+    EXPECT_EQ(sim.Execute("7777 ILS 09R"), "Unable ILS: runway 09R not in use, active 27R 27L");
     EXPECT_NE(sim.Execute("7777 DCT ALPHA").find("Unknown waypoint"), std::string::npos);
     EXPECT_EQ(sim.Execute("7777 DCT BNN"), "DCT 7777 -> BNN");
 }

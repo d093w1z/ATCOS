@@ -23,6 +23,7 @@ struct Runway
     float thresholdX, thresholdY;  // touchdown end (NM)
     float headingDeg;              // landing heading (true)
     float endX, endY;              // far end: the opposite direction's threshold
+    bool active = true;            // in use for landing: ILS clearances accepted
 };
 
 struct Airspace
@@ -33,6 +34,8 @@ struct Airspace
 
     [[nodiscard]] const Waypoint* FindFix(std::string_view name) const;
     [[nodiscard]] const Runway* FindRunway(std::string_view id) const;
+    // The active runways' designators, space-separated, e.g. "27L 27R"
+    [[nodiscard]] std::string ActiveRunways() const;
 
     // The fictional ATCOS aerodrome: one runway, 09/27, and fixes ALPHA..ECHO
     [[nodiscard]] static const Airspace& Builtin();
@@ -78,7 +81,9 @@ struct AirportRecord
 [[nodiscard]] std::optional<AirportRecord> FindAirport(std::istream& db, std::string icao);
 
 // The airport's runways in the frame of `projection` (normally centred on the airport),
-// with no fixes
+// with no fixes. Like a real airport, only one landing direction is active: the end of
+// the longest runway that lands most nearly into a westerly wind (the prevailing one at
+// mid latitudes), plus every runway within 30° of it, e.g. both 27s at Heathrow
 [[nodiscard]] Airspace AirportAirspace(const AirportRecord& airport,
                                        const LocalProjection& projection);
 
