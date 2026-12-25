@@ -72,7 +72,7 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
 void RadarControl::ShowError(const std::string& message)
 {
     static constexpr float kShowSec = 12.f;
-    mCommandInput->SetFeedback(message, CommandInput::Tone::Error, kShowSec);
+    mCommandInput->Post(message, CommandInput::Tone::Error, kShowSec);
 }
 
 void RadarControl::LayOutHud()
@@ -129,9 +129,8 @@ void RadarControl::UpdateSeed(float dt)
         {
             mSeeded.insert(track.last.icao24);
             mGhostOf[*squawk] = track.last.icao24;
-            mCommandInput->SetFeedback(Simulation::DisplayName(*squawk, *ac) + " joined (" +
-                                       (ac->GetFlightPlan().IsArrival() ? "ARR" : "overflight") +
-                                       ")");
+            mCommandInput->Post(Simulation::DisplayName(*squawk, *ac) + " joined (" +
+                                (ac->GetFlightPlan().IsArrival() ? "ARR" : "overflight") + ")");
         }
     }
 
@@ -179,14 +178,14 @@ void RadarControl::Update(float dt)
     for (const auto& event : mSim.ConsumeEvents())
     {
         ATCOS_INFO("{}", event.text);
-        mCommandInput->SetFeedback(
+        mCommandInput->Post(
             event.text, event.IsStrike() ? CommandInput::Tone::Error : CommandInput::Tone::Info);
     }
     if (auto cmd = mCommandInput->ConsumePendingCommand())
     {
         const auto result = mSim.Execute(*cmd);
-        mCommandInput->SetFeedback(result.text,
-                                   result.ok ? CommandInput::Tone::Ok : CommandInput::Tone::Error);
+        mCommandInput->Post(result.text,
+                            result.ok ? CommandInput::Tone::Ok : CommandInput::Tone::Error);
     }
 
     // Rebuild the drawable list each frame, back to front
@@ -231,11 +230,12 @@ void RadarControl::SyncShapes()
                     mTransform);
         shapes.push_back(shape.get());
     }
-    // Free area for data blocks: below the HUD bar, above the attribution and command line
+    // Free area for data blocks: below the HUD bar, above the command line and its log
     static constexpr float kTopBar = 30.f;
-    static constexpr float kBottomBars = 48.f;
-    AircraftShape::Declutter(
-        shapes, {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - kBottomBars}});
+    static constexpr float kCommandBar = 28.f;
+    const float bottom = kCommandBar + mCommandInput->LogHeight();
+    AircraftShape::Declutter(shapes,
+                             {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - bottom}});
 }
 
 void RadarControl::DrawPredictivePath(const Aircraft& aircraft)

@@ -1,11 +1,12 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <deque>
 #include <optional>
 #include <string>
 #include <vector>
 
-// The command line at the bottom of the game screen, with the latest reply or event in
-// a row just above it, so what is being typed always stays visible
+// The command line at the bottom of the game screen, with a short log of replies and
+// events stacked above it (newest lowest), so what is being typed always stays visible
 class CommandInput : public sf::Drawable
 {
    public:
@@ -27,7 +28,10 @@ class CommandInput : public sf::Drawable
     }
     void Update(float dt);
     [[nodiscard]] std::optional<std::string> ConsumePendingCommand();
-    void SetFeedback(const std::string& msg, Tone tone = Tone::Info, float duration = 4.f);
+    // Add a line to the log; it fades out after `duration` seconds
+    void Post(const std::string& msg, Tone tone = Tone::Info, float duration = 6.f);
+    // Height of the log above the bar right now (px), for keeping other things clear
+    [[nodiscard]] float LogHeight() const;
     void ClearBuffer();
 
    private:
@@ -38,9 +42,13 @@ class CommandInput : public sf::Drawable
     std::vector<std::string> mHistory;  // sent commands, oldest first
     std::size_t mHistoryPos = 0;        // == size(): not browsing
     std::optional<std::string> mPending;
-    sf::Text mReply;
-    sf::RectangleShape mReplyBg;
-    float mFeedbackTimer = 0.f;
+    struct Message
+    {
+        sf::Text text;
+        float timeLeft;
+    };
+    std::deque<Message> mLog;  // oldest first
+    sf::Vector2f mBarPos;
 
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };

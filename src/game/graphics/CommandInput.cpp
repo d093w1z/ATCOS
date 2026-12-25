@@ -6,7 +6,14 @@
 #include <algorithm>
 #include <cstdint>
 
-CommandInput::CommandInput() : mText(UiFont()), mReply(UiFont()) {}
+namespace
+{
+constexpr std::size_t kMaxLogLines = 4;
+constexpr float kLogRowPx = 17.f;
+constexpr float kFadeSec = 0.5f;
+}  // namespace
+
+CommandInput::CommandInput() : mText(UiFont()) {}
 
 void CommandInput::Initialize(sf::Vector2f position, float width)
 {
@@ -19,12 +26,7 @@ void CommandInput::Initialize(sf::Vector2f position, float width)
     mText.setFillColor(sf::Color::Green);
     mText.setPosition({position.x + 6.f, position.y + 5.f});
     mText.setString("> _");
-
-    // Reply row: just above the bar, on a dark strip as wide as the text
-    static constexpr float kReplyRowPx = 18.f;
-    mReply.setCharacterSize(12);
-    mReply.setPosition({position.x + 6.f, position.y - kReplyRowPx + 2.f});
-    mReplyBg.setPosition({position.x, position.y - kReplyRowPx});
+    mBarPos = position;
 }
 
 void CommandInput::HandleEvent(const std::optional<sf::Event>& event, bool arrowKeys)
@@ -92,8 +94,15 @@ void CommandInput::HandleEvent(const std::optional<sf::Event>& event, bool arrow
 
 void CommandInput::Update(float dt)
 {
-    if (mFeedbackTimer > 0.f)
-        mFeedbackTimer -= dt;
+    for (auto& message : mLog) message.timeLeft -= dt;
+    mLog.erase(std::remove_if(mLog.begin(), mLog.end(),
+                              [](const Message& m) { return m.timeLeft <= 0.f; }),
+               mLog.end());
+}
+
+float CommandInput::LogHeight() const
+{
+    return static_cast<float>(mLog.size()) * kLogRowPx;
 }
 
 void CommandInput::ClearBuffer()
@@ -109,16 +118,15 @@ std::optional<std::string> CommandInput::ConsumePendingCommand()
     return std::exchange(mPending, std::nullopt);
 }
 
-void CommandInput::SetFeedback(const std::string& msg, Tone tone, float duration)
+void CommandInput::Post(const std::string& msg, Tone tone, float duration)
 {
     static const sf::Color kInfo{215, 225, 215};
     static const sf::Color kOk{0, 220, 120};
     static const sf::Color kError{255, 95, 85};
-    mReply.setString(msg);
-    mReply.setFillColor(tone == Tone::Error ? kError : tone == Tone::Ok ? kOk : kInfo);
-    mReplyBg.setSize({mReply.getLocalBounds().size.x + 14.f, 18.f});
-    mReplyBg.setFillColor({8, 12, 20, 210});
-    mFeedbackTimer = duration;
+    sf::Text text(UiFont(), msg, 12);
+    text.setFillColor(tone == Tone::Error ? kError : tone == Tone::Ok ? kOk : kInfo);
+    mLog.push_back({std::move(text), duration});
+    if (mLog.size() > kMaxLogLines) mLog.pop_front();
 }
 
 void CommandInput::draw(sf::RenderTarget& target, sf::RenderStates states) const
@@ -137,18 +145,21 @@ void CommandInput::draw(sf::RenderTarget& target, sf::RenderStates states) const
     caret.setFillColor(text.getFillColor());
     target.draw(caret, states);
 
-    if (mFeedbackTimer <= 0.f) return;
-    // Fade out over the last half second
-    static constexpr float kFadeSec = 0.5f;
-    const float alpha = std::min(mFeedbackTimer / kFadeSec, 1.f);
-    sf::RectangleShape bg = mReplyBg;
-    sf::Color c = bg.getFillColor();
-    c.a = static_cast<std::uint8_t>(static_cast<float>(c.a) * alpha);
-    bg.setFillColor(c);
-    sf::Text reply = mReply;
-    c = reply.getFillColor();
-    c.a = static_cast<std::uint8_t>(255.f * alpha);
-    reply.setFillColor(c);
-    target.draw(bg, states);
-    target.draw(reply, states);
+    // Log rows above the bar, newest lowest, each on a dark strip as wide as its text
+    float y = mBarPos.y;
+    for (auto it = mLog.rbegin(); it != mLog.rend(); ++it)
+    {
+        y -= kLogRowPx;
+        const float alpha = std::min(it->timeLeft / kFadeSec, 1.f);
+        sf::RectangleShape bg({it->text.getLocalBounds().size.x + 14.f, kLogRowPx});
+        bg.setPosition({mBarPos.x, y});
+        bg.setFillColor({8, 12, 20, static_cast<std::uint8_t>(210.f * alpha)});
+        sf::Text text = it->text;
+        sf::Color c = text.getFillColor();
+        c.a = static_cast<std::uint8_t>(255.f * alpha);
+        text.setFillColor(c);
+        text.setPosition({mBarPos.x + 6.f, y + 1.f});
+        target.draw(bg, states);
+        target.draw(text, states);
+    }
 }
