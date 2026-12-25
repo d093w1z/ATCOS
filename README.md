@@ -73,7 +73,8 @@ OurAirports CSVs with [`tools/make_airports.py`](tools/make_airports.py).
 |---|---|
 | Click aircraft | Select |
 | Drag from aircraft / right-click | Turn to that heading |
-| Arrow keys | Adjust heading / speed of the selected aircraft |
+| Arrow keys | Adjust heading / speed of the selected aircraft (while the command line is empty) |
+| Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |
 | Mouse wheel | Zoom around the cursor |
 | `F1` | Toggle help |
 | `R` (game over) | Restart |

@@ -15,7 +15,7 @@ static const char* kHelpContent =
     "  Up/Down (hold)       Adjust speed\n"
     "  Mouse wheel          Zoom\n"
     "\n"
-    "  TYPE COMMANDS + Enter:\n"
+    "  TYPE COMMANDS + Enter (Up: previous):\n"
     "    1234 HDG 270    set heading\n"
     "    1234 SPD 220    set speed (knots)\n"
     "    1234 FL 090     set altitude (FL)\n"

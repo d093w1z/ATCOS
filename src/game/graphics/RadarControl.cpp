@@ -304,7 +304,9 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     // Block all game-play input during game over (R and F1 handled above)
     if (IsGameOver()) return;
 
-    mCommandInput->HandleEvent(event);
+    // Arrow keys edit the command line while it has text (or nothing is selected to
+    // steer); otherwise UpdateHeldKeys steers the selected aircraft with them
+    mCommandInput->HandleEvent(event, mCommandInput->HasText() || !Selected());
 
     // Mouse wheel: zoom about the cursor
     if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>())
@@ -369,7 +371,7 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 void RadarControl::UpdateHeldKeys(float dt)
 {
     Aircraft* ac = Selected();
-    if (!ac || IsGameOver()) return;
+    if (!ac || IsGameOver() || mCommandInput->HasText()) return;
 
     // Held arrows: heading at standard rate, speed at 50 kt per second
     static constexpr float kHeadingRateDegPerSec = 45.f;

@@ -27,32 +27,66 @@ void CommandInput::Initialize(sf::Vector2f position, float width)
     mReplyBg.setPosition({position.x, position.y - kReplyRowPx});
 }
 
-void CommandInput::HandleEvent(const std::optional<sf::Event>& event)
+void CommandInput::HandleEvent(const std::optional<sf::Event>& event, bool arrowKeys)
 {
     if (!event) return;
+    using Key = sf::Keyboard::Key;
 
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>())
     {
-        if (kp->code == sf::Keyboard::Key::Backspace && !mBuffer.empty())
+        const auto recall = [this](std::size_t pos)
         {
-            mBuffer.pop_back();
-        }
-        else if (kp->code == sf::Keyboard::Key::Enter && !mBuffer.empty())
+            mHistoryPos = pos;
+            mBuffer = pos < mHistory.size() ? mHistory[pos] : std::string{};
+            mCursor = mBuffer.size();
+        };
+        switch (kp->code)
         {
-            mPending = mBuffer;
-            mBuffer.clear();
-        }
-        else if (kp->code == sf::Keyboard::Key::Escape)
-        {
-            mBuffer.clear();
+            case Key::Backspace:
+                if (mCursor > 0) mBuffer.erase(--mCursor, 1);
+                break;
+            case Key::Delete:
+                if (mCursor < mBuffer.size()) mBuffer.erase(mCursor, 1);
+                break;
+            case Key::Enter:
+            {
+                if (mBuffer.empty()) break;
+                if (mHistory.empty() || mHistory.back() != mBuffer) mHistory.push_back(mBuffer);
+                std::string command = std::move(mBuffer);
+                ClearBuffer();
+                mPending = std::move(command);
+                break;
+            }
+            case Key::Escape:
+                ClearBuffer();
+                break;
+            case Key::Home:
+                mCursor = 0;
+                break;
+            case Key::End:
+                mCursor = mBuffer.size();
+                break;
+            case Key::Left:
+                if (arrowKeys && mCursor > 0) --mCursor;
+                break;
+            case Key::Right:
+                if (arrowKeys && mCursor < mBuffer.size()) ++mCursor;
+                break;
+            case Key::Up:
+                if (arrowKeys && mHistoryPos > 0) recall(mHistoryPos - 1);
+                break;
+            case Key::Down:
+                if (arrowKeys && mHistoryPos < mHistory.size()) recall(mHistoryPos + 1);
+                break;
+            default:
+                break;
         }
     }
 
     if (const auto* te = event->getIf<sf::Event::TextEntered>())
     {
         const char32_t ch = te->unicode;
-        if (ch >= 32 && ch < 127)
-            mBuffer += static_cast<char>(ch);
+        if (ch >= 32 && ch < 127) mBuffer.insert(mCursor++, 1, static_cast<char>(ch));
     }
 }
 
@@ -66,6 +100,8 @@ void CommandInput::ClearBuffer()
 {
     mBuffer.clear();
     mPending.reset();
+    mCursor = 0;
+    mHistoryPos = mHistory.size();
 }
 
 std::optional<std::string> CommandInput::ConsumePendingCommand()
@@ -89,8 +125,17 @@ void CommandInput::draw(sf::RenderTarget& target, sf::RenderStates states) const
 {
     target.draw(mBackground, states);
     sf::Text text = mText;
-    text.setString("> " + mBuffer + "_");
+    text.setString("> " + mBuffer);
     target.draw(text, states);
+
+    // Caret: an underline under the insertion point
+    static constexpr std::size_t kPromptChars = 2;
+    const sf::Vector2f at = text.findCharacterPos(kPromptChars + mCursor);
+    const float charWidth = text.findCharacterPos(1).x - text.findCharacterPos(0).x;
+    sf::RectangleShape caret({charWidth, 2.f});
+    caret.setPosition({at.x, at.y + 13.f});
+    caret.setFillColor(text.getFillColor());
+    target.draw(caret, states);
 
     if (mFeedbackTimer <= 0.f) return;
     // Fade out over the last half second
