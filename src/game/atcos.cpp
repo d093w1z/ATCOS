@@ -9,17 +9,18 @@
 #include <SFML/Window.hpp>
 #include <SFML/Window/WindowEnums.hpp>
 #include <algorithm>
-#include <cstdlib>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <optional>
 #include <memory>
+#include <optional>
 #include <tracy/Tracy.hpp>
-#include "graphics/RadarControl.hpp"
-#include "graphics/RenderEngine.hpp"
 #include "Http.hpp"
 #include "core/feed.hpp"
+#include "graphics/RadarControl.hpp"
+#include "graphics/RenderEngine.hpp"
+#include "graphics/Theme.hpp"
 #include "log.hpp"
 
 namespace
@@ -196,7 +197,7 @@ void ATCOSApp::RunLoop()
                 mRadar->HandleInputs(event, mWindow);
         }
 
-        mWindow.clear(sf::Color{10, 14, 20});
+        mWindow.clear(theme::kBackground);
 
         if (mWatch)
         {

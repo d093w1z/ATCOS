@@ -1,4 +1,5 @@
 #include "GameOverlay.hpp"
+#include "Theme.hpp"
 #include "UiFont.hpp"
 
 #include <algorithm>
@@ -85,28 +86,28 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
 
     // Top status bar background
     mTopBar.setSize({windowSize.x, 28.f});
-    mTopBar.setFillColor(sf::Color{10, 14, 20, 210});
+    mTopBar.setFillColor(theme::Alpha(theme::kPanel, 210));
     mTopBar.setPosition({0.f, 0.f});
 
     // Score — top left
     mScoreText.setCharacterSize(13);
-    mScoreText.setFillColor(sf::Color{0, 210, 120});
+    mScoreText.setFillColor(theme::kGood);
     mScoreText.setPosition({8.f, 6.f});
 
     // Strikes — top right
     mStrikeText.setCharacterSize(13);
-    mStrikeText.setFillColor(sf::Color{0, 210, 120});
+    mStrikeText.setFillColor(theme::kGood);
 
     // Secondary figures, quieter than the score and strikes
     for (sf::Text* t : {&mStatsText, &mClockText})
     {
         t->setCharacterSize(12);
-        t->setFillColor(sf::Color{140, 175, 155});
+        t->setFillColor(theme::kTextMuted);
     }
 
     // Conflict alert — centred just under the top bar, the countdown under it
     mAlertText.setCharacterSize(13);
-    mAlertText.setFillColor(sf::Color{255, 70, 70});
+    mAlertText.setFillColor(theme::kAlert);
     mAlertText.setString("!! SEPARATION VIOLATION !!");
     {
         sf::FloatRect ar = mAlertText.getLocalBounds();
@@ -114,38 +115,38 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     }
 
     // Paused: where the conflict alert would be (nothing moves while paused)
-    mPausedText.setFillColor(sf::Color{230, 200, 90});
+    mPausedText.setFillColor(theme::kWarning);
     const sf::FloatRect pb = mPausedText.getLocalBounds();
     mPausedText.setPosition({(windowSize.x - pb.size.x) / 2.f, 33.f});
     mPausedBg.setSize({pb.size.x + 20.f, pb.size.y + 12.f});
     mPausedBg.setPosition(mPausedText.getPosition() + pb.position - sf::Vector2f{10.f, 6.f});
-    mPausedBg.setFillColor(sf::Color{20, 18, 8, 225});
-    mPausedBg.setOutlineColor(sf::Color{230, 200, 90, 160});
+    mPausedBg.setFillColor(theme::Alpha(theme::kWarningPanel, 225));
+    mPausedBg.setOutlineColor(theme::Alpha(theme::kWarning, 160));
     mPausedBg.setOutlineThickness(1.f);
 
     // Conflict timer bar — just below top bar when active
     mConflictTimerBg.setSize({kTimerBarW, kTimerBarH});
-    mConflictTimerBg.setFillColor(sf::Color{40, 40, 40, 200});
-    mConflictTimerBg.setOutlineColor(sf::Color{80, 80, 80});
+    mConflictTimerBg.setFillColor(theme::Alpha(theme::kPanel, 200));
+    mConflictTimerBg.setOutlineColor(theme::kBorder);
     mConflictTimerBg.setOutlineThickness(0.5f);
 
     mConflictTimerFill.setSize({0.f, kTimerBarH});
-    mConflictTimerFill.setFillColor(sf::Color{255, 70, 70, 200});
+    mConflictTimerFill.setFillColor(theme::kAlert);
     mConflictTimerLabel.setCharacterSize(10);
-    mConflictTimerLabel.setFillColor(sf::Color{200, 200, 200, 180});
+    mConflictTimerLabel.setFillColor(theme::kText);
 
     // Game over text
     mGameOverText.setCharacterSize(22);
-    mGameOverText.setFillColor(sf::Color{255, 110, 100});
+    mGameOverText.setFillColor(theme::kAlertText);
     mGameOverStats.setCharacterSize(13);
-    mGameOverStats.setFillColor(sf::Color{210, 225, 215});
-    mGameOverBg.setFillColor(sf::Color{8, 12, 20, 235});
-    mGameOverBg.setOutlineColor(sf::Color{255, 90, 80, 180});
+    mGameOverStats.setFillColor(theme::kText);
+    mGameOverBg.setFillColor(theme::Alpha(theme::kPanel, 235));
+    mGameOverBg.setOutlineColor(theme::Alpha(theme::kAlert, 180));
     mGameOverBg.setOutlineThickness(1.f);
 
     // Help text
     mHelpText.setCharacterSize(13);
-    mHelpText.setFillColor(sf::Color{200, 220, 200});
+    mHelpText.setFillColor(theme::kText);
     if (mHelpText.getString().isEmpty()) mHelpText.setString(BuildHelp(Airspace::Builtin(), false));
     LayOutHelp();
 
@@ -173,8 +174,8 @@ void GameOverlay::LayOutHelp()
     mHelpBg.setPosition(panelPos);
     mHelpText.setScale({scale, scale});
     mHelpText.setPosition(panelPos + sf::Vector2f{16.f, 12.f - hb.position.y} * scale);
-    mHelpBg.setFillColor(sf::Color{8, 12, 20, 230});
-    mHelpBg.setOutlineColor(sf::Color{0, 130, 90, 200});
+    mHelpBg.setFillColor(theme::Alpha(theme::kPanel, 230));
+    mHelpBg.setOutlineColor(theme::Alpha(theme::kBorder, 200));
     mHelpBg.setOutlineThickness(1.f);
 }
 
@@ -189,8 +190,7 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float tim
     for (int i = 0; i < GameSession::MaxStrikes; ++i)
         strikeStr += (i < session.strikes) ? "[X]" : "[ ]";
     mStrikeText.setString(strikeStr);
-    mStrikeText.setFillColor(session.strikes > 0 ? sf::Color{255, 100, 100}
-                                                  : sf::Color{0, 210, 120});
+    mStrikeText.setFillColor(session.strikes > 0 ? theme::kAlertText : theme::kGood);
     const sf::FloatRect sr = mStrikeText.getLocalBounds();
     mStrikeText.setPosition({mWindowSize.x - sr.size.x - 10.f, 7.f});
 
@@ -333,7 +333,7 @@ void GameOverlay::draw(sf::RenderTarget& target, sf::RenderStates states) const
         // Dark overlay behind game-over text
         sf::RectangleShape overlay;
         overlay.setSize(mWindowSize);
-        overlay.setFillColor(sf::Color{0, 0, 0, 170});
+        overlay.setFillColor(theme::Alpha(sf::Color::Black, 170));
         target.draw(overlay, states);
         target.draw(mGameOverBg, states);
         target.draw(mGameOverText, states);

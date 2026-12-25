@@ -8,6 +8,7 @@
 #include <sstream>
 #include <utility>
 
+#include "Theme.hpp"
 #include "UiFont.hpp"
 #include "log.hpp"
 
@@ -17,8 +18,6 @@ namespace
 constexpr Rect kHomeView{-30.f, 30.f, -30.f, 30.f};
 }  // namespace
 
-static const sf::Color kStatusColor{0, 210, 120};
-static const sf::Color kStatusErrorColor{255, 200, 50};
 
 WatchControl::WatchControl(std::unique_ptr<TrafficSource> source)
     : mSource(std::move(source)),
@@ -91,7 +90,7 @@ void WatchControl::Start(sf::Vector2u windowSize)
 
     mStatus->setPosition({8.f, 6.f});
     mAttributionText->setString("Traffic data: " + mSource->Attribution());
-    mAttributionText->setFillColor({90, 120, 110});
+    mAttributionText->setFillColor(theme::kCredit);
     mAttributionText->setPosition({8.f, mWindowSize.y - 18.f});
 }
 
@@ -140,7 +139,7 @@ void WatchControl::Update(float dt)
 
     bool healthy = true;
     mStatus->setString(StatusLine(tracks.size(), healthy));
-    mStatus->setFillColor(healthy ? kStatusColor : kStatusErrorColor);
+    mStatus->setFillColor(healthy ? theme::kGood : theme::kWarning);
 
     mRenderEngine->ClearDrawables();
     mRenderEngine->AddDrawables(mRadarBackground);

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 
+#include "Theme.hpp"
 #include "UiFont.hpp"
 
 namespace
@@ -16,9 +17,9 @@ constexpr float kRingStartPx = 10.f;
 constexpr float kRingEndPx = 60.f;
 constexpr float kPopupRisePx = 36.f;
 constexpr int kRingSegments = 32;
-const sf::Color kStrikeColor{255, 70, 70};
-const sf::Color kPointsColor{0, 230, 130};
-const sf::Color kNoPointsColor{160, 170, 165};
+const sf::Color kStrikeColor = theme::kAlert;
+const sf::Color kPointsColor = theme::kGood;
+const sf::Color kNoPointsColor = theme::kTextMuted;
 
 std::uint8_t Alpha(float fraction)
 {
@@ -111,9 +112,10 @@ void EventCues::Update(float dt, const ScreenTransform& transform, sf::Vector2f 
     mBannerBg.setOrigin({mBannerBg.getSize().x / 2.f, 7.f});
     mBannerBg.setPosition({windowSize.x / 2.f, kBannerY});
     const float fade = std::min(mBannerTime / 0.5f, 1.f);
-    mBanner.setFillColor({255, 120, 110, Alpha(fade)});
-    mBannerBg.setFillColor({40, 8, 8, static_cast<std::uint8_t>(220.f * fade)});
-    mBannerBg.setOutlineColor({255, 70, 70, static_cast<std::uint8_t>(200.f * fade)});
+    mBanner.setFillColor(theme::Alpha(theme::kAlertText, Alpha(fade)));
+    mBannerBg.setFillColor(
+        theme::Alpha(theme::kAlertPanel, static_cast<std::uint8_t>(220.f * fade)));
+    mBannerBg.setOutlineColor(theme::Alpha(theme::kAlert, static_cast<std::uint8_t>(200.f * fade)));
     mBannerBg.setOutlineThickness(1.f);
 }
 

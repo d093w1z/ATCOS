@@ -1,4 +1,5 @@
 #include "CommandInput.hpp"
+#include "Theme.hpp"
 #include "UiFont.hpp"
 
 #include <SFML/Window/Event.hpp>
@@ -20,11 +21,11 @@ void CommandInput::Initialize(sf::Vector2f position, float width)
 {
     mBackground.setPosition(position);
     mBackground.setSize({width, 24.f});
-    mBackground.setFillColor(sf::Color{20, 20, 20, 220});
-    mBackground.setOutlineColor(sf::Color{80, 80, 80});
+    mBackground.setFillColor(theme::Alpha(theme::kPanel, 220));
+    mBackground.setOutlineColor(theme::Alpha(theme::kBorder, 160));
     mBackground.setOutlineThickness(1.f);
     mText.setCharacterSize(12);
-    mText.setFillColor(sf::Color::Green);
+    mText.setFillColor(theme::kGood);
     mText.setPosition({position.x + 6.f, position.y + 5.f});
     mText.setString("> _");
     mBarPos = position;
@@ -138,11 +139,10 @@ std::optional<std::string> CommandInput::ConsumePendingCommand()
 
 void CommandInput::Post(const std::string& msg, Tone tone, float duration)
 {
-    static const sf::Color kInfo{215, 225, 215};
-    static const sf::Color kOk{0, 220, 120};
-    static const sf::Color kError{255, 95, 85};
     sf::Text text(UiFont(), msg, 12);
-    text.setFillColor(tone == Tone::Error ? kError : tone == Tone::Ok ? kOk : kInfo);
+    text.setFillColor(tone == Tone::Error ? theme::kAlertText
+                      : tone == Tone::Ok  ? theme::kGood
+                                          : theme::kText);
     mLog.push_back({std::move(text), duration});
     if (mLog.size() > kMaxLogLines) mLog.pop_front();
 }
@@ -171,7 +171,7 @@ void CommandInput::draw(sf::RenderTarget& target, sf::RenderStates states) const
         const float alpha = std::min(it->timeLeft / kFadeSec, 1.f);
         sf::RectangleShape bg({it->text.getLocalBounds().size.x + 14.f, kLogRowPx});
         bg.setPosition({mBarPos.x, y});
-        bg.setFillColor({8, 12, 20, static_cast<std::uint8_t>(210.f * alpha)});
+        bg.setFillColor(theme::Alpha(theme::kPanel, static_cast<std::uint8_t>(210.f * alpha)));
         sf::Text text = it->text;
         sf::Color c = text.getFillColor();
         c.a = static_cast<std::uint8_t>(255.f * alpha);

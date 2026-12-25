@@ -4,14 +4,10 @@
 #include <iomanip>
 #include <sstream>
 
+#include "Theme.hpp"
 #include "UiFont.hpp"
 #include "log.hpp"
 
-// Normal / proximity / conflict / selected colours
-static const sf::Color kColorNormal{0, 210, 120};
-static const sf::Color kColorProximity{255, 200, 50};
-static const sf::Color kColorConflict{255, 70, 70};
-static const sf::Color kColorSelected{0, 200, 255};
 
 // Speed vector: where the aircraft will be in 2 minutes (a common radar setting)
 static constexpr float kVelVectorSecs = 120.f;
@@ -64,13 +60,13 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     // Resolve display colour by priority: conflict > proximity > selected > normal
     sf::Color col;
     if (highlight.conflict)
-        col = kColorConflict;
+        col = theme::kAlert;
     else if (highlight.proximity)
-        col = kColorProximity;
+        col = theme::kWarning;
     else if (mSelected)
-        col = kColorSelected;
+        col = theme::kSelected;
     else
-        col = kColorNormal;
+        col = theme::kGood;
 
     // History trail: drop a dot each time the aircraft has flown kTrailSpacingNM
     if (mTrailWorld.empty() || Distance(mTrailWorld.front(), pos) >= kTrailSpacingNM)
@@ -113,7 +109,7 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     const sf::FloatRect lb = mLabel.getLocalBounds();
     mBlockSize = {lb.size.x + 8.f, lb.size.y + 6.f};
     mCenter = center;
-    mDataBg.setFillColor({8, 12, 20, 195});
+    mDataBg.setFillColor(theme::Alpha(theme::kPanel, 195));
     mDataBg.setOutlineColor({col.r, col.g, col.b, 90});
     mLeaderLine[0].color = mLeaderLine[1].color = {col.r, col.g, col.b, 50};
     PlaceBlock(mSlot);

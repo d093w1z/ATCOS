@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "Theme.hpp"
 #include "UiFont.hpp"
 #include "core/geometry.hpp"
 
@@ -16,12 +17,12 @@ constexpr float kThresholdBarPx = 5.f;
 constexpr float kFixArmPx = 5.f;
 constexpr float kArpSizePx = 3.f;
 
-const sf::Color kCtrColor{30, 80, 50, 120};
-const sf::Color kWaypointColor{60, 120, 80, 180};
-const sf::Color kRunwayColor{80, 120, 90, 200};
-const sf::Color kThresholdColor{100, 160, 110, 220};
-const sf::Color kArpColor{120, 180, 130, 200};
-const sf::Color kIlsColor{40, 80, 120, 100};
+const sf::Color kCtrColor = theme::Alpha(theme::kMapLine, 120);
+const sf::Color kWaypointColor = theme::Alpha(theme::kMapFeature, 180);
+const sf::Color kRunwayColor = theme::Alpha(theme::kMapFeature, 200);
+const sf::Color kThresholdColor = theme::Alpha(theme::kMapLabelActive, 220);
+const sf::Color kArpColor = theme::Alpha(theme::kMapLabelActive, 200);
+const sf::Color kIlsColor = theme::Alpha(theme::kIls, 100);
 
 sf::Color Faded(sf::Color c, float alphaScale)
 {
@@ -129,9 +130,10 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
                    kThresholdColor, kThresholdColor);
 
         // Active runways' designators stand out: those are the ones to clear for the ILS
-        sf::Text label = MakeLabel(
-            rwy.id, {},
-            rwy.active && ilsCones ? sf::Color{110, 200, 130, 230} : sf::Color{80, 150, 90, 140});
+        sf::Text label =
+            MakeLabel(rwy.id, {},
+                      rwy.active && ilsCones ? theme::Alpha(theme::kMapLabelActive, 230)
+                                             : theme::Alpha(theme::kMapLabel, 140));
         label.setOrigin(label.getLocalBounds().getCenter());
         label.setPosition(th + ScreenDir(rwy.headingDeg + 180.f) * kLabelOffsetPx);
         mLabels.push_back(label);
@@ -157,7 +159,7 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
         AppendLine(mWaypoints, {p.x, p.y - kFixArmPx}, {p.x, p.y + kFixArmPx}, kWaypointColor,
                    kWaypointColor);
         mLabels.push_back(MakeLabel(wp.name, {p.x + kFixArmPx + 2.f, p.y - 6.f},
-                                    {80, 150, 90, 200}));
+                                    theme::Alpha(theme::kMapLabel, 200)));
     }
 }
 

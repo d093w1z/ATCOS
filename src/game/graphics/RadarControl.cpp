@@ -9,6 +9,7 @@
 #include <fstream>
 #include <utility>
 
+#include "Theme.hpp"
 #include "UiFont.hpp"
 #include "core/scores.hpp"
 #include "core/seed.hpp"
@@ -26,8 +27,8 @@ RadarControl::RadarControl()
       mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10)),
       mEventCues(std::make_shared<EventCues>())
 {
-    mDragLabel->setFillColor(sf::Color::Cyan);
-    mDragLabel->setOutlineColor({8, 12, 20});
+    mDragLabel->setFillColor(theme::kSelected);
+    mDragLabel->setOutlineColor(theme::kPanel);
     mDragLabel->setOutlineThickness(2.f);
     ATCOS_INFO("Radar Initialized!");
 }
@@ -69,7 +70,7 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
         mSim.SetAutoSpawn(false);
         mSeedTraffic.emplace(LocalProjection(airport ? airport->reference : mSeed->Centre()));
         mAttributionText->setString("Traffic data: " + mSeed->Attribution());
-        mAttributionText->setFillColor({90, 120, 110});
+        mAttributionText->setFillColor(theme::kCredit);
         ATCOS_INFO("Traffic from {} ({})", mSeed->Name(), mSeed->IsLive() ? "live" : "replay");
     }
     LayOutHud();
@@ -186,7 +187,7 @@ void RadarControl::UpdateSeed(float dt)
     // Ghosts: a small hollow square where each game aircraft's real counterpart is, joined
     // to the game aircraft when selected
     static constexpr float kGhostHalfPx = 3.f;
-    static const sf::Color kGhostColor{150, 150, 170, 110};
+    static const sf::Color kGhostColor = theme::Alpha(theme::kGhost, 110);
     mGhosts->clear();
     for (auto it = mGhostOf.begin(); it != mGhostOf.end();)
     {
@@ -258,8 +259,9 @@ void RadarControl::Update(float dt)
         DrawPredictivePath(*selected);
         if (mDragging)
         {
-            (*mHeadingDragLine)[0] = {mTransform.ToScreen(selected->GetPosition()), sf::Color::Cyan};
-            (*mHeadingDragLine)[1] = {mDragScreenPos, sf::Color{0, 255, 255, 80}};
+            (*mHeadingDragLine)[0] = {mTransform.ToScreen(selected->GetPosition()),
+                                      theme::kSelected};
+            (*mHeadingDragLine)[1] = {mDragScreenPos, theme::Alpha(theme::kSelected, 80)};
             mRenderEngine->AddDrawables(mHeadingDragLine);
             if (const auto heading = DragHeading(*selected))
             {
@@ -332,14 +334,14 @@ void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
             const bool major = i % (5 * kStepsPerMinute) == 0;
             const float tickLen = major ? 6.f : 3.f;
             const sf::Color tickCol =
-                major ? sf::Color{80, 200, 255, alpha} : sf::Color{40, 150, 200, alpha};
+                theme::Alpha(theme::kSelected, major ? alpha : static_cast<uint8_t>(alpha * 2 / 3));
             // Perpendicular to the track, in screen space (y down)
             const Vec2 dir = HeadingVector(ghost.GetHeading() + 90.f);
             const sf::Vector2f perp{dir.x * tickLen, -dir.y * tickLen};
             mPredictivePath->append({p + perp, tickCol});
             mPredictivePath->append({p - perp, tickCol});
         }
-        const sf::Color dashCol{0, 100, 160, static_cast<uint8_t>(alpha / 2)};
+        const sf::Color dashCol = theme::Alpha(theme::kSelected, static_cast<uint8_t>(alpha / 3));
         mPredictivePath->append({prev, dashCol});
         mPredictivePath->append({p, dashCol});
         prev = p;
