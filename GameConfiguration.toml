@@ -8,8 +8,8 @@ FPS = 144
 # Simulated seconds per real second. 1 = real time (slow, like real approach control);
 # 15 = arcade pace.
 TimeScale = 15
-# Play at a real airport: its runways (each with an ILS) and entry/exit gates from
-# nearby navaids. Any ICAO code in assets/airports.txt, e.g. "EGLL", "KJFK", "VABB".
+# Play at a real airport: its runways (one landing direction in use) and entry/exit
+# gates from nearby navaids. Any ICAO code in assets/airports.txt, e.g. "EGLL", "KJFK", "VABB".
 # Empty = the built-in ATCOS aerodrome.
 Airport = ""
 
