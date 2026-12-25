@@ -102,7 +102,8 @@ Scoring:
 | Arrival leaves the sector | strike |
 | Loss of separation lasting 5 s | strike |
 
-Three strikes end the game.
+Three strikes end the game. The game-over screen sums up the game; the best score at each
+airport is kept in `bin/best-scores.txt`.
 
 ## Real traffic
 

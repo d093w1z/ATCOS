@@ -81,6 +81,8 @@ class RadarControl
     void SyncShapes();
     [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open
     bool mPaused = false;
+    bool mScoreRecorded = false;  // this game's score was checked against the best
+    void RecordScore();
     void RebuildScope();  // static layers, after a zoom
     void LayOutHud();     // command line, overlay, attribution: after a resize
     void DrawPredictivePath(const Aircraft& aircraft);

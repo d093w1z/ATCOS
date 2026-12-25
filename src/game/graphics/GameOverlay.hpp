@@ -21,6 +21,12 @@ class GameOverlay : public sf::Drawable
     {
         mPaused = paused;
     }
+    // For the game-over screen: the best score before this game, and whether it was beaten
+    void SetBest(int previousBest, bool beaten)
+    {
+        mPreviousBest = previousBest;
+        mBestBeaten = beaten;
+    }
 
    private:
     sf::Text mScoreText;
@@ -47,6 +53,8 @@ class GameOverlay : public sf::Drawable
     bool mTimerVisible = false;
     bool mStatsFit = true;
     bool mPaused = false;
+    int mPreviousBest = 0;
+    bool mBestBeaten = false;
     bool mShowGameOver = false;
     bool mHelpVisible = true;  // shown at game start
     bool mInitialized = false;

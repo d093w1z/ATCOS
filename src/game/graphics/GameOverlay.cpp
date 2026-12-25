@@ -269,7 +269,9 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float tim
         std::ostringstream time;
         time << secs / 3600 << ':' << std::setw(2) << std::setfill('0') << secs / 60 % 60 << ':'
              << std::setw(2) << secs % 60;
-        mGameOverStats.setString(line("Score", std::to_string(session.score)) + "\n" +
+        const std::string best =
+            mBestBeaten ? "  NEW BEST" : "  (best " + std::to_string(mPreviousBest) + ")";
+        mGameOverStats.setString(line("Score", std::to_string(session.score) + best) + "\n" +
                                  line("Landed", std::to_string(st.landed)) +
                                  line("Clean exits", std::to_string(st.cleanExits)) +
                                  line("Off clearance", std::to_string(st.offClearanceExits)) +

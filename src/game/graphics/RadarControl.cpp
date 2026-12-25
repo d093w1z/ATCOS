@@ -4,9 +4,11 @@
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
 #include <cmath>
+#include <fstream>
 #include <utility>
 
 #include "UiFont.hpp"
+#include "core/scores.hpp"
 #include "core/seed.hpp"
 #include "log.hpp"
 
@@ -219,6 +221,7 @@ void RadarControl::Update(float dt)
     if (mSeed) mRenderEngine->AddDrawables(mAttributionText);
     mRenderEngine->AddDrawables(mGameOverlay);
 
+    if (IsGameOver() && !mScoreRecorded) RecordScore();
     mGameOverlay->SetPaused(mPaused && !mGameOverlay->IsHelpVisible());
     mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict() && !paused, mSim.GetTimeScale(), dt);
 }
@@ -414,6 +417,26 @@ void RadarControl::UpdateHeldKeys(float dt)
         ac->SetTargetSpeed(ac->GetTargetSpeed() + accel * kSpeedRateKtPerSec * dt);
 }
 
+void RadarControl::RecordScore()
+{
+    // Best score per airport, next to the executable
+    static constexpr const char* kScoresFile = "best-scores.txt";
+    mScoreRecorded = true;
+    std::ifstream in(kScoresFile);
+    BestScores best = ReadBestScores(in);
+    in.close();
+    const std::string& airport = mSim.GetAirspace().name;
+    const int score = mSim.GetSession().score;
+    const int previous = best.count(airport) ? best[airport] : 0;
+    const bool beaten = score > previous;
+    mGameOverlay->SetBest(previous, beaten);
+    if (!beaten) return;
+    best[airport] = score;
+    std::ofstream out(kScoresFile);
+    WriteBestScores(out, best);
+    if (!out) ATCOS_WARN("Cannot save the best score to {}", kScoresFile);
+}
+
 bool RadarControl::IsPaused() const
 {
     return mPaused || mGameOverlay->IsHelpVisible();
@@ -431,6 +454,7 @@ void RadarControl::Reset()
     mSeeded.clear();  // real aircraft still in the sector join the new game
     mGhostOf.clear();
     mEventCues->Clear();
+    mScoreRecorded = false;
     Deselect();
     mCommandInput->ClearBuffer();
     ATCOS_INFO("New game");
