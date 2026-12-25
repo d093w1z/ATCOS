@@ -339,6 +339,13 @@ TEST(Simulation, SustainedConflictCostsStrikesAndEndsGame)
     Advance(sim, GameSession::ConflictStrikeThreshold + 0.1f);
     EXPECT_TRUE(sim.HasConflict());
     EXPECT_EQ(sim.GetSession().strikes, 1);
+    const auto events = sim.ConsumeEvents();
+    ASSERT_EQ(events.size(), 1U);
+    EXPECT_EQ(events[0].kind, GameEvent::Kind::ConflictStrike);
+    EXPECT_TRUE(events[0].IsStrike());
+    EXPECT_EQ(events[0].aircraft.size(), 2U);
+    EXPECT_NEAR(events[0].position.x, 0.35f, 0.01f);  // between the two
+    EXPECT_EQ(events[0].text, "Separation lost: 1000 / 2000: strike");
 
     Advance(sim, 2 * GameSession::ConflictStrikeThreshold + 0.1f);
     EXPECT_EQ(sim.GetSession().state, GameState::GameOver);

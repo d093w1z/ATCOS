@@ -73,7 +73,21 @@ void Simulation::Update(float dt)
         mSession.spawnTimer = 0.f;
     }
 
-    mSession.Update(dt, HasConflict());
+    if (mSession.Update(dt, HasConflict()))
+    {
+        // Name everyone in conflict, at the middle of them
+        GameEvent strike{GameEvent::Kind::ConflictStrike, {}, {}, 0, "Separation lost: "};
+        for (const SquawkCode& squawk : mConflicting)
+        {
+            const Aircraft& ac = mAircraft.at(squawk);
+            strike.text += (strike.aircraft.empty() ? "" : " / ") + DisplayName(squawk, ac);
+            strike.aircraft.push_back(squawk);
+            strike.position = strike.position + ac.GetPosition();
+        }
+        strike.position = strike.position * (1.f / static_cast<float>(mConflicting.size()));
+        strike.text += ": strike";
+        mEvents.push_back(std::move(strike));
+    }
 }
 
 void Simulation::UpdateSeparation()

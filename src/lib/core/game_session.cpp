@@ -1,8 +1,8 @@
 #include "game_session.hpp"
 
-void GameSession::Update(float dt, bool hasActiveConflict)
+bool GameSession::Update(float dt, bool hasActiveConflict)
 {
-    if (state == GameState::GameOver) return;
+    if (state == GameState::GameOver) return false;
 
     spawnTimer += dt;
 
@@ -13,12 +13,14 @@ void GameSession::Update(float dt, bool hasActiveConflict)
         {
             conflictTimer = 0.f;
             RegisterStrike();
+            return true;
         }
     }
     else
     {
         conflictTimer = 0.f;
     }
+    return false;
 }
 
 void GameSession::RegisterLanding()

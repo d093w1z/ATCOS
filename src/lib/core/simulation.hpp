@@ -25,6 +25,7 @@ struct GameEvent
         CleanExit,         // overflight left over its exit fix at its level
         OffClearanceExit,  // left safely, but not as cleared
         MissedArrival,     // an arrival left the sector: strike
+        ConflictStrike,    // separation lost for too long: strike
     };
     Kind kind;
     std::vector<SquawkCode> aircraft;  // the aircraft involved
@@ -34,7 +35,7 @@ struct GameEvent
 
     [[nodiscard]] bool IsStrike() const
     {
-        return kind == Kind::MissedArrival;
+        return kind == Kind::MissedArrival || kind == Kind::ConflictStrike;
     }
 };
 

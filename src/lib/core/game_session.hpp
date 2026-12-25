@@ -19,7 +19,8 @@ class GameSession
     float conflictTimer = 0.f;
     float spawnTimer = 0.f;
 
-    void Update(float dt, bool hasActiveConflict);
+    // Returns true when a sustained conflict just cost a strike
+    bool Update(float dt, bool hasActiveConflict);
     static constexpr int LandingPoints = 3;     // arrival landed on the ILS
     static constexpr int CleanExitPoints = 2;   // overflight left over its exit fix at its level
     static constexpr int ExitPoints = 0;        // left safely but off its clearance
