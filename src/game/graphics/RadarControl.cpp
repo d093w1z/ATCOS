@@ -3,6 +3,7 @@
 #include <SFML/Window/Event.hpp>
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <utility>
@@ -107,10 +108,18 @@ Aircraft* RadarControl::Selected()
     return mSelected ? mSim.Find(*mSelected) : nullptr;
 }
 
+void RadarControl::Select(const SquawkCode& squawk)
+{
+    mSelected = squawk;
+    if (const Aircraft* ac = mSim.Find(squawk))
+        mCommandInput->SetTarget(Simulation::DisplayName(squawk, *ac));
+}
+
 void RadarControl::Deselect()
 {
     mSelected.reset();
     mDragging = false;
+    mCommandInput->SetTarget("");
 }
 
 void RadarControl::UpdateSeed(float dt)
@@ -331,6 +340,14 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     // Block all game-play input during game over (R and F1 handled above)
     if (IsGameOver()) return;
 
+    // Escape with nothing typed deselects (with text, the command line clears it)
+    if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
+        kp && kp->code == sf::Keyboard::Key::Escape && !mCommandInput->HasText())
+    {
+        Deselect();
+        return;
+    }
+
     // Arrow keys edit the command line while it has text (or nothing is selected to
     // steer); otherwise UpdateHeldKeys steers the selected aircraft with them
     mCommandInput->HandleEvent(event, mCommandInput->HasText() || !Selected());
@@ -351,16 +368,15 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         if (mb->button == sf::Mouse::Button::Left)
         {
             // Click an aircraft to select it (and start a heading drag); empty space deselects
-            Deselect();
-            for (const auto& [squawk, shape] : mShapes)
+            const auto hit = std::find_if(mShapes.begin(), mShapes.end(), [&](const auto& entry)
+                                          { return entry.second->ContainsPoint(clickPos); });
+            if (hit == mShapes.end())
+                Deselect();
+            else
             {
-                if (shape->ContainsPoint(clickPos))
-                {
-                    mSelected = squawk;
-                    mDragging = true;
-                    mDragScreenPos = clickPos;
-                    break;
-                }
+                Select(hit->first);
+                mDragging = true;
+                mDragScreenPos = clickPos;
             }
         }
 

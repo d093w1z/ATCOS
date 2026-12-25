@@ -77,6 +77,7 @@ class RadarControl
     std::shared_ptr<EventCues> mEventCues;
 
     [[nodiscard]] Aircraft* Selected();
+    void Select(const SquawkCode& squawk);  // and put its name in the command line
     void Deselect();
     void SyncShapes();
     [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open

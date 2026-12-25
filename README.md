@@ -81,7 +81,8 @@ OurAirports CSVs with [`tools/make_airports.py`](tools/make_airports.py).
 | `R` (game over) | Restart |
 
 Type commands into the bar at the bottom and press Enter. Each command starts with
-the aircraft's 4-digit squawk code, or its callsign when it has one (`BAW123 HDG 270`):
+the aircraft's 4-digit squawk code, or its callsign when it has one (`BAW123 HDG 270`).
+Selecting an aircraft types that part for you:
 
 ```
 1234 HDG 270      turn to heading 270
