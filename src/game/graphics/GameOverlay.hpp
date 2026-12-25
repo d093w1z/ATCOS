@@ -28,7 +28,9 @@ class GameOverlay : public sf::Drawable
     sf::Text mStatsText;  // landed / exits, after the score
     sf::Text mClockText;  // game clock and time scale, before the strikes
     sf::Text mAlertText;
-    sf::Text mGameOverText;
+    sf::Text mGameOverText;   // title
+    sf::Text mGameOverStats;  // what happened this game
+    sf::RectangleShape mGameOverBg;
     sf::Text mHelpText;
     sf::Text mConflictTimerLabel;
     sf::Text mPausedText;
