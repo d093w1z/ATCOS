@@ -174,7 +174,7 @@ void RadarControl::Update(float dt)
         mCommandInput->SetFeedback(event);
     }
     if (auto cmd = mCommandInput->ConsumePendingCommand())
-        mCommandInput->SetFeedback(mSim.Execute(*cmd));
+        mCommandInput->SetFeedback(mSim.Execute(*cmd).text);
 
     // Rebuild the drawable list each frame, back to front
     SyncShapes();

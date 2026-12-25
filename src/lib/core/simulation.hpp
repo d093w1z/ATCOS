@@ -45,10 +45,15 @@ class Simulation
     // Advance one frame of dt wall-clock seconds. Frozen once the game is over.
     void Update(float dt);
 
-    // Parse and execute a typed command; returns the feedback line for the player. The
-    // first word is a squawk code or a callsign.
-    std::string Execute(std::string_view commandText);
-    std::string Execute(const ParsedCommand& cmd);
+    // Parse and execute a typed command: whether it was carried out, and the feedback
+    // line for the player. The first word is a squawk code or a callsign.
+    struct CommandResult
+    {
+        bool ok;
+        std::string text;
+    };
+    CommandResult Execute(std::string_view commandText);
+    CommandResult Execute(const ParsedCommand& cmd);
 
     // Spawn one aircraft at a random sector entry, clear of existing traffic.
     // Returns false at the aircraft cap or when no clear entry was found.

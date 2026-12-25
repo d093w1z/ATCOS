@@ -114,23 +114,34 @@ TEST(Simulation, SpawnedAircraftHeadForTheSector)
 TEST(Simulation, ExecuteUnknownAircraft)
 {
     Simulation sim(kSector, 1);
-    EXPECT_EQ(sim.Execute("1234 HDG 090"), "No aircraft: 1234");
+    EXPECT_EQ(sim.Execute("1234 HDG 090").text, "No aircraft: 1234");
 }
 
 TEST(Simulation, ExecuteReportsParseErrors)
 {
     Simulation sim(kSector, 1);
-    EXPECT_NE(sim.Execute("1234 XYZ 1").find("Unknown command"), std::string::npos);
+    EXPECT_NE(sim.Execute("1234 XYZ 1").text.find("Unknown command"), std::string::npos);
+}
+
+TEST(Simulation, ExecuteSaysWhetherItWorked)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 2.f, 0.f, 100U));
+    EXPECT_TRUE(sim.Execute("1234 HDG 090").ok);
+    EXPECT_FALSE(sim.Execute("1234 DCT NOWHERE").ok);  // unknown fix
+    EXPECT_FALSE(sim.Execute("1234 HND").ok);          // not near the boundary
+    EXPECT_FALSE(sim.Execute("1234 XYZ 1").ok);        // parse error
+    EXPECT_FALSE(sim.Execute("7777 HDG 090").ok);      // no such aircraft
 }
 
 TEST(Simulation, HeadingCancelsDirectTo)
 {
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 2.f, 0.f, 100U));
-    sim.Execute("1234 DCT ALPHA");
+    sim.Execute("1234 DCT ALPHA").text;
     ASSERT_TRUE(sim.Find(SquawkCode("1234"))->GetWaypoint().has_value());
 
-    EXPECT_EQ(sim.Execute("1234 HDG 090"), "HDG 1234 -> 90");
+    EXPECT_EQ(sim.Execute("1234 HDG 090").text, "HDG 1234 -> 90");
     const Aircraft* ac = sim.Find(SquawkCode("1234"));
     EXPECT_FALSE(ac->GetWaypoint().has_value());
     EXPECT_FLOAT_EQ(ac->GetTargetHeading(), 90.f);
@@ -140,9 +151,9 @@ TEST(Simulation, SpeedAndLevelKeepDirectTo)
 {
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 2.f, 0.f, 100U));
-    sim.Execute("1234 DCT ALPHA");
-    sim.Execute("1234 SPD 200");
-    sim.Execute("1234 FL 60");
+    sim.Execute("1234 DCT ALPHA").text;
+    sim.Execute("1234 SPD 200").text;
+    sim.Execute("1234 FL 60").text;
     const Aircraft* ac = sim.Find(SquawkCode("1234"));
     EXPECT_TRUE(ac->GetWaypoint().has_value());
     EXPECT_EQ(ac->GetTargetFlightLevel(), 60U);
@@ -154,7 +165,7 @@ TEST(Simulation, DirectToFlysToTheFixAndReleases)
     Simulation sim(kSector, 1);
     const Waypoint* alpha = Airspace::Builtin().FindFix("ALPHA");
     sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 2.f, 180.f, 100U));
-    sim.Execute("1234 DCT ALPHA");
+    sim.Execute("1234 DCT ALPHA").text;
 
     float closest = 1e9f;
     for (int i = 0; i < 1200 && sim.Find(SquawkCode("1234"))->GetWaypoint(); ++i)
@@ -171,7 +182,7 @@ TEST(Simulation, HandoffRejectedInsideSector)
 {
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 2.f, 0.f, 100U));
-    EXPECT_NE(sim.Execute("1234 HND").find("Unable"), std::string::npos);
+    EXPECT_NE(sim.Execute("1234 HND").text.find("Unable"), std::string::npos);
     EXPECT_NE(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, 0);
 }
@@ -180,7 +191,7 @@ TEST(Simulation, HandoffNearBoundaryScores)
 {
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), MakeAc(17.3f, 2.f, 90.f, 100U));
-    EXPECT_EQ(sim.Execute("1234 HND").rfind("HND 1234 -> CTR", 0), 0U);
+    EXPECT_EQ(sim.Execute("1234 HND").text.rfind("HND 1234 -> CTR", 0), 0U);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
 }
@@ -253,7 +264,7 @@ TEST(Simulation, ArrivalCannotBeHandedOff)
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"),
                     WithPlan(MakeAc(18.f, 2.f, 90.f, 60U), Arrival()));
-    EXPECT_NE(sim.Execute("1234 HND").find("is an arrival"), std::string::npos);
+    EXPECT_NE(sim.Execute("1234 HND").text.find("is an arrival"), std::string::npos);
     EXPECT_NE(sim.Find(SquawkCode("1234")), nullptr);
 }
 
@@ -262,7 +273,7 @@ TEST(Simulation, OverflightCannotBeClearedForIls)
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"),
                     WithPlan(MakeAc(13.3f, 0.f, 270.f, 30U, 140.f), Overflight("ALPHA", 100U)));
-    EXPECT_NE(sim.Execute("1234 ILS 27").find("is an overflight"), std::string::npos);
+    EXPECT_NE(sim.Execute("1234 ILS 27").text.find("is an overflight"), std::string::npos);
     EXPECT_FALSE(sim.Find(SquawkCode("1234"))->IsOnILS());
 }
 
@@ -299,7 +310,7 @@ TEST(Simulation, LandingScoresThree)
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"),
                     WithPlan(MakeAc(13.3f, 0.f, 270.f, 30U, 140.f), Arrival()));
-    EXPECT_EQ(sim.Execute("1234 ILS 27"), "ILS RWY27 1234");
+    EXPECT_EQ(sim.Execute("1234 ILS 27").text, "ILS RWY27 1234");
     Advance(sim, 40.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::LandingPoints);
@@ -309,7 +320,8 @@ TEST(Simulation, IlsRejectedOutsideCone)
 {
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(0.f, 12.f, 270.f, 30U), Arrival()));
-    EXPECT_NE(sim.Execute("1234 ILS 27").find("not inside the approach cone"), std::string::npos);
+    EXPECT_NE(sim.Execute("1234 ILS 27").text.find("not inside the approach cone"),
+              std::string::npos);
     EXPECT_FALSE(sim.Find(SquawkCode("1234"))->IsOnILS());
 }
 
