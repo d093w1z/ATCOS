@@ -28,6 +28,18 @@ constexpr const char* kDefaultReplay = "assets/replays/egll-sample.txt";
 constexpr const char* kLocalConfig = "GameConfiguration.local.toml";
 constexpr const char* kAirportDb = "assets/airports.txt";
 
+// The folder the executable is in: config and assets live next to it
+std::filesystem::path ExecutableDir(const std::string& exe)
+{
+    std::error_code ec;
+#ifdef __linux__
+    // argv[0] is just "ATCOS" when started through PATH
+    if (auto self = std::filesystem::canonical("/proc/self/exe", ec); !ec)
+        return self.parent_path();
+#endif
+    return std::filesystem::absolute(exe, ec).parent_path();
+}
+
 std::optional<AirportRecord> LookupAirport(const std::string& icao)
 {
     if (icao.empty()) return std::nullopt;
@@ -51,10 +63,38 @@ std::optional<ReplaySource> LoadReplay(const std::string& path)
 }
 }  // namespace
 
-ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
+ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
 {
     Log::Init();
     ATCOS_INFO("Game Starting Up");
+
+    std::optional<std::string> watchFile;
+    std::optional<std::string> recordFile;
+    bool live = false;
+    bool game = false;
+    float speed = 1.f;
+    for (std::size_t i = 0; i < args.size(); ++i)
+    {
+        const bool hasValue = i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0;
+        if (args[i] == "--watch")
+            watchFile = hasValue ? std::filesystem::absolute(args[++i]).string() : kDefaultReplay;
+        else if (args[i] == "--live")
+            live = true;
+        else if (args[i] == "--game")
+            game = true;
+        else if (args[i] == "--record" && hasValue)
+            recordFile = std::filesystem::absolute(args[++i]).string();
+        else if (args[i] == "--speed" && hasValue)
+            speed = std::max(0.f, std::strtof(args[++i].c_str(), nullptr));
+        else
+            ATCOS_WARN("Ignoring argument '{}'", args[i]);
+    }
+
+    // Config, assets and recordings are found next to the executable, wherever it is
+    // started from (file arguments above were made absolute first)
+    std::error_code cdError;
+    std::filesystem::current_path(ExecutableDir(exe), cdError);
+    if (cdError) ATCOS_WARN("Cannot change to the executable's folder: {}", cdError.message());
 
     mConfig.parseFile("GameConfiguration.toml");
     // Untracked per-user overrides (e.g. a private location for --live)
@@ -68,28 +108,6 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     static constexpr sf::Vector2u kMinWindowSize{480, 360};
     mWindow.setMinimumSize(kMinWindowSize);
     mWindow.setPosition(sf::Vector2i({settings.Window.PositionX, settings.Window.PositionY}));
-
-    std::optional<std::string> watchFile;
-    std::optional<std::string> recordFile;
-    bool live = false;
-    bool game = false;
-    float speed = 1.f;
-    for (std::size_t i = 0; i < args.size(); ++i)
-    {
-        const bool hasValue = i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0;
-        if (args[i] == "--watch")
-            watchFile = hasValue ? args[++i] : kDefaultReplay;
-        else if (args[i] == "--live")
-            live = true;
-        else if (args[i] == "--game")
-            game = true;
-        else if (args[i] == "--record" && hasValue)
-            recordFile = args[++i];
-        else if (args[i] == "--speed" && hasValue)
-            speed = std::max(0.f, std::strtof(args[++i].c_str(), nullptr));
-        else
-            ATCOS_WARN("Ignoring argument '{}'", args[i]);
-    }
 
     // Real traffic, if asked for: a live feed or a recording
     std::unique_ptr<TrafficSource> source;
