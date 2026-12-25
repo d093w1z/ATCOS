@@ -1,0 +1,37 @@
+#pragma once
+#include <SFML/Graphics.hpp>
+#include <vector>
+
+#include "ScreenTransform.hpp"
+#include "core/simulation.hpp"
+
+// Short-lived marks on the scope for game events: red rings and a banner for a strike,
+// points rising from where an aircraft landed or left
+class EventCues : public sf::Drawable
+{
+   public:
+    EventCues();
+    // `strikes`: the session's strike count after this event
+    void Add(const GameEvent& event, int strikes);
+    void Update(float dt, const ScreenTransform& transform, sf::Vector2f windowSize);
+    void Clear();
+
+   private:
+    struct Cue
+    {
+        Vec2 position;  // world NM
+        float age = 0.f;
+        bool strike = false;
+        int points = 0;
+    };
+    std::vector<Cue> mCues;
+    sf::Text mBanner;
+    sf::RectangleShape mBannerBg;
+    float mBannerTime = 0.f;
+
+    // Rebuilt each Update: what draw() shows
+    sf::VertexArray mRings{sf::PrimitiveType::Lines};
+    std::vector<sf::Text> mPopups;
+
+    void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
+};

@@ -8,6 +8,7 @@
 #include "AircraftShape.hpp"
 #include "AirspaceShape.hpp"
 #include "CommandInput.hpp"
+#include "EventCues.hpp"
 #include "GameOverlay.hpp"
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
@@ -73,6 +74,7 @@ class RadarControl
     std::set<std::string> mSeeded;               // icao24s already brought into this game
     std::shared_ptr<sf::VertexArray> mGhosts;
     std::shared_ptr<sf::Text> mAttributionText;
+    std::shared_ptr<EventCues> mEventCues;
 
     [[nodiscard]] Aircraft* Selected();
     void Deselect();

@@ -10,7 +10,6 @@
 #include "core/seed.hpp"
 #include "log.hpp"
 
-
 RadarControl::RadarControl()
     : mCommandInput(std::make_shared<CommandInput>()),
       mGameOverlay(std::make_shared<GameOverlay>()),
@@ -19,7 +18,8 @@ RadarControl::RadarControl()
       mHeadingDragLine(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines, 2)),
       mPredictivePath(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
-      mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10))
+      mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10)),
+      mEventCues(std::make_shared<EventCues>())
 {
     ATCOS_INFO("Radar Initialized!");
 }
@@ -178,6 +178,7 @@ void RadarControl::Update(float dt)
     for (const auto& event : mSim.ConsumeEvents())
     {
         ATCOS_INFO("{}", event.text);
+        mEventCues->Add(event, mSim.GetSession().strikes);
         mCommandInput->Post(
             event.text, event.IsStrike() ? CommandInput::Tone::Error : CommandInput::Tone::Info);
     }
@@ -195,6 +196,8 @@ void RadarControl::Update(float dt)
     mRenderEngine->AddDrawables(mAirspaceShape);
     if (mSeed) mRenderEngine->AddDrawables(mGhosts);
     for (const auto& [squawk, shape] : mShapes) mRenderEngine->AddDrawables(shape);
+    mEventCues->Update(dt, mTransform, mWindowSize);
+    mRenderEngine->AddDrawables(mEventCues);
     if (const Aircraft* selected = Selected())
     {
         DrawPredictivePath(*selected);
@@ -408,6 +411,7 @@ void RadarControl::Reset()
     mShapes.clear();
     mSeeded.clear();  // real aircraft still in the sector join the new game
     mGhostOf.clear();
+    mEventCues->Clear();
     Deselect();
     mCommandInput->ClearBuffer();
     ATCOS_INFO("New game");
