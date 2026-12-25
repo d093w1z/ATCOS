@@ -2,6 +2,7 @@
 #include <spdlog/spdlog.h>
 #include <SFML/Graphics/CircleShape.hpp>
 #include <SFML/Graphics/Font.hpp>
+#include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/Shape.hpp>
 #include <SFML/Graphics/Text.hpp>
 #include <SFML/System/String.hpp>
@@ -10,6 +11,7 @@
 #include <SFML/Window/WindowEnums.hpp>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -68,6 +70,27 @@ std::filesystem::path ExecutableDir(const std::string& exe)
         return self.parent_path();
 #endif
     return std::filesystem::absolute(exe, ec).parent_path();
+}
+
+// The window icon, drawn rather than loaded: a range ring and a blip on the scope colour
+sf::Image MakeIcon()
+{
+    static constexpr unsigned kSize = 32;
+    static constexpr float kCentre = (kSize - 1) / 2.f;
+    sf::Image icon({kSize, kSize}, sf::Color::Transparent);
+    for (unsigned y = 0; y < kSize; ++y)
+        for (unsigned x = 0; x < kSize; ++x)
+        {
+            const float dx = static_cast<float>(x) - kCentre;
+            const float dy = static_cast<float>(y) - kCentre;
+            const float r = std::hypot(dx, dy);
+            if (r > 15.5f) continue;
+            sf::Color c = theme::kBackground;
+            if (r > 14.f || std::abs(r - 9.5f) < 0.8f) c = theme::kMapLabel;        // rim, ring
+            if (std::abs(dx - 3.5f) + std::abs(dy + 3.5f) < 3.f) c = theme::kGood;  // blip
+            icon.setPixel({x, y}, c);
+        }
+    return icon;
 }
 
 std::optional<AirportRecord> LookupAirport(const std::string& icao)
@@ -200,6 +223,8 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     mWindow = sf::RenderWindow(sf::VideoMode({settings.Window.Width, settings.Window.Height}),
                                settings.Window.Title, sf::Style::Default);
     mWindow.setFramerateLimit(settings.Window.FPS);
+    const sf::Image icon = MakeIcon();
+    mWindow.setIcon(icon);
     // Small enough for a laptop split screen, big enough for the HUD and data blocks
     static constexpr sf::Vector2u kMinWindowSize{480, 360};
     mWindow.setMinimumSize(kMinWindowSize);
@@ -208,8 +233,18 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
 
     mRenderEngine = std::make_shared<RenderEngine>();
     const sf::Vector2u windowSize{settings.Window.Width, settings.Window.Height};
+    // Title: what is running and where, e.g. "ATCOS — EGLL — live"
+    const auto setTitle = [&](const std::string& where, const std::string& mode)
+    {
+        std::string title = settings.Window.Title;
+        for (const std::string* part : {&where, &mode})
+            if (!part->empty()) title += " \u2014 " + *part;
+        mWindow.setTitle(sf::String::fromUtf8(title.begin(), title.end()));
+    };
     if (source && !game)
     {
+        setTitle(sourceAirport ? sourceAirport->icao : source->Name(),
+                 source->IsLive() ? "live" : "replay");
         mWatch = std::make_shared<WatchControl>(std::move(source));
         if (sourceAirport) mWatch->SetAirport(*sourceAirport);
         if (recordFile) (void)mWatch->StartRecording(*recordFile);
@@ -221,6 +256,9 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     auto airport = LookupAirport(settings.Game.Airport);
     const bool airportMissing = !settings.Game.Airport.empty() && !airport;
     if (!airport && source) airport = sourceAirport;
+    setTitle(airport ? airport->icao : "", !source            ? ""
+                                           : source->IsLive() ? "live traffic"
+                                                              : "recorded traffic");
     mRadar = std::make_shared<RadarControl>();
     mRadar->AddRenderEngine(mRenderEngine);
     mRadar->Start(windowSize, settings.Game.TimeScale, airport, std::move(source));
