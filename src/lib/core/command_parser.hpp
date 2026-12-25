@@ -2,6 +2,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "aircraft.hpp"
 
@@ -37,3 +38,16 @@ class CommandParser
    private:
     static std::optional<CommandType> ParseVerb(const std::string& upperToken);
 };
+
+struct Completion
+{
+    std::string line;                  // the input with its last word completed
+    std::vector<std::string> options;  // the candidates, when more than one fits
+};
+
+// Tab completion for the last word of a command: the verb after the aircraft, a fix after
+// DCT, a runway after ILS. One match completes the word and adds a space; several extend
+// it to their common start and are listed; none leave the line as it is.
+[[nodiscard]] Completion CompleteCommand(std::string_view line,
+                                         const std::vector<std::string>& fixes,
+                                         const std::vector<std::string>& runways);

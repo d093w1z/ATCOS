@@ -89,3 +89,38 @@ ParseResult CommandParser::Parse(std::string_view input)
 
     return {ParsedCommand{squawk, *verb, value, {}}, {}};
 }
+
+Completion CompleteCommand(std::string_view line, const std::vector<std::string>& fixes,
+                           const std::vector<std::string>& runways)
+{
+    static const std::vector<std::string> kVerbs{"HDG", "SPD", "FL", "DCT", "ILS", "HND"};
+    std::vector<std::string> words;
+    std::istringstream stream{std::string(line)};
+    for (std::string w; stream >> w;) words.push_back(ToUpper(w));
+    const bool newWord = line.empty() || line.back() == ' ';
+    const std::size_t index = newWord ? words.size() : words.size() - 1;
+    const std::string word = newWord ? std::string{} : words.back();
+
+    const std::vector<std::string>* candidates = nullptr;
+    if (index == 1)
+        candidates = &kVerbs;
+    else if (index == 2 && words[1] == "DCT")
+        candidates = &fixes;
+    else if (index == 2 && words[1] == "ILS")
+        candidates = &runways;
+    if (!candidates) return {std::string(line), {}};
+
+    std::vector<std::string> matches;
+    for (const auto& c : *candidates)
+        if (c.rfind(word, 0) == 0) matches.push_back(c);
+    if (matches.empty()) return {std::string(line), {}};
+
+    std::string common = matches.front();
+    for (const auto& m : matches)
+        common.resize(std::mismatch(common.begin(), common.end(), m.begin(), m.end()).first -
+                      common.begin());
+    std::string out(line.substr(0, line.size() - word.size()));
+    out += common;
+    if (matches.size() == 1) return {out + " ", {}};
+    return {out, matches};
+}
