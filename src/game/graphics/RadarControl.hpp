@@ -30,6 +30,8 @@ class RadarControl
     void Start(sf::Vector2u windowSize, float timeScale,
                const std::optional<AirportRecord>& airport = std::nullopt,
                std::unique_ptr<TrafficSource> seed = nullptr);
+    // The window was resized: lay out the HUD again and refit the scope
+    void Resize(sf::Vector2u windowSize);
 
     void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);
@@ -74,6 +76,7 @@ class RadarControl
     void Deselect();
     void SyncShapes();
     void RebuildScope();  // static layers, after a zoom
+    void LayOutHud();     // command line, overlay, attribution: after a resize
     void DrawPredictivePath(const Aircraft& aircraft);
     void UpdateSeed(float dt);  // spawn from real traffic, rebuild ghosts
 };

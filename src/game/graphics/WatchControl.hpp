@@ -25,6 +25,8 @@ class WatchControl
     // Draw this airport's runways (call before Start)
     void SetAirport(const AirportRecord& airport);
     void Start(sf::Vector2u windowSize);
+    // The window was resized: lay out the HUD again and refit the scope
+    void Resize(sf::Vector2u windowSize);
     void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);
 

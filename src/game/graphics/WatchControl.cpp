@@ -92,6 +92,15 @@ void WatchControl::Start(sf::Vector2u windowSize)
     mAttributionText->setPosition({8.f, mWindowSize.y - 18.f});
 }
 
+void WatchControl::Resize(sf::Vector2u windowSize)
+{
+    const sf::Vector2f newSize{static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
+    mTransform.Resize(mWindowSize, newSize);
+    mWindowSize = newSize;
+    mAttributionText->setPosition({8.f, mWindowSize.y - 18.f});
+    RebuildScope();
+}
+
 void WatchControl::Update(float dt)
 {
     bool restarted = false;

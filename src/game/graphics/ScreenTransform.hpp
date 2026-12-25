@@ -33,4 +33,12 @@ struct ScreenTransform
         const sf::Vector2f moved = ToScreen(anchorWorld);
         origin += anchor - moved;
     }
+
+    // The window changed size: keep the world point at the centre in the centre, and
+    // scale so the area that was in view still is (by the smaller of the two ratios)
+    void Resize(sf::Vector2f oldSize, sf::Vector2f newSize)
+    {
+        origin += (newSize - oldSize) / 2.f;
+        ZoomAt(newSize / 2.f, std::min(newSize.x / oldSize.x, newSize.y / oldSize.y));
+    }
 };

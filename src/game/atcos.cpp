@@ -64,6 +64,9 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     mWindow = sf::RenderWindow(sf::VideoMode({settings.Window.Width, settings.Window.Height}),
                                settings.Window.Title, sf::Style::Default);
     mWindow.setFramerateLimit(settings.Window.FPS);
+    // Small enough for a laptop split screen, big enough for the HUD and data blocks
+    static constexpr sf::Vector2u kMinWindowSize{480, 360};
+    mWindow.setMinimumSize(kMinWindowSize);
     mWindow.setPosition(sf::Vector2i({settings.Window.PositionX, settings.Window.PositionY}));
 
     std::optional<std::string> watchFile;
@@ -156,7 +159,6 @@ ATCOSApp::~ATCOSApp()
 void ATCOSApp::RunLoop()
 {
     ZoneScoped;
-    sf::View view = mWindow.getDefaultView();
 
     // Clamp so a stall (window drag, breakpoint) doesn't teleport aircraft
     static constexpr float kMaxFrameTime = 0.1f;
@@ -171,12 +173,16 @@ void ATCOSApp::RunLoop()
                 mWindow.close();
                 ATCOS_INFO("Window closed");
             }
-            if (const auto* resized = event->getIf<sf::Event::Resized>())
+            // A minimised window can report a zero size: nothing to lay out then
+            if (const auto* resized = event->getIf<sf::Event::Resized>();
+                resized && resized->size.x > 0 && resized->size.y > 0)
             {
-                view.setSize(
-                    {static_cast<float>(resized->size.x), static_cast<float>(resized->size.y)});
-                view.setCenter({view.getSize().x / 2.f, view.getSize().y / 2.f});
-                mWindow.setView(view);
+                // One px per px: the controls lay themselves out for the new size
+                mWindow.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(resized->size))));
+                if (mWatch)
+                    mWatch->Resize(resized->size);
+                else
+                    mRadar->Resize(resized->size);
             }
             if (mWatch)
                 mWatch->HandleInputs(event, mWindow);

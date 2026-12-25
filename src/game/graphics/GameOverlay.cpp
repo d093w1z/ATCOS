@@ -1,6 +1,7 @@
 #include "GameOverlay.hpp"
 #include "UiFont.hpp"
 
+#include <algorithm>
 #include <sstream>
 
 static const char* kHelpContent =
@@ -90,13 +91,18 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     mHelpText.setFillColor(sf::Color{200, 220, 200});
     mHelpText.setString(kHelpContent);
 
-    sf::FloatRect hb = mHelpText.getLocalBounds();
-    mHelpText.setPosition({(windowSize.x - hb.size.x) / 2.f,
-                           (windowSize.y - hb.size.y) / 2.f - 10.f});
-
-    mHelpBg.setSize({hb.size.x + 32.f, hb.size.y + 28.f});
-    mHelpBg.setPosition({mHelpText.getPosition().x - 16.f,
-                         mHelpText.getPosition().y - 12.f});
+    // Centred, and scaled down to fit between the HUD bars in a small window
+    static constexpr float kHudBarsPx = 60.f;
+    const sf::FloatRect hb = mHelpText.getLocalBounds();
+    const sf::Vector2f panel{hb.size.x + 32.f, hb.size.y + 28.f};
+    const float scale =
+        std::min({1.f, (windowSize.x - 16.f) / panel.x, (windowSize.y - kHudBarsPx) / panel.y});
+    const sf::Vector2f panelPos = (windowSize - panel * scale) / 2.f;
+    mHelpBg.setSize(panel);
+    mHelpBg.setScale({scale, scale});
+    mHelpBg.setPosition(panelPos);
+    mHelpText.setScale({scale, scale});
+    mHelpText.setPosition(panelPos + sf::Vector2f{16.f, 12.f - hb.position.y} * scale);
     mHelpBg.setFillColor(sf::Color{8, 12, 20, 230});
     mHelpBg.setOutlineColor(sf::Color{0, 130, 90, 200});
     mHelpBg.setOutlineThickness(1.f);

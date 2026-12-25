@@ -34,8 +34,7 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
                          std::unique_ptr<TrafficSource> seed)
 {
     mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
-    mCommandInput->Initialize({0.f, mWindowSize.y - 28.f}, mWindowSize.x);
-    mGameOverlay->Initialize(mWindowSize);
+    LayOutHud();
 
     // Aerodrome in the middle of the window at the default scale; the sector is the
     // world area the window shows at that scale
@@ -64,11 +63,26 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
         mSeedTraffic.emplace(LocalProjection(airport ? airport->reference : mSeed->Centre()));
         mAttributionText->setString("Traffic data: " + mSeed->Attribution());
         mAttributionText->setFillColor({90, 120, 110});
-        mAttributionText->setPosition({8.f, mWindowSize.y - 44.f});
         ATCOS_INFO("Traffic from {} ({})", mSeed->Name(), mSeed->IsLive() ? "live" : "replay");
     }
     RebuildScope();
     Reset();
+}
+
+void RadarControl::LayOutHud()
+{
+    mCommandInput->Initialize({0.f, mWindowSize.y - 28.f}, mWindowSize.x);
+    mGameOverlay->Initialize(mWindowSize);
+    mAttributionText->setPosition({8.f, mWindowSize.y - 44.f});
+}
+
+void RadarControl::Resize(sf::Vector2u windowSize)
+{
+    const sf::Vector2f newSize{static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
+    mTransform.Resize(mWindowSize, newSize);
+    mWindowSize = newSize;
+    LayOutHud();
+    RebuildScope();
 }
 
 void RadarControl::RebuildScope()
