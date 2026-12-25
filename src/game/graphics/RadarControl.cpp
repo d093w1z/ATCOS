@@ -34,7 +34,6 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
                          std::unique_ptr<TrafficSource> seed)
 {
     mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
-    LayOutHud();
 
     // Aerodrome in the middle of the window at the default scale; the sector is the
     // world area the window shows at that scale
@@ -65,6 +64,7 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
         mAttributionText->setFillColor({90, 120, 110});
         ATCOS_INFO("Traffic from {} ({})", mSeed->Name(), mSeed->IsLive() ? "live" : "replay");
     }
+    LayOutHud();
     RebuildScope();
     Reset();
 }
@@ -73,7 +73,9 @@ void RadarControl::LayOutHud()
 {
     mCommandInput->Initialize({0.f, mWindowSize.y - 28.f}, mWindowSize.x);
     mGameOverlay->Initialize(mWindowSize);
-    mAttributionText->setPosition({8.f, mWindowSize.y - 44.f});
+    // Data credit: right end of the command bar
+    const float creditWidth = mAttributionText->getLocalBounds().size.x;
+    mAttributionText->setPosition({mWindowSize.x - creditWidth - 8.f, mWindowSize.y - 21.f});
 }
 
 void RadarControl::Resize(sf::Vector2u windowSize)
@@ -174,7 +176,11 @@ void RadarControl::Update(float dt)
         mCommandInput->SetFeedback(event);
     }
     if (auto cmd = mCommandInput->ConsumePendingCommand())
-        mCommandInput->SetFeedback(mSim.Execute(*cmd).text);
+    {
+        const auto result = mSim.Execute(*cmd);
+        mCommandInput->SetFeedback(result.text,
+                                   result.ok ? CommandInput::Tone::Ok : CommandInput::Tone::Error);
+    }
 
     // Rebuild the drawable list each frame, back to front
     SyncShapes();
