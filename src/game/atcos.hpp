@@ -25,4 +25,6 @@ class ATCOSApp
     ~ATCOSApp();
 
     void RunLoop();
+    // UI scale from [Window] UiScale, or from the window height when that is 0
+    void SetUiScale(float windowHeight);
 };

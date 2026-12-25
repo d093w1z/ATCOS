@@ -20,13 +20,13 @@ CommandInput::CommandInput() : mText(UiFont()) {}
 void CommandInput::Initialize(sf::Vector2f position, float width)
 {
     mBackground.setPosition(position);
-    mBackground.setSize({width, 24.f});
+    mBackground.setSize({width, theme::Px(theme::kCommandBarPx)});
     mBackground.setFillColor(theme::Alpha(theme::kPanel, 220));
     mBackground.setOutlineColor(theme::Alpha(theme::kBorder, 160));
     mBackground.setOutlineThickness(1.f);
-    mText.setCharacterSize(12);
+    mText.setCharacterSize(theme::TextPx(12));
     mText.setFillColor(theme::kGood);
-    mText.setPosition({position.x + 6.f, position.y + 5.f});
+    mText.setPosition({position.x + theme::Px(6.f), position.y + theme::Px(5.f)});
     mText.setString("> _");
     mBarPos = position;
 }
@@ -104,7 +104,7 @@ void CommandInput::Update(float dt)
 
 float CommandInput::LogHeight() const
 {
-    return static_cast<float>(mLog.size()) * kLogRowPx;
+    return static_cast<float>(mLog.size()) * theme::Px(kLogRowPx);
 }
 
 void CommandInput::SetTarget(const std::string& name)
@@ -139,7 +139,7 @@ std::optional<std::string> CommandInput::ConsumePendingCommand()
 
 void CommandInput::Post(const std::string& msg, Tone tone, float duration)
 {
-    sf::Text text(UiFont(), msg, 12);
+    sf::Text text(UiFont(), msg, theme::TextPx(12));
     text.setFillColor(tone == Tone::Error ? theme::kAlertText
                       : tone == Tone::Ok  ? theme::kGood
                                           : theme::kText);
@@ -158,26 +158,28 @@ void CommandInput::draw(sf::RenderTarget& target, sf::RenderStates states) const
     static constexpr std::size_t kPromptChars = 2;
     const sf::Vector2f at = text.findCharacterPos(kPromptChars + mCursor);
     const float charWidth = text.findCharacterPos(1).x - text.findCharacterPos(0).x;
-    sf::RectangleShape caret({charWidth, 2.f});
-    caret.setPosition({at.x, at.y + 13.f});
+    sf::RectangleShape caret({charWidth, theme::Px(2.f)});
+    caret.setPosition({at.x, at.y + theme::Px(13.f)});
     caret.setFillColor(text.getFillColor());
     target.draw(caret, states);
 
     // Log rows above the bar, newest lowest, each on a dark strip as wide as its text
+    const float rowPx = theme::Px(kLogRowPx);
     float y = mBarPos.y;
     for (auto it = mLog.rbegin(); it != mLog.rend(); ++it)
     {
-        y -= kLogRowPx;
+        y -= rowPx;
         const float alpha = std::min(it->timeLeft / kFadeSec, 1.f);
-        sf::RectangleShape bg({it->text.getLocalBounds().size.x + 14.f, kLogRowPx});
+        sf::Text row = it->text;
+        row.setCharacterSize(theme::TextPx(12));  // the UI scale may have changed
+        sf::RectangleShape bg({row.getLocalBounds().size.x + theme::Px(14.f), rowPx});
         bg.setPosition({mBarPos.x, y});
         bg.setFillColor(theme::Alpha(theme::kPanel, static_cast<std::uint8_t>(210.f * alpha)));
-        sf::Text text = it->text;
-        sf::Color c = text.getFillColor();
+        sf::Color c = row.getFillColor();
         c.a = static_cast<std::uint8_t>(255.f * alpha);
-        text.setFillColor(c);
-        text.setPosition({mBarPos.x + 6.f, y + 1.f});
+        row.setFillColor(c);
+        row.setPosition({mBarPos.x + theme::Px(6.f), y + theme::Px(1.f)});
         target.draw(bg, states);
-        target.draw(text, states);
+        target.draw(row, states);
     }
 }

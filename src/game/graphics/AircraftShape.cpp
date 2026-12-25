@@ -24,13 +24,7 @@ AircraftShape::AircraftShape(float size)
       mOuter(sf::PrimitiveType::LineStrip),
       mLabel(UiFont())
 {
-    mLabel.setCharacterSize(11);
-
     mRing.setFillColor(sf::Color::Transparent);
-    mRing.setRadius(mSize + 4.f);
-    sf::FloatRect rb = mRing.getLocalBounds();
-    mRing.setOrigin(rb.getCenter());
-
     mDataBg.setOutlineThickness(0.5f);
 }
 
@@ -58,6 +52,7 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
 void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform)
 {
     mSelected = highlight.selected;
+    const float size = theme::Px(mSize);  // blip, at the UI scale
     const Vec2 pos = blip.position;
     const sf::Vector2f center = transform.ToScreen(pos);
 
@@ -81,15 +76,16 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mTrail.clear();
     for (const Vec2& p : mTrailWorld)
     {
-        sf::CircleShape dot(2.f);
-        dot.setOrigin({2.f, 2.f});
+        const float r = theme::Px(2.f);
+        sf::CircleShape dot(r);
+        dot.setOrigin({r, r});
         dot.setPosition(transform.ToScreen(p));
         dot.setFillColor({col.r, col.g, col.b, 60});
         mTrail.push_back(dot);
     }
 
     // Diamond blip
-    const float s = mSize / 2.f;
+    const float s = size / 2.f;
     mBody[0].position = center + sf::Vector2f{0.f, -s};
     mBody[1].position = center + sf::Vector2f{s, 0.f};
     mBody[2].position = center + sf::Vector2f{0.f, s};
@@ -111,6 +107,9 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mVelocityVector[1] = {vecEnd, {col.r, col.g, col.b, 60}};
 
     // Selection ring
+    const float ringR = size + theme::Px(4.f);
+    mRing.setRadius(ringR);
+    mRing.setOrigin({ringR, ringR});
     mRing.setPosition(center);
     mRing.setOutlineColor({col.r, col.g, col.b, 160});
     mRing.setOutlineThickness(highlight.conflict ? 2.f : 1.f);
@@ -119,9 +118,10 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     std::string label = blip.label;
     if (highlight.conflict) label.insert(std::min(label.find('\n'), label.size()), " CNF");
     mLabel.setString(label);
+    mLabel.setCharacterSize(theme::TextPx(11));
     mLabel.setFillColor(col);
     const sf::FloatRect lb = mLabel.getLocalBounds();
-    mBlockSize = {lb.size.x + 8.f, lb.size.y + 6.f};
+    mBlockSize = {lb.size.x + theme::Px(8.f), lb.size.y + theme::Px(6.f)};
     mCenter = center;
     mDataBg.setFillColor(theme::Alpha(theme::kPanel, 195));
     mDataBg.setOutlineColor({col.r, col.g, col.b, 90});
@@ -135,9 +135,9 @@ static constexpr int kSlots = 8;
 
 sf::FloatRect AircraftShape::BlockRect(int slot) const
 {
-    static constexpr float kGapX = 10.f;
-    static constexpr float kGapY = 10.f;
-    static constexpr float kFar = 28.f;
+    const float kGapX = theme::Px(10.f);
+    const float kGapY = theme::Px(10.f);
+    const float kFar = theme::Px(28.f);
     const float reach = slot < 4 ? 0.f : kFar;
     const bool left = (slot % 4) == 1 || (slot % 4) == 3;
     const bool below = (slot % 4) >= 2;
@@ -152,7 +152,7 @@ void AircraftShape::PlaceBlock(int slot)
     const sf::FloatRect box = BlockRect(slot);
     mDataBg.setSize(box.size);
     mDataBg.setPosition(box.position);
-    mLabel.setPosition(box.position + sf::Vector2f{4.f, 2.f});
+    mLabel.setPosition(box.position + sf::Vector2f{theme::Px(4.f), theme::Px(2.f)});
 
     // Leader line from the blip to the nearest corner of the block
     const bool left = box.position.x < mCenter.x;
@@ -183,7 +183,7 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
                 c += kBlockCost + hit->size.x * hit->size.y / 100.f;
         for (const AircraftShape* s : shapes)
         {
-            const sf::Vector2f r{s->mSize, s->mSize};
+            const sf::Vector2f r{theme::Px(s->mSize), theme::Px(s->mSize)};
             if (s != self && box.findIntersection({s->mCenter - r, r * 2.f})) c += kBlipCost;
         }
         return c;

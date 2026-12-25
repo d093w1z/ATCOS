@@ -21,15 +21,14 @@ RadarControl::RadarControl()
       mRadarBackground(std::make_shared<RadarBackground>()),
       mAirspaceShape(std::make_shared<AirspaceShape>()),
       mHeadingDragLine(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines, 2)),
-      mDragLabel(std::make_shared<sf::Text>(UiFont(), "", 13)),
+      mDragLabel(std::make_shared<sf::Text>(UiFont())),
       mPredictivePath(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
-      mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10)),
+      mAttributionText(std::make_shared<sf::Text>(UiFont())),
       mEventCues(std::make_shared<EventCues>())
 {
     mDragLabel->setFillColor(theme::kSelected);
     mDragLabel->setOutlineColor(theme::kPanel);
-    mDragLabel->setOutlineThickness(2.f);
     ATCOS_INFO("Radar Initialized!");
 }
 
@@ -87,11 +86,16 @@ void RadarControl::ShowError(const std::string& message)
 
 void RadarControl::LayOutHud()
 {
-    mCommandInput->Initialize({0.f, mWindowSize.y - 28.f}, mWindowSize.x);
+    const float barTop = mWindowSize.y - theme::Px(theme::kCommandBarPx + theme::kBarMarginPx);
+    mCommandInput->Initialize({0.f, barTop}, mWindowSize.x);
     mGameOverlay->Initialize(mWindowSize);
+    mDragLabel->setCharacterSize(theme::TextPx(13));
+    mDragLabel->setOutlineThickness(theme::Px(2.f));
     // Data credit: right end of the command bar
+    mAttributionText->setCharacterSize(theme::TextPx(10));
     const float creditWidth = mAttributionText->getLocalBounds().size.x;
-    mAttributionText->setPosition({mWindowSize.x - creditWidth - 8.f, mWindowSize.y - 21.f});
+    mAttributionText->setPosition(
+        {mWindowSize.x - creditWidth - theme::Px(8.f), barTop + theme::Px(7.f)});
 }
 
 void RadarControl::Resize(sf::Vector2u windowSize)
@@ -200,7 +204,7 @@ void RadarControl::UpdateSeed(float dt)
         if (const auto real = realPos.find(it->second); real != realPos.end())
         {
             const sf::Vector2f p = mTransform.ToScreen(real->second);
-            const float h = kGhostHalfPx;
+            const float h = theme::Px(kGhostHalfPx);
             const sf::Vector2f c[] = {{p.x - h, p.y - h}, {p.x + h, p.y - h}, {p.x + h, p.y + h},
                                       {p.x - h, p.y + h}};
             for (int i = 0; i < 4; ++i)
@@ -269,7 +273,8 @@ void RadarControl::Update(float dt)
                 char text[8];
                 std::snprintf(text, sizeof text, "%03d", *heading == 0 ? 360 : *heading);
                 mDragLabel->setString(text);
-                mDragLabel->setPosition(mDragScreenPos + sf::Vector2f{12.f, -18.f});
+                mDragLabel->setPosition(mDragScreenPos +
+                                        sf::Vector2f{theme::Px(12.f), -theme::Px(18.f)});
                 mRenderEngine->AddDrawables(mDragLabel);
             }
         }
@@ -302,9 +307,9 @@ void RadarControl::SyncShapes()
         shapes.push_back(shape.get());
     }
     // Free area for data blocks: below the HUD bar, above the command line and its log
-    static constexpr float kTopBar = 30.f;
-    static constexpr float kCommandBar = 28.f;
-    const float bottom = kCommandBar + mCommandInput->LogHeight();
+    const float kTopBar = theme::Px(theme::kTopBarPx + 2.f);
+    const float bottom =
+        theme::Px(theme::kCommandBarPx + theme::kBarMarginPx) + mCommandInput->LogHeight();
     AircraftShape::Declutter(shapes,
                              {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - bottom}});
 }
@@ -332,7 +337,7 @@ void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
         if (i % kStepsPerMinute == 0)
         {
             const bool major = i % (5 * kStepsPerMinute) == 0;
-            const float tickLen = major ? 6.f : 3.f;
+            const float tickLen = theme::Px(major ? 6.f : 3.f);
             const sf::Color tickCol =
                 theme::Alpha(theme::kSelected, major ? alpha : static_cast<uint8_t>(alpha * 2 / 3));
             // Perpendicular to the track, in screen space (y down)
@@ -482,7 +487,7 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 std::optional<int> RadarControl::DragHeading(const Aircraft& aircraft) const
 {
     // Only once dragged far enough from the blip to be intentional
-    static constexpr float kMinDragPx = 15.f;
+    const float kMinDragPx = theme::Px(15.f);
     const sf::Vector2f from = mTransform.ToScreen(aircraft.GetPosition());
     if (std::hypot(mDragScreenPos.x - from.x, mDragScreenPos.y - from.y) <= kMinDragPx)
         return std::nullopt;

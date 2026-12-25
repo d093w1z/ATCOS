@@ -87,7 +87,7 @@ sf::Text MakeLabel(const std::string& text, sf::Vector2f pos, sf::Color color)
 {
     sf::Text label(UiFont());
     label.setString(text);
-    label.setCharacterSize(10);
+    label.setCharacterSize(theme::TextPx(10));
     label.setFillColor(color);
     label.setPosition(pos);
     return label;
@@ -122,26 +122,26 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
         if (rwy.headingDeg < 180.f)
         {
             const sf::Vector2f end = t.ToScreen({rwy.endX, rwy.endY});
-            for (float side : {-kRunwayHalfWidthPx, kRunwayHalfWidthPx})
+            for (float side : {-theme::Px(kRunwayHalfWidthPx), theme::Px(kRunwayHalfWidthPx)})
                 AppendLine(mRunway, th + across * side, end + across * side, kRunwayColor,
                            kRunwayColor);
         }
-        AppendLine(mRunway, th - across * kThresholdBarPx, th + across * kThresholdBarPx,
-                   kThresholdColor, kThresholdColor);
+        AppendLine(mRunway, th - across * theme::Px(kThresholdBarPx),
+                   th + across * theme::Px(kThresholdBarPx), kThresholdColor, kThresholdColor);
 
         // Active runways' designators stand out: those are the ones to clear for the ILS
         sf::Text label = MakeLabel(
             rwy.id, {},
             rwy.active && ilsCones ? theme::kMapLabelActive : theme::Alpha(theme::kMapLabel, 190));
         label.setOrigin(label.getLocalBounds().getCenter());
-        label.setPosition(th + ScreenDir(rwy.headingDeg + 180.f) * kLabelOffsetPx);
+        label.setPosition(th + ScreenDir(rwy.headingDeg + 180.f) * theme::Px(kLabelOffsetPx));
         mLabels.push_back(label);
         if (ilsCones && rwy.active) AppendIlsCone(mIlsCones, t, rwy);
     }
 
     // Aerodrome reference point: small diamond
     const sf::Vector2f arp = t.ToScreen(kAirport);
-    const float s = kArpSizePx;
+    const float s = theme::Px(kArpSizePx);
     const sf::Vector2f n{arp.x, arp.y - s}, e{arp.x + s, arp.y}, so{arp.x, arp.y + s},
         w{arp.x - s, arp.y};
     AppendLine(mRunway, n, e, kArpColor, kArpColor);
@@ -153,11 +153,12 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
     for (const auto& wp : airspace.fixes)
     {
         const sf::Vector2f p = t.ToScreen({wp.x, wp.y});
-        AppendLine(mWaypoints, {p.x - kFixArmPx, p.y}, {p.x + kFixArmPx, p.y}, kWaypointColor,
-                   kWaypointColor);
-        AppendLine(mWaypoints, {p.x, p.y - kFixArmPx}, {p.x, p.y + kFixArmPx}, kWaypointColor,
-                   kWaypointColor);
-        mLabels.push_back(MakeLabel(wp.name, {p.x + kFixArmPx + 2.f, p.y - 6.f}, theme::kMapLabel));
+        AppendLine(mWaypoints, {p.x - theme::Px(kFixArmPx), p.y}, {p.x + theme::Px(kFixArmPx), p.y},
+                   kWaypointColor, kWaypointColor);
+        AppendLine(mWaypoints, {p.x, p.y - theme::Px(kFixArmPx)}, {p.x, p.y + theme::Px(kFixArmPx)},
+                   kWaypointColor, kWaypointColor);
+        mLabels.push_back(MakeLabel(
+            wp.name, {p.x + theme::Px(kFixArmPx + 2.f), p.y - theme::Px(6.f)}, theme::kMapLabel));
     }
 }
 

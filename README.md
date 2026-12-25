@@ -55,6 +55,8 @@ Window size, the time scale and the airport live in
 [`GameConfiguration.toml`](GameConfiguration.toml). The simulation runs in real units
 (nautical miles, knots, flight levels, standard-rate turns, 1000 ft/min climbs).
 `TimeScale = 15` gives the arcade pace; `TimeScale = 1` is real time.
+Text and the HUD grow with the window (`UiScale = 0`, automatic) or by a fixed
+`UiScale` such as `1.5`.
 
 By default you play at the built-in ATCOS aerodrome (one runway, fixes ALPHA–ECHO). Set
 `Airport` under `[Game]` to an ICAO code (`"EGLL"`, `"KJFK"`, `"VABB"`, ...) to play at a

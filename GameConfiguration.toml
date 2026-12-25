@@ -3,6 +3,8 @@ Title = "ATCOS"
 Height = 500
 Width = 600
 FPS = 144
+# Size of text and HUD. 0 = automatic: 1 up to 720 px high, larger in bigger windows
+UiScale = 0
 
 [Game]
 # Simulated seconds per real second. 1 = real time (slow, like real approach control);

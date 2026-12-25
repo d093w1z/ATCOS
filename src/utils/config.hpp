@@ -11,6 +11,7 @@ struct Settings
         unsigned int FPS = 144;
         int PositionX = 0;
         int PositionY = 0;
+        float UiScale = 0.f;  // text and HUD size; 0 = from the window height
         std::string Title = "ATCOS Game";
     } Window;
     struct _Game

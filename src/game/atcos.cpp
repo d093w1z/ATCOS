@@ -52,6 +52,12 @@ std::optional<ReplaySource> LoadReplay(const std::string& path)
 }
 }  // namespace
 
+void ATCOSApp::SetUiScale(float windowHeight)
+{
+    const float configured = mConfig.GetSettings().Window.UiScale;
+    theme::gUiScale = configured > 0.f ? configured : theme::AutoUiScale(windowHeight);
+}
+
 ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
 {
     Log::Init();
@@ -69,6 +75,7 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     static constexpr sf::Vector2u kMinWindowSize{480, 360};
     mWindow.setMinimumSize(kMinWindowSize);
     mWindow.setPosition(sf::Vector2i({settings.Window.PositionX, settings.Window.PositionY}));
+    SetUiScale(static_cast<float>(settings.Window.Height));
 
     std::optional<std::string> watchFile;
     std::optional<std::string> recordFile;
@@ -186,6 +193,7 @@ void ATCOSApp::RunLoop()
             {
                 // One px per px: the controls lay themselves out for the new size
                 mWindow.setView(sf::View(sf::FloatRect({0.f, 0.f}, sf::Vector2f(resized->size))));
+                SetUiScale(static_cast<float>(resized->size.y));
                 if (mWatch)
                     mWatch->Resize(resized->size);
                 else

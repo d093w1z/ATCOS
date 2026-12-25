@@ -1,5 +1,7 @@
 #pragma once
 #include <SFML/Graphics/Color.hpp>
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 // The one palette for the scope and the HUD. Every colour on screen comes from here.
@@ -38,4 +40,27 @@ inline constexpr sf::Color kMapLabel{110, 175, 125};
 inline constexpr sf::Color kMapLabelActive{150, 225, 165};  // runways in use
 inline constexpr sf::Color kIls{40, 80, 120};
 inline constexpr sf::Color kGhost{150, 150, 170};  // real position of a seeded aircraft
+
+// UI scale: text, blips, bars and gaps are given in px at scale 1 and grow with it, so
+// the HUD stays readable on a large or high-DPI window. The scope's zoom is separate.
+inline float gUiScale = 1.f;
+inline float Px(float px)
+{
+    return px * gUiScale;
+}
+inline unsigned TextPx(unsigned px)
+{
+    return static_cast<unsigned>(std::lround(static_cast<float>(px) * gUiScale));
+}
+// Automatic scale for a window: 1 up to 720 px high, then in steps of 0.25, at most 3
+inline float AutoUiScale(float windowHeight)
+{
+    static constexpr float kBaseHeight = 720.f;
+    return std::clamp(std::round(windowHeight / kBaseHeight * 4.f) / 4.f, 1.f, 3.f);
+}
+
+// Bars (px at scale 1)
+inline constexpr float kTopBarPx = 28.f;      // score and strikes
+inline constexpr float kCommandBarPx = 24.f;  // command line, kBarMarginPx above the bottom
+inline constexpr float kBarMarginPx = 4.f;
 }  // namespace theme

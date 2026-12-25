@@ -27,7 +27,7 @@ std::uint8_t Alpha(float fraction)
 }
 }  // namespace
 
-EventCues::EventCues() : mBanner(UiFont(), "", 14) {}
+EventCues::EventCues() : mBanner(UiFont()) {}
 
 void EventCues::Add(const GameEvent& event, int strikes)
 {
@@ -63,9 +63,9 @@ void EventCues::Update(float dt, const ScreenTransform& transform, sf::Vector2f 
     mBannerTime = std::max(0.f, mBannerTime - dt);
 
     // Exits happen just past the screen edge: keep the cue where it can be seen
-    static constexpr float kMarginPx = 24.f;
-    static constexpr float kTopPx = 40.f;
-    static constexpr float kBottomPx = 60.f;
+    const float kMarginPx = theme::Px(24.f);
+    const float kTopPx = theme::Px(40.f);
+    const float kBottomPx = theme::Px(60.f);
     mRings.clear();
     mPopups.clear();
     for (const Cue& cue : mCues)
@@ -80,7 +80,7 @@ void EventCues::Update(float dt, const ScreenTransform& transform, sf::Vector2f 
             {
                 const float t = std::max(0.f, cue.age - lag) / (kRingSec - lag);
                 if (t <= 0.f || t >= 1.f) continue;
-                const float r = kRingStartPx + (kRingEndPx - kRingStartPx) * t;
+                const float r = theme::Px(kRingStartPx + (kRingEndPx - kRingStartPx) * t);
                 sf::Color c = kStrikeColor;
                 c.a = Alpha(1.f - t);
                 for (int i = 0; i < kRingSegments; ++i)
@@ -94,22 +94,23 @@ void EventCues::Update(float dt, const ScreenTransform& transform, sf::Vector2f 
             continue;
         }
         const float t = cue.age / kPopupSec;
-        sf::Text popup(UiFont(), "+" + std::to_string(cue.points), 15);
+        sf::Text popup(UiFont(), "+" + std::to_string(cue.points), theme::TextPx(15));
         sf::Color c = cue.points > 0 ? kPointsColor : kNoPointsColor;
         c.a = Alpha((1.f - t) * 2.f);  // full for the first half, then fades
         popup.setFillColor(c);
         popup.setOrigin(popup.getLocalBounds().getCenter());
-        popup.setPosition({p.x, p.y - 14.f - kPopupRisePx * t});
+        popup.setPosition({p.x, p.y - theme::Px(14.f + kPopupRisePx * t)});
         mPopups.push_back(popup);
     }
 
     // Banner: centred in the upper part of the scope, clear of the conflict alert
-    static constexpr float kBannerY = 76.f;
+    const float kBannerY = theme::Px(76.f);
+    mBanner.setCharacterSize(theme::TextPx(14));
     const sf::FloatRect bb = mBanner.getLocalBounds();
     mBanner.setOrigin({bb.position.x + bb.size.x / 2.f, bb.position.y});
     mBanner.setPosition({windowSize.x / 2.f, kBannerY});
-    mBannerBg.setSize({bb.size.x + 24.f, bb.size.y + 14.f});
-    mBannerBg.setOrigin({mBannerBg.getSize().x / 2.f, 7.f});
+    mBannerBg.setSize({bb.size.x + theme::Px(24.f), bb.size.y + theme::Px(14.f)});
+    mBannerBg.setOrigin({mBannerBg.getSize().x / 2.f, theme::Px(7.f)});
     mBannerBg.setPosition({windowSize.x / 2.f, kBannerY});
     const float fade = std::min(mBannerTime / 0.5f, 1.f);
     mBanner.setFillColor(theme::Alpha(theme::kAlertText, Alpha(fade)));

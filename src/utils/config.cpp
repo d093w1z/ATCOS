@@ -29,6 +29,7 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
     w.FPS = tbl["Window"]["FPS"].value_or(w.FPS);
     w.PositionX = tbl["Window"]["PositionX"].value_or(w.PositionX);
     w.PositionY = tbl["Window"]["PositionY"].value_or(w.PositionY);
+    w.UiScale = tbl["Window"]["UiScale"].value_or(w.UiScale);
 
     mSettings.Game.TimeScale = tbl["Game"]["TimeScale"].value_or(mSettings.Game.TimeScale);
     mSettings.Game.Airport = tbl["Game"]["Airport"].value_or(mSettings.Game.Airport);

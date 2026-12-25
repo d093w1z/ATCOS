@@ -25,7 +25,7 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
     const int numRings = static_cast<int>(farthestNM / kRingSpacingNM);
 
     // Labels on every ring, or every few when zoomed out so they don't crowd
-    static constexpr float kMinLabelGapPx = 36.f;
+    const float kMinLabelGapPx = theme::Px(36.f);
     static constexpr float kLabelBearingDeg = 45.f;
     static const sf::Color kLabelColor = theme::kMapLabel;
     const int labelEvery = std::max(
@@ -40,10 +40,10 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
             const float nm = kRingSpacingNM * static_cast<float>(i);
             sf::Text label(UiFont(),
                            std::to_string(static_cast<int>(nm)) + (i == labelEvery ? " NM" : ""),
-                           10);
+                           theme::TextPx(10));
             label.setFillColor(kLabelColor);
             label.setPosition(transform.ToScreen(HeadingVector(kLabelBearingDeg) * nm) +
-                              sf::Vector2f{3.f, -12.f});
+                              sf::Vector2f{theme::Px(3.f), -theme::Px(12.f)});
             mRingLabels.push_back(label);
         }
         const float r = kRingSpacingNM * static_cast<float>(i) * transform.pxPerNM;
@@ -57,7 +57,7 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
     }
 
     // Subtle crosshair on the aerodrome
-    static constexpr float kCrossLen = 10.f;
+    const float kCrossLen = theme::Px(10.f);
     static const sf::Color kCrossColor = theme::Alpha(theme::kMapLine, 120);
     mCrosshair[0] = {{center.x - kCrossLen, center.y}, kCrossColor};
     mCrosshair[1] = {{center.x + kCrossLen, center.y}, kCrossColor};

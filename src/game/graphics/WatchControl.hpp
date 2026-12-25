@@ -57,5 +57,6 @@ class WatchControl
     std::shared_ptr<sf::Text> mAttributionText;  // bottom-left: data source (licence terms)
 
     void RebuildScope();  // static layers, after a zoom
+    void LayOutHud();     // status line and data credit, after a resize
     [[nodiscard]] std::string StatusLine(std::size_t aircraft, bool& healthy) const;
 };
