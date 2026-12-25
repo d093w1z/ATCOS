@@ -72,6 +72,7 @@ OurAirports CSVs with [`tools/make_airports.py`](tools/make_airports.py).
 | Input | Action |
 |---|---|
 | Click aircraft | Select |
+| `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
 | Drag from aircraft / right-click | Turn to that heading |
 | Arrow keys | Adjust heading / speed of the selected aircraft (while the command line is empty) |
 | Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |

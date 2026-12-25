@@ -115,6 +115,20 @@ void RadarControl::Select(const SquawkCode& squawk)
         mCommandInput->SetTarget(Simulation::DisplayName(squawk, *ac));
 }
 
+void RadarControl::CycleSelection(int step)
+{
+    const auto& aircraft = mSim.GetAircraft();
+    if (aircraft.empty()) return;
+    auto it = mSelected ? aircraft.find(*mSelected) : aircraft.end();
+    if (step > 0)
+        it = (it == aircraft.end() || std::next(it) == aircraft.end()) ? aircraft.begin()
+                                                                       : std::next(it);
+    else
+        it = (it == aircraft.end() || it == aircraft.begin()) ? std::prev(aircraft.end())
+                                                              : std::prev(it);
+    Select(it->first);
+}
+
 void RadarControl::Deselect()
 {
     mSelected.reset();
@@ -339,6 +353,14 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
     // Block all game-play input during game over (R and F1 handled above)
     if (IsGameOver()) return;
+
+    // Tab / Shift+Tab with nothing typed: select the next / previous aircraft
+    if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
+        kp && kp->code == sf::Keyboard::Key::Tab && !mCommandInput->HasText())
+    {
+        CycleSelection(kp->shift ? -1 : 1);
+        return;
+    }
 
     // Escape with nothing typed deselects (with text, the command line clears it)
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
