@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include <optional>
 #include <string>
 
 struct Settings
@@ -9,8 +10,9 @@ struct Settings
         unsigned int Height = 500;
         unsigned int Width = 600;
         unsigned int FPS = 144;
-        int PositionX = 0;
-        int PositionY = 0;
+        // Where to put the window; unset = centred on the screen
+        std::optional<int> PositionX;
+        std::optional<int> PositionY;
         float UiScale = 0.f;  // text and HUD size; 0 = from the window height
         std::string Title = "ATCOS Game";
     } Window;

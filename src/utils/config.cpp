@@ -27,8 +27,8 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
     w.Height = tbl["Window"]["Height"].value_or(w.Height);
     w.Width = tbl["Window"]["Width"].value_or(w.Width);
     w.FPS = tbl["Window"]["FPS"].value_or(w.FPS);
-    w.PositionX = tbl["Window"]["PositionX"].value_or(w.PositionX);
-    w.PositionY = tbl["Window"]["PositionY"].value_or(w.PositionY);
+    if (auto x = tbl["Window"]["PositionX"].value<int>()) w.PositionX = x;
+    if (auto y = tbl["Window"]["PositionY"].value<int>()) w.PositionY = y;
     w.UiScale = tbl["Window"]["UiScale"].value_or(w.UiScale);
 
     mSettings.Game.TimeScale = tbl["Game"]["TimeScale"].value_or(mSettings.Game.TimeScale);

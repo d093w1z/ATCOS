@@ -3,6 +3,7 @@ Title = "ATCOS"
 Height = 500
 Width = 600
 FPS = 144
+# PositionX / PositionY: where to put the window (pixels); unset = centred on the screen
 # Size of text and HUD. 0 = automatic: 1 up to 720 px high, larger in bigger windows
 UiScale = 0
 

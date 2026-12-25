@@ -228,7 +228,8 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     // Small enough for a laptop split screen, big enough for the HUD and data blocks
     static constexpr sf::Vector2u kMinWindowSize{480, 360};
     mWindow.setMinimumSize(kMinWindowSize);
-    mWindow.setPosition(sf::Vector2i({settings.Window.PositionX, settings.Window.PositionY}));
+    if (settings.Window.PositionX && settings.Window.PositionY)
+        mWindow.setPosition({*settings.Window.PositionX, *settings.Window.PositionY});
     SetUiScale(static_cast<float>(settings.Window.Height));
 
     mRenderEngine = std::make_shared<RenderEngine>();
