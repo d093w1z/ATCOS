@@ -2,6 +2,7 @@
 #include "UiFont.hpp"
 
 #include <algorithm>
+#include <iomanip>
 #include <sstream>
 
 static const char* kHelpContent =
@@ -37,6 +38,8 @@ static constexpr float kTimerBarH = 8.f;
 GameOverlay::GameOverlay()
     : mScoreText(UiFont()),
       mStrikeText(UiFont()),
+      mStatsText(UiFont()),
+      mClockText(UiFont()),
       mAlertText(UiFont()),
       mGameOverText(UiFont()),
       mHelpText(UiFont()),
@@ -62,13 +65,20 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     mStrikeText.setCharacterSize(13);
     mStrikeText.setFillColor(sf::Color{0, 210, 120});
 
-    // Conflict alert — top centre
+    // Secondary figures, quieter than the score and strikes
+    for (sf::Text* t : {&mStatsText, &mClockText})
+    {
+        t->setCharacterSize(12);
+        t->setFillColor(sf::Color{140, 175, 155});
+    }
+
+    // Conflict alert — centred just under the top bar, the countdown under it
     mAlertText.setCharacterSize(13);
     mAlertText.setFillColor(sf::Color{255, 70, 70});
     mAlertText.setString("!! SEPARATION VIOLATION !!");
     {
         sf::FloatRect ar = mAlertText.getLocalBounds();
-        mAlertText.setPosition({(windowSize.x - ar.size.x) / 2.f, 7.f});
+        mAlertText.setPosition({(windowSize.x - ar.size.x) / 2.f, 33.f});
     }
 
     // Conflict timer bar — just below top bar when active
@@ -110,7 +120,7 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     mInitialized = true;
 }
 
-void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
+void GameOverlay::Update(const GameSession& session, bool hasConflict, float timeScale, float dt)
 {
     if (!mInitialized) return;
 
@@ -123,10 +133,28 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
     mStrikeText.setString(strikeStr);
     mStrikeText.setFillColor(session.strikes > 0 ? sf::Color{255, 100, 100}
                                                   : sf::Color{0, 210, 120});
-    {
-        sf::FloatRect sr = mStrikeText.getLocalBounds();
-        mStrikeText.setPosition({mWindowSize.x - sr.size.x - 10.f, 7.f});
-    }
+    const sf::FloatRect sr = mStrikeText.getLocalBounds();
+    mStrikeText.setPosition({mWindowSize.x - sr.size.x - 10.f, 7.f});
+
+    // After the score: what has been handled so far
+    static constexpr float kGapPx = 18.f;
+    const auto& st = session.stats;
+    mStatsText.setString(std::to_string(st.landed) + " landed  " +
+                         std::to_string(st.cleanExits + st.offClearanceExits) + " exited");
+    mStatsText.setPosition(
+        {mScoreText.getPosition().x + mScoreText.getLocalBounds().size.x + kGapPx, 8.f});
+
+    // Before the strikes: game clock (h:mm:ss) and how fast it runs
+    const int secs = static_cast<int>(session.simSeconds);
+    std::ostringstream clock;
+    clock << secs / 3600 << ':' << std::setw(2) << std::setfill('0') << secs / 60 % 60 << ':'
+          << std::setw(2) << secs % 60 << "  x" << timeScale;
+    mClockText.setString(clock.str());
+    mClockText.setPosition(
+        {mStrikeText.getPosition().x - mClockText.getLocalBounds().size.x - kGapPx, 8.f});
+    // In a narrow window the counts give way to the clock
+    mStatsFit = mStatsText.getPosition().x + mStatsText.getLocalBounds().size.x + kGapPx <=
+                mClockText.getPosition().x;
 
     // Alert flashing
     if (hasConflict)
@@ -151,7 +179,7 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
         const float pct =
             std::min(session.conflictTimer / GameSession::ConflictStrikeThreshold, 1.f);
         const float barX = (mWindowSize.x - kTimerBarW) / 2.f;
-        const float barY = 30.f;
+        const float barY = 52.f;
 
         mConflictTimerBg.setPosition({barX, barY});
         mConflictTimerFill.setSize({kTimerBarW * pct, kTimerBarH});
@@ -197,6 +225,8 @@ void GameOverlay::draw(sf::RenderTarget& target, sf::RenderStates states) const
     target.draw(mTopBar, states);
     target.draw(mScoreText, states);
     target.draw(mStrikeText, states);
+    if (mStatsFit) target.draw(mStatsText, states);
+    target.draw(mClockText, states);
 
     // The alert text flashes; the countdown under it stays put, so it can be read
     if (mAlertVisible) target.draw(mAlertText, states);

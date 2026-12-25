@@ -209,7 +209,7 @@ void RadarControl::Update(float dt)
     if (mSeed) mRenderEngine->AddDrawables(mAttributionText);
     mRenderEngine->AddDrawables(mGameOverlay);
 
-    mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict(), dt);
+    mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict(), mSim.GetTimeScale(), dt);
 }
 
 void RadarControl::SyncShapes()

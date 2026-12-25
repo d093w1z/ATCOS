@@ -8,12 +8,14 @@ class GameOverlay : public sf::Drawable
    public:
     GameOverlay();
     void Initialize(sf::Vector2f windowSize);
-    void Update(const GameSession& session, bool hasConflict, float dt);
+    void Update(const GameSession& session, bool hasConflict, float timeScale, float dt);
     void ToggleHelp();
 
    private:
     sf::Text mScoreText;
     sf::Text mStrikeText;
+    sf::Text mStatsText;  // landed / exits, after the score
+    sf::Text mClockText;  // game clock and time scale, before the strikes
     sf::Text mAlertText;
     sf::Text mGameOverText;
     sf::Text mHelpText;
@@ -28,6 +30,7 @@ class GameOverlay : public sf::Drawable
     float mAlertFlashTimer = 0.f;
     bool mAlertVisible = false;
     bool mTimerVisible = false;
+    bool mStatsFit = true;
     bool mShowGameOver = false;
     bool mHelpVisible = true;  // shown at game start
     bool mInitialized = false;
