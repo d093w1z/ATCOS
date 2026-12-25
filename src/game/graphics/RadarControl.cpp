@@ -389,17 +389,27 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
         if (mb->button == sf::Mouse::Button::Left)
         {
-            // Click an aircraft to select it (and start a heading drag); empty space deselects
-            const auto hit = std::find_if(mShapes.begin(), mShapes.end(), [&](const auto& entry)
-                                          { return entry.second->ContainsPoint(clickPos); });
-            if (hit == mShapes.end())
-                Deselect();
-            else
+            // Click an aircraft to select it and start a heading drag, or its data block
+            // to just select it; empty space deselects
+            const auto findHit = [&](auto contains)
             {
-                Select(hit->first);
+                return std::find_if(mShapes.begin(), mShapes.end(),
+                                    [&](const auto& entry) { return contains(*entry.second); });
+            };
+            const auto blip =
+                findHit([&](const AircraftShape& s) { return s.ContainsPoint(clickPos); });
+            const auto block =
+                findHit([&](const AircraftShape& s) { return s.BlockContains(clickPos); });
+            if (blip != mShapes.end())
+            {
+                Select(blip->first);
                 mDragging = true;
                 mDragScreenPos = clickPos;
             }
+            else if (block != mShapes.end())
+                Select(block->first);
+            else
+                Deselect();
         }
 
         // Right-click: turn the selected aircraft toward the cursor

@@ -32,7 +32,8 @@ class AircraftShape : public sf::Drawable
     void Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform);
     void Sync(const Aircraft& aircraft, Highlight highlight, const ScreenTransform& transform);
 
-    [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;
+    [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;  // the blip
+    [[nodiscard]] bool BlockContains(const sf::Vector2f& point) const;  // the data block
 
     [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft);
 
