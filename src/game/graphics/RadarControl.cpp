@@ -5,6 +5,7 @@
 #include <SFML/Window/Mouse.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <utility>
 
@@ -19,11 +20,15 @@ RadarControl::RadarControl()
       mRadarBackground(std::make_shared<RadarBackground>()),
       mAirspaceShape(std::make_shared<AirspaceShape>()),
       mHeadingDragLine(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines, 2)),
+      mDragLabel(std::make_shared<sf::Text>(UiFont(), "", 13)),
       mPredictivePath(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10)),
       mEventCues(std::make_shared<EventCues>())
 {
+    mDragLabel->setFillColor(sf::Color::Cyan);
+    mDragLabel->setOutlineColor({8, 12, 20});
+    mDragLabel->setOutlineThickness(2.f);
     ATCOS_INFO("Radar Initialized!");
 }
 
@@ -238,6 +243,15 @@ void RadarControl::Update(float dt)
             (*mHeadingDragLine)[0] = {mTransform.ToScreen(selected->GetPosition()), sf::Color::Cyan};
             (*mHeadingDragLine)[1] = {mDragScreenPos, sf::Color{0, 255, 255, 80}};
             mRenderEngine->AddDrawables(mHeadingDragLine);
+            if (const auto heading = DragHeading(*selected))
+            {
+                // The heading it will get, just past the cursor
+                char text[8];
+                std::snprintf(text, sizeof text, "%03d", *heading == 0 ? 360 : *heading);
+                mDragLabel->setString(text);
+                mDragLabel->setPosition(mDragScreenPos + sf::Vector2f{12.f, -18.f});
+                mRenderEngine->AddDrawables(mDragLabel);
+            }
         }
     }
     mRenderEngine->AddDrawables(mCommandInput);
@@ -436,16 +450,20 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         {
             mDragging = false;
             if (Aircraft* ac = Selected())
-            {
-                // Only apply if dragged far enough (on screen) to be intentional
-                static constexpr float kMinDragPx = 15.f;
-                const sf::Vector2f from = mTransform.ToScreen(ac->GetPosition());
-                if (std::hypot(mDragScreenPos.x - from.x, mDragScreenPos.y - from.y) > kMinDragPx)
-                    ac->AssignHeading(
-                        BearingDeg(ac->GetPosition(), mTransform.ToWorld(mDragScreenPos)));
-            }
+                if (const auto heading = DragHeading(*ac)) ac->AssignHeading(*heading);
         }
     }
+}
+
+std::optional<int> RadarControl::DragHeading(const Aircraft& aircraft) const
+{
+    // Only once dragged far enough from the blip to be intentional
+    static constexpr float kMinDragPx = 15.f;
+    const sf::Vector2f from = mTransform.ToScreen(aircraft.GetPosition());
+    if (std::hypot(mDragScreenPos.x - from.x, mDragScreenPos.y - from.y) <= kMinDragPx)
+        return std::nullopt;
+    const float bearing = BearingDeg(aircraft.GetPosition(), mTransform.ToWorld(mDragScreenPos));
+    return static_cast<int>(std::lround(bearing)) % 360;
 }
 
 void RadarControl::UpdateHeldKeys(float dt)

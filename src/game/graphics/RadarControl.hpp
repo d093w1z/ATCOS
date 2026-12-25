@@ -64,6 +64,9 @@ class RadarControl
     bool mSwallowRestartChar = false;
     sf::Vector2f mDragScreenPos;
     std::shared_ptr<sf::VertexArray> mHeadingDragLine;
+    std::shared_ptr<sf::Text> mDragLabel;  // the heading the drag will set
+    // That heading, once the drag is long enough to count
+    [[nodiscard]] std::optional<int> DragHeading(const Aircraft& aircraft) const;
 
     // Predictive path trace for the selected aircraft
     std::shared_ptr<sf::VertexArray> mPredictivePath;
