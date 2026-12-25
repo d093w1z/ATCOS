@@ -170,8 +170,14 @@ void RadarControl::UpdateSeed(float dt)
 
 void RadarControl::Update(float dt)
 {
-    mSim.Update(dt);
-    if (mSeed) UpdateSeed(dt);
+    // Paused, or reading the help: everything stands still, but commands still work, so
+    // the next moves can be planned
+    const bool paused = IsPaused();
+    if (!paused)
+    {
+        mSim.Update(dt);
+        if (mSeed) UpdateSeed(dt);
+    }
     if (mSelected && !Selected()) Deselect();  // landed, exited or handed off
 
     mCommandInput->Update(dt);
@@ -212,7 +218,8 @@ void RadarControl::Update(float dt)
     if (mSeed) mRenderEngine->AddDrawables(mAttributionText);
     mRenderEngine->AddDrawables(mGameOverlay);
 
-    mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict(), mSim.GetTimeScale(), dt);
+    mGameOverlay->SetPaused(mPaused && !mGameOverlay->IsHelpVisible());
+    mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict() && !paused, mSim.GetTimeScale(), dt);
 }
 
 void RadarControl::SyncShapes()
@@ -300,6 +307,12 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         if (kp->code == sf::Keyboard::Key::F1)
         {
             mGameOverlay->ToggleHelp();
+            return;
+        }
+        // F2 (or Pause): letters and Space belong to the command line
+        if (kp->code == sf::Keyboard::Key::F2 || kp->code == sf::Keyboard::Key::Pause)
+        {
+            mPaused = !mPaused;
             return;
         }
         // R restarts only on the game-over screen; during play it is ordinary text
@@ -398,6 +411,11 @@ void RadarControl::UpdateHeldKeys(float dt)
         (isKeyPressed(Key::Up) ? 1.f : 0.f) - (isKeyPressed(Key::Down) ? 1.f : 0.f);
     if (accel != 0.f)
         ac->SetTargetSpeed(ac->GetTargetSpeed() + accel * kSpeedRateKtPerSec * dt);
+}
+
+bool RadarControl::IsPaused() const
+{
+    return mPaused || mGameOverlay->IsHelpVisible();
 }
 
 bool RadarControl::IsGameOver() const

@@ -79,6 +79,8 @@ class RadarControl
     [[nodiscard]] Aircraft* Selected();
     void Deselect();
     void SyncShapes();
+    [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open
+    bool mPaused = false;
     void RebuildScope();  // static layers, after a zoom
     void LayOutHud();     // command line, overlay, attribution: after a resize
     void DrawPredictivePath(const Aircraft& aircraft);

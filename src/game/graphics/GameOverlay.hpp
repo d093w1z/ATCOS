@@ -10,6 +10,14 @@ class GameOverlay : public sf::Drawable
     void Initialize(sf::Vector2f windowSize);
     void Update(const GameSession& session, bool hasConflict, float timeScale, float dt);
     void ToggleHelp();
+    [[nodiscard]] bool IsHelpVisible() const
+    {
+        return mHelpVisible;
+    }
+    void SetPaused(bool paused)
+    {
+        mPaused = paused;
+    }
 
    private:
     sf::Text mScoreText;
@@ -20,6 +28,8 @@ class GameOverlay : public sf::Drawable
     sf::Text mGameOverText;
     sf::Text mHelpText;
     sf::Text mConflictTimerLabel;
+    sf::Text mPausedText;
+    sf::RectangleShape mPausedBg;
 
     sf::RectangleShape mTopBar;           // dark header bar
     sf::RectangleShape mHelpBg;
@@ -31,6 +41,7 @@ class GameOverlay : public sf::Drawable
     bool mAlertVisible = false;
     bool mTimerVisible = false;
     bool mStatsFit = true;
+    bool mPaused = false;
     bool mShowGameOver = false;
     bool mHelpVisible = true;  // shown at game start
     bool mInitialized = false;

@@ -30,7 +30,7 @@ static const char* kHelpContent =
     "  Separation 3nm / 1000ft; 5s loss = strike\n"
     "  3 strikes = GAME OVER\n"
     "\n"
-    "  F1: Toggle help   R: Restart (game over)";
+    "  F1: Help (pauses)  F2: Pause  R: Restart";
 
 static constexpr float kTimerBarW = 120.f;
 static constexpr float kTimerBarH = 8.f;
@@ -43,7 +43,8 @@ GameOverlay::GameOverlay()
       mAlertText(UiFont()),
       mGameOverText(UiFont()),
       mHelpText(UiFont()),
-      mConflictTimerLabel(UiFont())
+      mConflictTimerLabel(UiFont()),
+      mPausedText(UiFont(), "PAUSED   F2 to resume", 13)
 {
 }
 
@@ -80,6 +81,16 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
         sf::FloatRect ar = mAlertText.getLocalBounds();
         mAlertText.setPosition({(windowSize.x - ar.size.x) / 2.f, 33.f});
     }
+
+    // Paused: where the conflict alert would be (nothing moves while paused)
+    mPausedText.setFillColor(sf::Color{230, 200, 90});
+    const sf::FloatRect pb = mPausedText.getLocalBounds();
+    mPausedText.setPosition({(windowSize.x - pb.size.x) / 2.f, 33.f});
+    mPausedBg.setSize({pb.size.x + 20.f, pb.size.y + 12.f});
+    mPausedBg.setPosition(mPausedText.getPosition() + pb.position - sf::Vector2f{10.f, 6.f});
+    mPausedBg.setFillColor(sf::Color{20, 18, 8, 225});
+    mPausedBg.setOutlineColor(sf::Color{230, 200, 90, 160});
+    mPausedBg.setOutlineThickness(1.f);
 
     // Conflict timer bar — just below top bar when active
     mConflictTimerBg.setSize({kTimerBarW, kTimerBarH});
@@ -230,6 +241,11 @@ void GameOverlay::draw(sf::RenderTarget& target, sf::RenderStates states) const
 
     // The alert text flashes; the countdown under it stays put, so it can be read
     if (mAlertVisible) target.draw(mAlertText, states);
+    if (mPaused)
+    {
+        target.draw(mPausedBg, states);
+        target.draw(mPausedText, states);
+    }
     if (mTimerVisible)
     {
         target.draw(mConflictTimerBg, states);
