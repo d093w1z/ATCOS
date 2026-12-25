@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <memory>
 #include <optional>
 #include <tracy/Tracy.hpp>
@@ -29,6 +30,46 @@ constexpr const char* kDefaultReplay = "assets/replays/egll-sample.txt";
 constexpr const char* kLocalConfig = "GameConfiguration.local.toml";
 constexpr const char* kAirportDb = "assets/airports.txt";
 
+constexpr const char* kUsage =
+    "Usage: ATCOS [options]\n"
+    "\n"
+    "With no options, plays the game ([Game] in GameConfiguration.toml).\n"
+    "\n"
+    "  --watch [file]   watch recorded real traffic (default: the bundled Heathrow sample)\n"
+    "  --speed N        replay speed for --watch (default 1)\n"
+    "  --live           watch live traffic ([Live] in GameConfiguration.toml)\n"
+    "  --record file    with --live: save the traffic to a file --watch can replay\n"
+    "  --game           with --watch or --live: play the game with that traffic\n"
+    "  --help           show this help\n";
+
+// Prints the problem and the usage, and ends the program
+[[noreturn]] void UsageError(const std::string& problem)
+{
+    std::cerr << "ATCOS: " << problem << "\n\n" << kUsage;
+    std::exit(EXIT_FAILURE);
+}
+
+// Something asked for on the command line can't be done: say why and end the program,
+// rather than quietly starting something else
+[[noreturn]] void Fail(const std::string& problem)
+{
+    ATCOS_ERROR("{}", problem);
+    std::cerr << "ATCOS: " << problem << "\n";
+    std::exit(EXIT_FAILURE);
+}
+
+// The folder the executable is in: config and assets live next to it
+std::filesystem::path ExecutableDir(const std::string& exe)
+{
+    std::error_code ec;
+#ifdef __linux__
+    // argv[0] is just "ATCOS" when started through PATH
+    if (auto self = std::filesystem::canonical("/proc/self/exe", ec); !ec)
+        return self.parent_path();
+#endif
+    return std::filesystem::absolute(exe, ec).parent_path();
+}
+
 std::optional<AirportRecord> LookupAirport(const std::string& icao)
 {
     if (icao.empty()) return std::nullopt;
@@ -38,17 +79,13 @@ std::optional<AirportRecord> LookupAirport(const std::string& icao)
     return airport;
 }
 
-std::optional<ReplaySource> LoadReplay(const std::string& path)
+ReplaySource LoadReplay(const std::string& path)
 {
     std::ifstream file(path);
-    if (!file)
-    {
-        ATCOS_ERROR("Cannot open replay '{}'", path);
-        return std::nullopt;
-    }
+    if (!file) Fail("cannot open recording '" + path + "'");
     auto replay = ReplaySource::Load(file);
-    if (!replay) ATCOS_ERROR("'{}' is not an ATCOS traffic file (no '# ref' header)", path);
-    return replay;
+    if (!replay) Fail("'" + path + "' is not an ATCOS traffic file (no '# ref' header)");
+    return std::move(*replay);
 }
 }  // namespace
 
@@ -58,24 +95,9 @@ void ATCOSApp::SetUiScale(float windowHeight)
     theme::gUiScale = configured > 0.f ? configured : theme::AutoUiScale(windowHeight);
 }
 
-ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
+ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
 {
     Log::Init();
-    ATCOS_INFO("Game Starting Up");
-
-    mConfig.parseFile("GameConfiguration.toml");
-    // Untracked per-user overrides (e.g. a private location for --live)
-    if (std::filesystem::exists(kLocalConfig)) mConfig.parseFile(kLocalConfig);
-    Settings& settings = mConfig.GetSettings();
-
-    mWindow = sf::RenderWindow(sf::VideoMode({settings.Window.Width, settings.Window.Height}),
-                               settings.Window.Title, sf::Style::Default);
-    mWindow.setFramerateLimit(settings.Window.FPS);
-    // Small enough for a laptop split screen, big enough for the HUD and data blocks
-    static constexpr sf::Vector2u kMinWindowSize{480, 360};
-    mWindow.setMinimumSize(kMinWindowSize);
-    mWindow.setPosition(sf::Vector2i({settings.Window.PositionX, settings.Window.PositionY}));
-    SetUiScale(static_cast<float>(settings.Window.Height));
 
     std::optional<std::string> watchFile;
     std::optional<std::string> recordFile;
@@ -84,28 +106,65 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     float speed = 1.f;
     for (std::size_t i = 0; i < args.size(); ++i)
     {
+        const std::string& arg = args[i];
         const bool hasValue = i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0;
-        if (args[i] == "--watch")
-            watchFile = hasValue ? args[++i] : kDefaultReplay;
-        else if (args[i] == "--live")
+        if (arg == "--help" || arg == "-h")
+        {
+            std::cout << kUsage;
+            std::exit(EXIT_SUCCESS);
+        }
+        if (arg == "--watch")
+            watchFile = hasValue ? std::filesystem::absolute(args[++i]).string() : kDefaultReplay;
+        else if (arg == "--live")
             live = true;
-        else if (args[i] == "--game")
+        else if (arg == "--game")
             game = true;
-        else if (args[i] == "--record" && hasValue)
-            recordFile = args[++i];
-        else if (args[i] == "--speed" && hasValue)
-            speed = std::max(0.f, std::strtof(args[++i].c_str(), nullptr));
+        else if (arg == "--record" || arg == "--speed")
+        {
+            if (!hasValue) UsageError(arg + " needs a value");
+            const std::string& value = args[++i];
+            if (arg == "--record")
+                recordFile = std::filesystem::absolute(value).string();
+            else
+            {
+                char* end = nullptr;
+                speed = std::strtof(value.c_str(), &end);
+                if (*end != '\0' || !(speed > 0.f)) UsageError("--speed needs a number above 0");
+            }
+        }
         else
-            ATCOS_WARN("Ignoring argument '{}'", args[i]);
+            UsageError("unknown option '" + arg + "'");
     }
+    if (live && watchFile) UsageError("use --watch or --live, not both");
+    if (recordFile && !live) UsageError("--record only works with --live");
+    ATCOS_INFO("Game Starting Up");  // after the arguments: --help prints only the usage
+
+    // Config, assets and recordings are found next to the executable, wherever it is
+    // started from (file arguments above were made absolute first)
+    std::error_code cdError;
+    std::filesystem::current_path(ExecutableDir(exe), cdError);
+    if (cdError) ATCOS_WARN("Cannot change to the executable's folder: {}", cdError.message());
+
+    mConfig.parseFile("GameConfiguration.toml");
+    // Untracked per-user overrides (e.g. a private location for --live)
+    if (std::filesystem::exists(kLocalConfig)) mConfig.parseFile(kLocalConfig);
+    Settings& settings = mConfig.GetSettings();
 
     // Real traffic, if asked for: a live feed or a recording
     std::unique_ptr<TrafficSource> source;
     std::optional<AirportRecord> sourceAirport;  // the airport the traffic is centred on
     if (live)
     {
+#ifndef ATCOS_HAS_CURL
+        Fail(
+            "--live needs HTTP support, and this build has none: install the libcurl "
+            "development package (libcurl4-openssl-dev) and rebuild");
+#endif
         const auto& cfg = settings.Live;
         sourceAirport = LookupAirport(cfg.Airport);
+        if (!cfg.Airport.empty() && !sourceAirport)
+            Fail("[Live] Airport '" + cfg.Airport + "' is not in " + kAirportDb +
+                 " (or set Airport = \"\" and give Latitude/Longitude)");
         const GeoPoint centre =
             sourceAirport ? sourceAirport->reference : GeoPoint{cfg.Latitude, cfg.Longitude};
         const std::string name = sourceAirport ? sourceAirport->icao : cfg.Name;
@@ -127,18 +186,25 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
                                                      provider->attribution);
         }
         else
-            ATCOS_ERROR("Unknown [Live] Provider '{}' (use adsb.lol, adsb.fi or opensky)",
-                        cfg.Provider);
+            Fail("unknown [Live] Provider '" + cfg.Provider +
+                 "' (use adsb.lol, adsb.fi or opensky)");
     }
     else if (watchFile)
     {
-        if (auto replay = LoadReplay(*watchFile))
-        {
-            ATCOS_INFO("Replay: {} ({:.0f} s)", replay->Name(), replay->Duration());
-            sourceAirport = LookupAirport(replay->Name());  // draws runways if known
-            source = std::make_unique<TrafficSource>(std::move(*replay), speed);
-        }
+        ReplaySource replay = LoadReplay(*watchFile);
+        ATCOS_INFO("Replay: {} ({:.0f} s)", replay.Name(), replay.Duration());
+        sourceAirport = LookupAirport(replay.Name());  // draws runways if known
+        source = std::make_unique<TrafficSource>(std::move(replay), speed);
     }
+
+    mWindow = sf::RenderWindow(sf::VideoMode({settings.Window.Width, settings.Window.Height}),
+                               settings.Window.Title, sf::Style::Default);
+    mWindow.setFramerateLimit(settings.Window.FPS);
+    // Small enough for a laptop split screen, big enough for the HUD and data blocks
+    static constexpr sf::Vector2u kMinWindowSize{480, 360};
+    mWindow.setMinimumSize(kMinWindowSize);
+    mWindow.setPosition(sf::Vector2i({settings.Window.PositionX, settings.Window.PositionY}));
+    SetUiScale(static_cast<float>(settings.Window.Height));
 
     mRenderEngine = std::make_shared<RenderEngine>();
     const sf::Vector2u windowSize{settings.Window.Width, settings.Window.Height};
