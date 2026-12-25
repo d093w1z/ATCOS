@@ -77,6 +77,8 @@ OurAirports CSVs with [`tools/make_airports.py`](tools/make_airports.py).
 | Arrow keys | Adjust heading / speed of the selected aircraft (while the command line is empty) |
 | Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |
 | Mouse wheel | Zoom around the cursor |
+| Middle-drag / `Shift`+drag | Pan the scope (watch mode too) |
+| `Home` | Back to the whole sector (with nothing typed) |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
 | `R` (game over) | Restart |

@@ -34,6 +34,17 @@ struct ScreenTransform
         origin += anchor - moved;
     }
 
+    // Show all of `area` (world NM) in a window of `size` px, centred
+    void Fit(const Rect& area, sf::Vector2f size)
+    {
+        pxPerNM =
+            std::clamp(std::min(size.x / (area.maxX - area.minX), size.y / (area.maxY - area.minY)),
+                       kMinPxPerNM, kMaxPxPerNM);
+        origin = {0.f, 0.f};
+        origin =
+            size / 2.f - ToScreen({(area.minX + area.maxX) / 2.f, (area.minY + area.maxY) / 2.f});
+    }
+
     // The window changed size: keep the world point at the centre in the centre, and
     // scale so the area that was in view still is (by the smaller of the two ratios)
     void Resize(sf::Vector2f oldSize, sf::Vector2f newSize)

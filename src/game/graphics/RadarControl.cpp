@@ -374,13 +374,18 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     // steer); otherwise UpdateHeldKeys steers the selected aircraft with them
     mCommandInput->HandleEvent(event, mCommandInput->HasText() || !Selected());
 
-    // Mouse wheel: zoom about the cursor
-    if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>())
+    // Zoom and pan; Home (with nothing typed) shows the whole sector again
+    if (mNavigation.HandleEvent(*event, window, mTransform))
     {
-        static constexpr float kZoomStep = 1.15f;
-        mTransform.ZoomAt(window.mapPixelToCoords(wheel->position),
-                          std::pow(kZoomStep, wheel->delta));
         RebuildScope();
+        return;
+    }
+    if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
+        kp && kp->code == sf::Keyboard::Key::Home && !mCommandInput->HasText())
+    {
+        mTransform.Fit(mSim.GetSector(), mWindowSize);
+        RebuildScope();
+        return;
     }
 
     if (const auto* mb = event->getIf<sf::Event::MouseButtonPressed>())

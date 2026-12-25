@@ -10,6 +10,7 @@
 #include "AirspaceShape.hpp"
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
+#include "ScopeNavigation.hpp"
 #include "ScreenTransform.hpp"
 #include "core/feed.hpp"
 #include "core/traffic.hpp"
@@ -44,6 +45,7 @@ class WatchControl
     std::string mNotice;      // last recording message, shown in the status line
 
     ScreenTransform mTransform;
+    ScopeNavigation mNavigation;
     sf::Vector2f mWindowSize;
     std::map<std::string, std::shared_ptr<AircraftShape>> mShapes;  // by icao24
 

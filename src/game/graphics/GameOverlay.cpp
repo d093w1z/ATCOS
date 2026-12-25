@@ -36,6 +36,7 @@ std::string BuildHelp(const Airspace& airspace, bool callsigns)
     h += row("  Right-click", 23, "Point to heading");
     h += row("  Arrows (hold)", 23, "Turn / speed");
     h += row("  Mouse wheel", 23, "Zoom");
+    h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
     h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
     h += "    (selecting an aircraft types its name)\n";
     h += row("    1234 HDG 270", 20, "set heading");

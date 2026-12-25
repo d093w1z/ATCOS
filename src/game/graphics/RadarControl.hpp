@@ -12,6 +12,7 @@
 #include "GameOverlay.hpp"
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
+#include "ScopeNavigation.hpp"
 #include "ScreenTransform.hpp"
 #include "core/feed.hpp"
 #include "core/simulation.hpp"
@@ -47,6 +48,7 @@ class RadarControl
    private:
     Simulation mSim;
     ScreenTransform mTransform;
+    ScopeNavigation mNavigation;
     sf::Vector2f mWindowSize;
     std::map<SquawkCode, std::shared_ptr<AircraftShape>> mShapes;
     std::optional<SquawkCode> mSelected;
