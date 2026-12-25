@@ -1,6 +1,7 @@
 #pragma once
 #include <SFML/Graphics.hpp>
 
+#include "core/airspace.hpp"
 #include "core/game_session.hpp"
 
 class GameOverlay : public sf::Drawable
@@ -10,6 +11,8 @@ class GameOverlay : public sf::Drawable
     void Initialize(sf::Vector2f windowSize);
     void Update(const GameSession& session, bool hasConflict, float timeScale, float dt);
     void ToggleHelp();
+    // Fill the help with this game's fixes and runways (and callsign use, if any)
+    void SetHelp(const Airspace& airspace, bool callsigns);
     [[nodiscard]] bool IsHelpVisible() const
     {
         return mHelpVisible;
@@ -46,5 +49,6 @@ class GameOverlay : public sf::Drawable
     bool mHelpVisible = true;  // shown at game start
     bool mInitialized = false;
 
+    void LayOutHelp();
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };

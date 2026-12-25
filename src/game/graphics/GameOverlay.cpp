@@ -4,33 +4,60 @@
 #include <algorithm>
 #include <iomanip>
 #include <sstream>
+#include <string>
 
-static const char* kHelpContent =
-    "  HOW TO PLAY\n"
-    "  ----------------------------------------\n"
-    "\n"
-    "  Click aircraft       Select\n"
-    "  Drag from aircraft   Set heading\n"
-    "  Right-click          Point to heading\n"
-    "  Left/Right (hold)    Turn\n"
-    "  Up/Down (hold)       Adjust speed\n"
-    "  Mouse wheel          Zoom\n"
-    "\n"
-    "  TYPE COMMANDS + Enter (Up: previous):\n"
-    "    1234 HDG 270    set heading\n"
-    "    1234 SPD 220    set speed (knots)\n"
-    "    1234 FL 090     set altitude (FL)\n"
-    "    1234 DCT ALPHA  fly direct to fix\n"
-    "    1234 ILS 27     cleared ILS approach\n"
-    "    1234 HND        hand off at boundary\n"
-    "\n"
-    "  ARR        land it on the ILS         +3\n"
-    "  >BRA120    leave over BRAVO at FL120  +2\n"
-    "  Arrival leaving the sector = strike\n"
-    "  Separation 3nm / 1000ft; 5s loss = strike\n"
-    "  3 strikes = GAME OVER\n"
-    "\n"
-    "  F1: Help (pauses)  F2: Pause  R: Restart";
+namespace
+{
+// Help for this game: the examples use the airport's own fixes and active runways
+std::string BuildHelp(const Airspace& airspace, bool callsigns)
+{
+    const std::string fix = airspace.fixes.empty() ? "FIX" : airspace.fixes.front().name;
+    std::string runway = "27";
+    for (const auto& rwy : airspace.runways)
+        if (rwy.active)
+        {
+            runway = rwy.id;
+            break;
+        }
+    std::string fixes;
+    for (const auto& wp : airspace.fixes) fixes += (fixes.empty() ? "" : " ") + wp.name;
+
+    const auto row = [](const std::string& left, std::size_t width, const std::string& right)
+    {
+        return left + std::string(left.size() < width ? width - left.size() : 1, ' ') + right +
+               "\n";
+    };
+    std::string h;
+    h += "  HOW TO PLAY  " + airspace.name + "\n";
+    h += "  ----------------------------------------\n\n";
+    h += row("  Click aircraft", 23, "Select");
+    h += row("  Drag from aircraft", 23, "Set heading");
+    h += row("  Right-click", 23, "Point to heading");
+    h += row("  Arrows (hold)", 23, "Turn / speed");
+    h += row("  Mouse wheel", 23, "Zoom");
+    h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
+    h += row("    1234 HDG 270", 20, "set heading");
+    h += row("    1234 SPD 220", 20, "set speed (knots)");
+    h += row("    1234 FL 090", 20, "set altitude (FL)");
+    h += row("    1234 DCT " + fix, 20, "fly direct to fix");
+    h += row("    1234 ILS " + runway, 20, "cleared ILS approach");
+    h += row("    1234 HND", 20, "hand off at boundary");
+    if (callsigns) h += "    Callsigns work too: BAW123 HDG 270\n";
+    h += "\n";
+    if (!fixes.empty()) h += "  Fixes: " + fixes + "\n";
+    h += "  Runways in use: " + airspace.ActiveRunways() + "\n\n";
+    const std::string exit = ">" + fix.substr(0, 3) + "120";
+    h += row("  ARR", 13, "land it on the ILS         +3");
+    std::string leave = "leave over " + fix + " at FL120";
+    leave += std::string(leave.size() < 27 ? 27 - leave.size() : 1, ' ') + "+2";
+    h += row("  " + exit, 13, leave);
+    h += "  Arrival leaving the sector = strike\n";
+    h += "  Separation 3nm / 1000ft; 5s loss = strike\n";
+    h += "  3 strikes = GAME OVER\n\n";
+    h += "  F1: Help (pauses)  F2: Pause  R: Restart";
+    return h;
+}
+}  // namespace
 
 static constexpr float kTimerBarW = 120.f;
 static constexpr float kTimerBarH = 8.f;
@@ -110,10 +137,23 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     // Help text
     mHelpText.setCharacterSize(13);
     mHelpText.setFillColor(sf::Color{200, 220, 200});
-    mHelpText.setString(kHelpContent);
+    if (mHelpText.getString().isEmpty()) mHelpText.setString(BuildHelp(Airspace::Builtin(), false));
+    LayOutHelp();
 
+    mInitialized = true;
+}
+
+void GameOverlay::SetHelp(const Airspace& airspace, bool callsigns)
+{
+    mHelpText.setString(BuildHelp(airspace, callsigns));
+    LayOutHelp();
+}
+
+void GameOverlay::LayOutHelp()
+{
     // Centred, and scaled down to fit between the HUD bars in a small window
     static constexpr float kHudBarsPx = 60.f;
+    const sf::Vector2f windowSize = mWindowSize;
     const sf::FloatRect hb = mHelpText.getLocalBounds();
     const sf::Vector2f panel{hb.size.x + 32.f, hb.size.y + 28.f};
     const float scale =
@@ -127,8 +167,6 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     mHelpBg.setFillColor(sf::Color{8, 12, 20, 230});
     mHelpBg.setOutlineColor(sf::Color{0, 130, 90, 200});
     mHelpBg.setOutlineThickness(1.f);
-
-    mInitialized = true;
 }
 
 void GameOverlay::Update(const GameSession& session, bool hasConflict, float timeScale, float dt)
