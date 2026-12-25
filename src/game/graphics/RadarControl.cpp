@@ -69,6 +69,12 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
     Reset();
 }
 
+void RadarControl::ShowError(const std::string& message)
+{
+    static constexpr float kShowSec = 12.f;
+    mCommandInput->SetFeedback(message, CommandInput::Tone::Error, kShowSec);
+}
+
 void RadarControl::LayOutHud()
 {
     mCommandInput->Initialize({0.f, mWindowSize.y - 28.f}, mWindowSize.x);

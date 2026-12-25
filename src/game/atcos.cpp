@@ -145,10 +145,16 @@ ATCOSApp::ATCOSApp(const std::vector<std::string>& args)
     }
     // The game: at [Game] Airport, or where the real traffic is
     auto airport = LookupAirport(settings.Game.Airport);
+    const bool airportMissing = !settings.Game.Airport.empty() && !airport;
     if (!airport && source) airport = sourceAirport;
     mRadar = std::make_shared<RadarControl>();
     mRadar->AddRenderEngine(mRenderEngine);
     mRadar->Start(windowSize, settings.Game.TimeScale, airport, std::move(source));
+    // A typo in the config shouldn't go unnoticed: the game may be started without a
+    // terminal to read the log in
+    if (airportMissing)
+        mRadar->ShowError("[Game] Airport '" + settings.Game.Airport + "' not found, playing " +
+                          (airport ? airport->icao : std::string("the built-in airport")));
 }
 
 ATCOSApp::~ATCOSApp()
