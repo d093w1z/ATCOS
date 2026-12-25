@@ -17,7 +17,7 @@ constexpr float kThresholdBarPx = 5.f;
 constexpr float kFixArmPx = 5.f;
 constexpr float kArpSizePx = 3.f;
 
-const sf::Color kCtrColor = theme::Alpha(theme::kMapLine, 120);
+const sf::Color kCtrColor = theme::Alpha(theme::kMapLine, 150);
 const sf::Color kWaypointColor = theme::Alpha(theme::kMapFeature, 180);
 const sf::Color kRunwayColor = theme::Alpha(theme::kMapFeature, 200);
 const sf::Color kThresholdColor = theme::Alpha(theme::kMapLabelActive, 220);
@@ -87,7 +87,7 @@ sf::Text MakeLabel(const std::string& text, sf::Vector2f pos, sf::Color color)
 {
     sf::Text label(UiFont());
     label.setString(text);
-    label.setCharacterSize(9);
+    label.setCharacterSize(10);
     label.setFillColor(color);
     label.setPosition(pos);
     return label;
@@ -130,10 +130,9 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
                    kThresholdColor, kThresholdColor);
 
         // Active runways' designators stand out: those are the ones to clear for the ILS
-        sf::Text label =
-            MakeLabel(rwy.id, {},
-                      rwy.active && ilsCones ? theme::Alpha(theme::kMapLabelActive, 230)
-                                             : theme::Alpha(theme::kMapLabel, 140));
+        sf::Text label = MakeLabel(
+            rwy.id, {},
+            rwy.active && ilsCones ? theme::kMapLabelActive : theme::Alpha(theme::kMapLabel, 190));
         label.setOrigin(label.getLocalBounds().getCenter());
         label.setPosition(th + ScreenDir(rwy.headingDeg + 180.f) * kLabelOffsetPx);
         mLabels.push_back(label);
@@ -158,8 +157,7 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
                    kWaypointColor);
         AppendLine(mWaypoints, {p.x, p.y - kFixArmPx}, {p.x, p.y + kFixArmPx}, kWaypointColor,
                    kWaypointColor);
-        mLabels.push_back(MakeLabel(wp.name, {p.x + kFixArmPx + 2.f, p.y - 6.f},
-                                    theme::Alpha(theme::kMapLabel, 200)));
+        mLabels.push_back(MakeLabel(wp.name, {p.x + kFixArmPx + 2.f, p.y - 6.f}, theme::kMapLabel));
     }
 }
 

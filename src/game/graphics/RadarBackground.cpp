@@ -15,7 +15,7 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
 
     // Range rings every 10 NM around the aerodrome, out to the farthest window corner
     static constexpr float kRingSpacingNM = 10.f;
-    static const sf::Color kRingColor = theme::Alpha(theme::kMapLine, 90);
+    static const sf::Color kRingColor = theme::Alpha(theme::kMapLine, 130);
     const sf::Vector2f center = transform.ToScreen({0.f, 0.f});
     float farthestNM = 0.f;
     for (const sf::Vector2f corner :
@@ -27,7 +27,7 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
     // Labels on every ring, or every few when zoomed out so they don't crowd
     static constexpr float kMinLabelGapPx = 36.f;
     static constexpr float kLabelBearingDeg = 45.f;
-    static const sf::Color kLabelColor = theme::Alpha(theme::kMapLabel, 200);
+    static const sf::Color kLabelColor = theme::kMapLabel;
     const int labelEvery = std::max(
         1, static_cast<int>(std::ceil(kMinLabelGapPx / (kRingSpacingNM * transform.pxPerNM))));
 

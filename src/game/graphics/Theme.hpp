@@ -3,6 +3,7 @@
 #include <cstdint>
 
 // The one palette for the scope and the HUD. Every colour on screen comes from here.
+// Text is at least 4.5:1 against the background (WCAG AA), map lines stay quieter.
 namespace theme
 {
 // The same colour at another opacity (0..255)
@@ -21,7 +22,7 @@ inline constexpr sf::Color kAlertPanel{40, 8, 8};     // behind alert text
 // Text
 inline constexpr sf::Color kText{210, 225, 215};       // body text, info messages
 inline constexpr sf::Color kTextMuted{140, 175, 155};  // secondary figures
-inline constexpr sf::Color kCredit{90, 120, 110};      // data attribution
+inline constexpr sf::Color kCredit{125, 160, 145};     // data attribution
 
 // States. Aircraft use them too: normal, close, in conflict, selected
 inline constexpr sf::Color kGood{0, 210, 120};      // normal, command carried out, points
@@ -31,10 +32,10 @@ inline constexpr sf::Color kAlertText{255, 115, 105};  // red text on dark, easi
 inline constexpr sf::Color kSelected{0, 200, 255};     // selection, drag, predicted path
 
 // Map: rings, sector, fixes, runways, ILS
-inline constexpr sf::Color kMapLine{30, 70, 45};       // rings, sector, CTR (add alpha)
+inline constexpr sf::Color kMapLine{45, 100, 65};      // rings, sector, CTR (add alpha)
 inline constexpr sf::Color kMapFeature{80, 140, 100};  // fixes, runways
-inline constexpr sf::Color kMapLabel{80, 150, 90};
-inline constexpr sf::Color kMapLabelActive{110, 200, 130};  // runways in use
+inline constexpr sf::Color kMapLabel{110, 175, 125};
+inline constexpr sf::Color kMapLabelActive{150, 225, 165};  // runways in use
 inline constexpr sf::Color kIls{40, 80, 120};
 inline constexpr sf::Color kGhost{150, 150, 170};  // real position of a seeded aircraft
 }  // namespace theme
