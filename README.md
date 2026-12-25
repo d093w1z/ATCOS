@@ -111,6 +111,7 @@ cd bin && ./ATCOS --live                   # live traffic (Heathrow by default)
 ./ATCOS --watch my-session.txt --speed 4   # any recording, 4x faster
 ./ATCOS --watch --game --speed 5           # play the recording's traffic
 ./ATCOS --live --game                      # play today's real traffic, in real time
+./ATCOS --help                             # all options
 ```
 
 Without `--game` these modes only show the traffic. In live mode, `R` starts and stops a

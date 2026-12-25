@@ -9,17 +9,18 @@
 #include <SFML/Window.hpp>
 #include <SFML/Window/WindowEnums.hpp>
 #include <algorithm>
-#include <cstdlib>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <optional>
+#include <iostream>
 #include <memory>
+#include <optional>
 #include <tracy/Tracy.hpp>
-#include "graphics/RadarControl.hpp"
-#include "graphics/RenderEngine.hpp"
 #include "Http.hpp"
 #include "core/feed.hpp"
+#include "graphics/RadarControl.hpp"
+#include "graphics/RenderEngine.hpp"
 #include "log.hpp"
 
 namespace
@@ -27,6 +28,25 @@ namespace
 constexpr const char* kDefaultReplay = "assets/replays/egll-sample.txt";
 constexpr const char* kLocalConfig = "GameConfiguration.local.toml";
 constexpr const char* kAirportDb = "assets/airports.txt";
+
+constexpr const char* kUsage =
+    "Usage: ATCOS [options]\n"
+    "\n"
+    "With no options, plays the game ([Game] in GameConfiguration.toml).\n"
+    "\n"
+    "  --watch [file]   watch recorded real traffic (default: the bundled Heathrow sample)\n"
+    "  --speed N        replay speed for --watch (default 1)\n"
+    "  --live           watch live traffic ([Live] in GameConfiguration.toml)\n"
+    "  --record file    with --live: save the traffic to a file --watch can replay\n"
+    "  --game           with --watch or --live: play the game with that traffic\n"
+    "  --help           show this help\n";
+
+// Prints the problem and the usage, and ends the program
+[[noreturn]] void UsageError(const std::string& problem)
+{
+    std::cerr << "ATCOS: " << problem << "\n\n" << kUsage;
+    std::exit(EXIT_FAILURE);
+}
 
 // The folder the executable is in: config and assets live next to it
 std::filesystem::path ExecutableDir(const std::string& exe)
@@ -75,20 +95,37 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     float speed = 1.f;
     for (std::size_t i = 0; i < args.size(); ++i)
     {
+        const std::string& arg = args[i];
         const bool hasValue = i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0;
-        if (args[i] == "--watch")
+        if (arg == "--help" || arg == "-h")
+        {
+            std::cout << kUsage;
+            std::exit(EXIT_SUCCESS);
+        }
+        if (arg == "--watch")
             watchFile = hasValue ? std::filesystem::absolute(args[++i]).string() : kDefaultReplay;
-        else if (args[i] == "--live")
+        else if (arg == "--live")
             live = true;
-        else if (args[i] == "--game")
+        else if (arg == "--game")
             game = true;
-        else if (args[i] == "--record" && hasValue)
-            recordFile = std::filesystem::absolute(args[++i]).string();
-        else if (args[i] == "--speed" && hasValue)
-            speed = std::max(0.f, std::strtof(args[++i].c_str(), nullptr));
+        else if (arg == "--record" || arg == "--speed")
+        {
+            if (!hasValue) UsageError(arg + " needs a value");
+            const std::string& value = args[++i];
+            if (arg == "--record")
+                recordFile = std::filesystem::absolute(value).string();
+            else
+            {
+                char* end = nullptr;
+                speed = std::strtof(value.c_str(), &end);
+                if (*end != '\0' || !(speed > 0.f)) UsageError("--speed needs a number above 0");
+            }
+        }
         else
-            ATCOS_WARN("Ignoring argument '{}'", args[i]);
+            UsageError("unknown option '" + arg + "'");
     }
+    if (live && watchFile) UsageError("use --watch or --live, not both");
+    if (recordFile && !live) UsageError("--record only works with --live");
 
     // Config, assets and recordings are found next to the executable, wherever it is
     // started from (file arguments above were made absolute first)
