@@ -225,6 +225,7 @@ TEST(Simulation, OverflightExitOverFixAtLevelScoresTwo)
     EXPECT_EQ(events[0].aircraft, std::vector<SquawkCode>{SquawkCode("1234")});
     EXPECT_EQ(events[0].points, GameSession::CleanExitPoints);
     EXPECT_GT(events[0].position.x, charlie->x);  // out past the fix, at the edge
+    EXPECT_EQ(sim.GetSession().stats.cleanExits, 1);
     EXPECT_NE(events[0].text.find("clean exit"), std::string::npos);
 }
 
@@ -260,6 +261,7 @@ TEST(Simulation, ArrivalLeavingTheSectorIsAStrike)
     Advance(sim, 5.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().strikes, 1);
+    EXPECT_EQ(sim.GetSession().stats.missedArrivals, 1);
     EXPECT_EQ(sim.GetSession().score, 0);
 }
 
@@ -318,6 +320,7 @@ TEST(Simulation, LandingScoresThree)
     Advance(sim, 40.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::LandingPoints);
+    EXPECT_EQ(sim.GetSession().stats.landed, 1);
 }
 
 TEST(Simulation, IlsRejectedOutsideCone)
@@ -346,9 +349,21 @@ TEST(Simulation, SustainedConflictCostsStrikesAndEndsGame)
     EXPECT_EQ(events[0].aircraft.size(), 2U);
     EXPECT_NEAR(events[0].position.x, 0.35f, 0.01f);  // between the two
     EXPECT_EQ(events[0].text, "Separation lost: 1000 / 2000: strike");
+    EXPECT_EQ(sim.GetSession().stats.conflictStrikes, 1);
 
     Advance(sim, 2 * GameSession::ConflictStrikeThreshold + 0.1f);
     EXPECT_EQ(sim.GetSession().state, GameState::GameOver);
+}
+
+TEST(Simulation, GameClockRunsAtTheTimeScaleAndResets)
+{
+    Simulation sim(kSector, 1);
+    sim.SetTimeScale(10.f);
+    sim.Update(2.f);
+    EXPECT_FLOAT_EQ(sim.GetSession().simSeconds, 20.f);
+    sim.Reset();
+    EXPECT_FLOAT_EQ(sim.GetSession().simSeconds, 0.f);
+    EXPECT_EQ(sim.GetSession().stats.landed, 0);
 }
 
 TEST(Simulation, FrozenAfterGameOver)

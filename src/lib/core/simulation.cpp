@@ -62,6 +62,7 @@ void Simulation::Update(float dt)
     if (mSession.state == GameState::GameOver) return;
 
     const float simDt = dt * mTimeScale;
+    mSession.simSeconds += simDt;
     for (auto& [squawk, aircraft] : mAircraft) aircraft.Update(simDt);
 
     UpdateSeparation();
@@ -140,7 +141,7 @@ void Simulation::ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft)
     using Kind = GameEvent::Kind;
     if (aircraft.GetFlightPlan().IsArrival())
     {
-        mSession.RegisterStrike();
+        mSession.RegisterMissedArrival();
         mEvents.push_back(
             {Kind::MissedArrival, {squawk}, pos, 0, "Missed arrival " + sqwk + ": strike"});
     }
