@@ -134,6 +134,24 @@ void RadarControl::CycleSelection(int step)
     Select(it->first);
 }
 
+void RadarControl::Complete()
+{
+    const Airspace& airspace = mSim.GetAirspace();
+    std::vector<std::string> fixes;
+    std::vector<std::string> runways;
+    for (const auto& fix : airspace.fixes) fixes.push_back(fix.name);
+    for (const auto& rwy : airspace.runways)
+        if (rwy.active) runways.push_back(rwy.id);
+    const auto completion = CompleteCommand(mCommandInput->Text(), fixes, runways);
+    mCommandInput->SetText(completion.line);
+    if (!completion.options.empty())
+    {
+        std::string list;
+        for (const auto& option : completion.options) list += (list.empty() ? "" : "  ") + option;
+        mCommandInput->Post(list);
+    }
+}
+
 void RadarControl::Deselect()
 {
     mSelected.reset();
@@ -368,11 +386,15 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     // Block all game-play input during game over (R and F1 handled above)
     if (IsGameOver()) return;
 
-    // Tab / Shift+Tab with nothing typed: select the next / previous aircraft
+    // Tab / Shift+Tab with nothing typed: select the next / previous aircraft; while
+    // typing, complete the word
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
-        kp && kp->code == sf::Keyboard::Key::Tab && !mCommandInput->HasText())
+        kp && kp->code == sf::Keyboard::Key::Tab)
     {
-        CycleSelection(kp->shift ? -1 : 1);
+        if (mCommandInput->HasText())
+            Complete();
+        else
+            CycleSelection(kp->shift ? -1 : 1);
         return;
     }
 

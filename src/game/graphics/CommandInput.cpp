@@ -5,6 +5,7 @@
 #include <SFML/Window/Keyboard.hpp>
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 
 namespace
 {
@@ -113,6 +114,12 @@ void CommandInput::SetTarget(const std::string& name)
     else if (!mPrefill.empty() && !prefill.empty() && mBuffer.rfind(mPrefill, 0) == 0)
         mBuffer.replace(0, mPrefill.size(), prefill);
     mPrefill = prefill;
+    mCursor = mBuffer.size();
+}
+
+void CommandInput::SetText(std::string text)
+{
+    mBuffer = std::move(text);
     mCursor = mBuffer.size();
 }
 

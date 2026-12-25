@@ -84,6 +84,7 @@ class RadarControl
     [[nodiscard]] Aircraft* Selected();
     void Select(const SquawkCode& squawk);  // and put its name in the command line
     void CycleSelection(int step);          // +1 next, -1 previous, in squawk order
+    void Complete();                        // Tab while typing: the verb, fix or runway
     void Deselect();
     void SyncShapes();
     [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open

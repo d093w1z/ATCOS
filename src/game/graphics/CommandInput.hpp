@@ -30,6 +30,11 @@ class CommandInput : public sf::Drawable
     // The selected aircraft's name (empty: none) starts the line, so only the command
     // needs typing; it replaces the previous one if the line still starts with that
     void SetTarget(const std::string& name);
+    [[nodiscard]] const std::string& Text() const
+    {
+        return mBuffer;
+    }
+    void SetText(std::string text);  // cursor to the end
     void Update(float dt);
     [[nodiscard]] std::optional<std::string> ConsumePendingCommand();
     // Add a line to the log; it fades out after `duration` seconds
