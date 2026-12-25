@@ -5,7 +5,7 @@
 
 #include "ScreenTransform.hpp"
 
-// Scope background: dark fill, range rings around the aerodrome, sector boundary
+// Scope background: dark fill, labelled range rings around the aerodrome, sector boundary
 class RadarBackground : public sf::Drawable
 {
    public:
@@ -16,6 +16,7 @@ class RadarBackground : public sf::Drawable
    private:
     sf::RectangleShape mBackground;
     std::vector<sf::CircleShape> mRings;
+    std::vector<sf::Text> mRingLabels;  // distance, on the north-east of each ring
     sf::VertexArray mCrosshair{sf::PrimitiveType::Lines, 4};
     sf::VertexArray mSectorOutline{sf::PrimitiveType::LineStrip};
 

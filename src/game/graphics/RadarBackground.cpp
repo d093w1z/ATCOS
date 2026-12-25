@@ -1,6 +1,10 @@
 #include "RadarBackground.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <string>
+
+#include "UiFont.hpp"
 
 void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& transform,
                             const std::optional<Rect>& sector)
@@ -19,9 +23,28 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
         farthestNM = std::max(farthestNM, Distance({0.f, 0.f}, transform.ToWorld(corner)));
     const int numRings = static_cast<int>(farthestNM / kRingSpacingNM);
 
+    // Labels on every ring, or every few when zoomed out so they don't crowd
+    static constexpr float kMinLabelGapPx = 36.f;
+    static constexpr float kLabelBearingDeg = 45.f;
+    static const sf::Color kLabelColor{70, 130, 90, 200};
+    const int labelEvery = std::max(
+        1, static_cast<int>(std::ceil(kMinLabelGapPx / (kRingSpacingNM * transform.pxPerNM))));
+
     mRings.clear();
+    mRingLabels.clear();
     for (int i = 1; i <= numRings; ++i)
     {
+        if (i % labelEvery == 0)
+        {
+            const float nm = kRingSpacingNM * static_cast<float>(i);
+            sf::Text label(UiFont(),
+                           std::to_string(static_cast<int>(nm)) + (i == labelEvery ? " NM" : ""),
+                           10);
+            label.setFillColor(kLabelColor);
+            label.setPosition(transform.ToScreen(HeadingVector(kLabelBearingDeg) * nm) +
+                              sf::Vector2f{3.f, -12.f});
+            mRingLabels.push_back(label);
+        }
         const float r = kRingSpacingNM * static_cast<float>(i) * transform.pxPerNM;
         sf::CircleShape ring(r, 96);
         ring.setFillColor(sf::Color::Transparent);
@@ -54,6 +77,7 @@ void RadarBackground::draw(sf::RenderTarget& target, sf::RenderStates states) co
 {
     target.draw(mBackground, states);
     for (const auto& ring : mRings) target.draw(ring, states);
+    for (const auto& label : mRingLabels) target.draw(label, states);
     target.draw(mCrosshair, states);
     target.draw(mSectorOutline, states);
 }
