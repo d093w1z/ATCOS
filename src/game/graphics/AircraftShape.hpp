@@ -35,7 +35,8 @@ class AircraftShape : public sf::Drawable
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;  // the blip
     [[nodiscard]] bool BlockContains(const sf::Vector2f& point) const;  // the data block
 
-    [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft);
+    // Data block text: `full` (the selected aircraft) adds the type and the heading line
+    [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft, bool full = true);
 
     // Moves data blocks around their blips so they overlap each other, other blips and
     // the edges of `area` (the screen minus HUD bars) as little as possible. Call after

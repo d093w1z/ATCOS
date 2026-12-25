@@ -51,7 +51,7 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
                          const ScreenTransform& transform)
 {
     Sync(Blip{aircraft.GetPosition(), aircraft.GetHeading(), aircraft.GetSpeed(),
-              StateLabel(aircraft)},
+              StateLabel(aircraft, highlight.selected)},
          highlight, transform);
 }
 
@@ -208,7 +208,7 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
     }
 }
 
-std::string AircraftShape::StateLabel(const Aircraft& aircraft)
+std::string AircraftShape::StateLabel(const Aircraft& aircraft, bool full)
 {
     using ApproachMode = Aircraft::ApproachMode;
     std::ostringstream ss;
@@ -218,11 +218,12 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft)
     const int fl = static_cast<int>(aircraft.GetFlightLevel());
     const int tfl = static_cast<int>(aircraft.GetTargetFlightLevel());
 
-    // Line 1: squawk + type code + WTC + clearance limit (ARR, or exit fix/level)
+    // Line 1: squawk or callsign, type code + WTC (full block), clearance limit (ARR, or
+    // exit fix/level)
     const auto& perf = aircraft.GetPerf();
     const FlightPlan& plan = aircraft.GetFlightPlan();
-    ss << (aircraft.GetCallsign().empty() ? aircraft.GetSquawkCode() : aircraft.GetCallsign())
-       << " " << perf.icaoCode << "/" << perf.wtcLabel;
+    ss << (aircraft.GetCallsign().empty() ? aircraft.GetSquawkCode() : aircraft.GetCallsign());
+    if (full) ss << " " << perf.icaoCode << "/" << perf.wtcLabel;
     if (plan.IsArrival())
         ss << " ARR";
     else if (!plan.exitFix.empty())
@@ -232,10 +233,16 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft)
     // Line 2: flight level (with trend arrow) + speed
     ss << "FL" << std::setw(3) << std::setfill('0') << fl;
     if (fl != tfl) ss << (tfl > fl ? "+" : "-") << std::setw(3) << std::setfill('0') << tfl;
-    ss << "  " << spd << "kt\n";
+    ss << "  " << spd << "kt";
+    const ApproachMode mode = aircraft.GetApproachMode();
+    if (!full)
+    {
+        if (mode == ApproachMode::Intercepting || mode == ApproachMode::OnGlideslope) ss << " ILS";
+        return ss.str();
+    }
+    ss << "\n";
 
     // Line 3: heading (with target) or ILS mode indicator
-    const ApproachMode mode = aircraft.GetApproachMode();
     if (mode == ApproachMode::Intercepting)
     {
         ss << "HDG " << std::setw(3) << std::setfill('0') << hdg << " [ILS]";
