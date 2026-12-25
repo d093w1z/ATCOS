@@ -221,7 +221,11 @@ TEST(Simulation, OverflightExitOverFixAtLevelScoresTwo)
     EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
     const auto events = sim.ConsumeEvents();
     ASSERT_EQ(events.size(), 1U);
-    EXPECT_NE(events[0].find("clean exit"), std::string::npos);
+    EXPECT_EQ(events[0].kind, GameEvent::Kind::CleanExit);
+    EXPECT_EQ(events[0].aircraft, std::vector<SquawkCode>{SquawkCode("1234")});
+    EXPECT_EQ(events[0].points, GameSession::CleanExitPoints);
+    EXPECT_GT(events[0].position.x, charlie->x);  // out past the fix, at the edge
+    EXPECT_NE(events[0].text.find("clean exit"), std::string::npos);
 }
 
 TEST(Simulation, OverflightAtWrongLevelScoresNothing)

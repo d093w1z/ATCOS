@@ -101,8 +101,12 @@ void Simulation::RemoveLandedAndExited()
         if (it->second.IsLanded())
         {
             mSession.RegisterLanding();
-            mEvents.push_back(DisplayName(it->first, it->second) + " landed  +" +
-                              std::to_string(GameSession::LandingPoints));
+            mEvents.push_back({GameEvent::Kind::Landed,
+                               {it->first},
+                               pos,
+                               GameSession::LandingPoints,
+                               DisplayName(it->first, it->second) + " landed  +" +
+                                   std::to_string(GameSession::LandingPoints)});
         }
         else if (exited)
             ScoreExit(it->first, it->second);
@@ -118,22 +122,33 @@ void Simulation::RemoveLandedAndExited()
 void Simulation::ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft)
 {
     const std::string sqwk = DisplayName(squawk, aircraft);
+    const Vec2 pos = aircraft.GetPosition();
+    using Kind = GameEvent::Kind;
     if (aircraft.GetFlightPlan().IsArrival())
     {
         mSession.RegisterStrike();
-        mEvents.push_back("Missed arrival " + sqwk + ": strike");
+        mEvents.push_back(
+            {Kind::MissedArrival, {squawk}, pos, 0, "Missed arrival " + sqwk + ": strike"});
     }
     else if (aircraft.MeetsExitClearance())
     {
         mSession.RegisterExit(true);
-        mEvents.push_back(sqwk + " clean exit  +" + std::to_string(GameSession::CleanExitPoints));
+        mEvents.push_back({Kind::CleanExit,
+                           {squawk},
+                           pos,
+                           GameSession::CleanExitPoints,
+                           sqwk + " clean exit  +" + std::to_string(GameSession::CleanExitPoints)});
     }
     else
     {
         mSession.RegisterExit(false);
         const FlightPlan& plan = aircraft.GetFlightPlan();
-        mEvents.push_back(sqwk + " left off clearance (" + plan.exitFix + " FL" +
-                          std::to_string(plan.exitFL) + ")  +0");
+        mEvents.push_back({Kind::OffClearanceExit,
+                           {squawk},
+                           pos,
+                           GameSession::ExitPoints,
+                           sqwk + " left off clearance (" + plan.exitFix + " FL" +
+                               std::to_string(plan.exitFL) + ")  +0"});
     }
 }
 
@@ -215,7 +230,7 @@ Simulation::CommandResult Simulation::Execute(const ParsedCommand& cmd)
             mAircraft.erase(it);
             mConflicting.erase(cmd.target);
             mProximate.erase(cmd.target);
-            return {true, "HND " + sqwk + " -> CTR  " + mEvents.back()};
+            return {true, "HND " + sqwk + " -> CTR  " + mEvents.back().text};
         }
     }
     return {false, "Unknown command"};
@@ -391,7 +406,7 @@ Rect Simulation::GetSector() const
     return mSector;
 }
 
-std::vector<std::string> Simulation::ConsumeEvents()
+std::vector<GameEvent> Simulation::ConsumeEvents()
 {
     return std::exchange(mEvents, {});
 }

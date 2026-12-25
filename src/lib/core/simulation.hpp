@@ -16,6 +16,28 @@
 // The game world: traffic, controller commands, separation monitoring and scoring.
 // Knows nothing about rendering or input devices; the game layer reads state from here
 // and feeds commands in.
+// Something the player scored or lost, for the message log and the cues on the scope
+struct GameEvent
+{
+    enum class Kind
+    {
+        Landed,
+        CleanExit,         // overflight left over its exit fix at its level
+        OffClearanceExit,  // left safely, but not as cleared
+        MissedArrival,     // an arrival left the sector: strike
+    };
+    Kind kind;
+    std::vector<SquawkCode> aircraft;  // the aircraft involved
+    Vec2 position;                     // where it happened (world NM)
+    int points = 0;
+    std::string text;  // the message line, e.g. "BAW123 landed  +3"
+
+    [[nodiscard]] bool IsStrike() const
+    {
+        return kind == Kind::MissedArrival;
+    }
+};
+
 class Simulation
 {
    public:
@@ -80,8 +102,8 @@ class Simulation
     [[nodiscard]] Rect GetSector() const;
     [[nodiscard]] const Airspace& GetAirspace() const { return mAirspace; }
 
-    // Outcome messages since the last call (landings, exits, missed arrivals)
-    [[nodiscard]] std::vector<std::string> ConsumeEvents();
+    // Outcomes since the last call (landings, exits, strikes)
+    [[nodiscard]] std::vector<GameEvent> ConsumeEvents();
 
    private:
     Rect mSector;
@@ -97,7 +119,7 @@ class Simulation
     std::set<SquawkCode> mConflicting;
     std::set<SquawkCode> mProximate;
     GameSession mSession;
-    std::vector<std::string> mEvents;
+    std::vector<GameEvent> mEvents;
 
     void UpdateSeparation();
     void RemoveLandedAndExited();
