@@ -194,13 +194,21 @@ void RadarControl::SyncShapes()
     for (auto it = mShapes.begin(); it != mShapes.end();)
         it = aircraft.count(it->first) ? std::next(it) : mShapes.erase(it);
 
+    std::vector<AircraftShape*> shapes;
     for (const auto& [squawk, ac] : aircraft)
     {
         auto& shape = mShapes[squawk];
         if (!shape) shape = std::make_shared<AircraftShape>();
-        shape->Sync(ac, {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk)},
-                    mTransform, mWindowSize);
+        shape->Sync(ac,
+                    {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk)},
+                    mTransform);
+        shapes.push_back(shape.get());
     }
+    // Free area for data blocks: below the HUD bar, above the attribution and command line
+    static constexpr float kTopBar = 30.f;
+    static constexpr float kBottomBars = 48.f;
+    AircraftShape::Declutter(
+        shapes, {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - kBottomBars}});
 }
 
 void RadarControl::DrawPredictivePath(const Aircraft& aircraft)

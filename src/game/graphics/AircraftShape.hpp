@@ -29,14 +29,18 @@ class AircraftShape : public sf::Drawable
         std::string label;  // data block text
     };
 
-    void Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform,
-              sf::Vector2f screenSize);
-    void Sync(const Aircraft& aircraft, Highlight highlight, const ScreenTransform& transform,
-              sf::Vector2f screenSize);
+    void Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform);
+    void Sync(const Aircraft& aircraft, Highlight highlight, const ScreenTransform& transform);
 
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;
 
     [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft);
+
+    // Moves data blocks around their blips so they overlap each other, other blips and
+    // the edges of `area` (the screen minus HUD bars) as little as possible. Call after
+    // every shape's Sync() each frame; a block keeps its spot unless another one is
+    // strictly better. The selected aircraft's block is placed first.
+    static void Declutter(const std::vector<AircraftShape*>& shapes, sf::FloatRect area);
 
    private:
     float mSize;
@@ -51,6 +55,12 @@ class AircraftShape : public sf::Drawable
     std::vector<sf::CircleShape> mTrail;  // trail dots for the current frame
 
     bool mSelected = false;
+    sf::Vector2f mCenter;     // blip, screen px
+    sf::Vector2f mBlockSize;  // data block box, px
+    int mSlot = 0;            // where the data block sits around the blip
+
+    [[nodiscard]] sf::FloatRect BlockRect(int slot) const;
+    void PlaceBlock(int slot);
 
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };

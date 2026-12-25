@@ -106,6 +106,7 @@ void WatchControl::Update(float dt)
 
     // One shape per tracked aircraft; drop shapes for aircraft no longer tracked
     std::map<std::string, std::shared_ptr<AircraftShape>> shapes;
+    std::vector<AircraftShape*> declutter;
     for (const auto& track : tracks)
     {
         const auto existing = mShapes.find(track.last.icao24);
@@ -113,9 +114,15 @@ void WatchControl::Update(float dt)
         shape = existing != mShapes.end() ? existing->second : std::make_shared<AircraftShape>();
         shape->Sync(AircraftShape::Blip{track.position, track.last.trackDeg,
                                         track.last.groundSpeedKt, Label(track)},
-                    {}, mTransform, mWindowSize);
+                    {}, mTransform);
+        declutter.push_back(shape.get());
     }
     mShapes = std::move(shapes);
+    // Free area for data blocks: below the status line, above the attribution
+    static constexpr float kTopBar = 30.f;
+    static constexpr float kBottomBar = 22.f;
+    AircraftShape::Declutter(
+        declutter, {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - kBottomBar}});
 
     bool healthy = true;
     mStatus->setString(StatusLine(tracks.size(), healthy));
