@@ -48,6 +48,15 @@ constexpr const char* kUsage =
     std::exit(EXIT_FAILURE);
 }
 
+// Something asked for on the command line can't be done: say why and end the program,
+// rather than quietly starting something else
+[[noreturn]] void Fail(const std::string& problem)
+{
+    ATCOS_ERROR("{}", problem);
+    std::cerr << "ATCOS: " << problem << "\n";
+    std::exit(EXIT_FAILURE);
+}
+
 // The folder the executable is in: config and assets live next to it
 std::filesystem::path ExecutableDir(const std::string& exe)
 {
@@ -69,17 +78,13 @@ std::optional<AirportRecord> LookupAirport(const std::string& icao)
     return airport;
 }
 
-std::optional<ReplaySource> LoadReplay(const std::string& path)
+ReplaySource LoadReplay(const std::string& path)
 {
     std::ifstream file(path);
-    if (!file)
-    {
-        ATCOS_ERROR("Cannot open replay '{}'", path);
-        return std::nullopt;
-    }
+    if (!file) Fail("cannot open recording '" + path + "'");
     auto replay = ReplaySource::Load(file);
-    if (!replay) ATCOS_ERROR("'{}' is not an ATCOS traffic file (no '# ref' header)", path);
-    return replay;
+    if (!replay) Fail("'" + path + "' is not an ATCOS traffic file (no '# ref' header)");
+    return std::move(*replay);
 }
 }  // namespace
 
@@ -138,21 +143,21 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     if (std::filesystem::exists(kLocalConfig)) mConfig.parseFile(kLocalConfig);
     Settings& settings = mConfig.GetSettings();
 
-    mWindow = sf::RenderWindow(sf::VideoMode({settings.Window.Width, settings.Window.Height}),
-                               settings.Window.Title, sf::Style::Default);
-    mWindow.setFramerateLimit(settings.Window.FPS);
-    // Small enough for a laptop split screen, big enough for the HUD and data blocks
-    static constexpr sf::Vector2u kMinWindowSize{480, 360};
-    mWindow.setMinimumSize(kMinWindowSize);
-    mWindow.setPosition(sf::Vector2i({settings.Window.PositionX, settings.Window.PositionY}));
-
     // Real traffic, if asked for: a live feed or a recording
     std::unique_ptr<TrafficSource> source;
     std::optional<AirportRecord> sourceAirport;  // the airport the traffic is centred on
     if (live)
     {
+#ifndef ATCOS_HAS_CURL
+        Fail(
+            "--live needs HTTP support, and this build has none: install the libcurl "
+            "development package (libcurl4-openssl-dev) and rebuild");
+#endif
         const auto& cfg = settings.Live;
         sourceAirport = LookupAirport(cfg.Airport);
+        if (!cfg.Airport.empty() && !sourceAirport)
+            Fail("[Live] Airport '" + cfg.Airport + "' is not in " + kAirportDb +
+                 " (or set Airport = \"\" and give Latitude/Longitude)");
         const GeoPoint centre =
             sourceAirport ? sourceAirport->reference : GeoPoint{cfg.Latitude, cfg.Longitude};
         const std::string name = sourceAirport ? sourceAirport->icao : cfg.Name;
@@ -174,18 +179,24 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
                                                      provider->attribution);
         }
         else
-            ATCOS_ERROR("Unknown [Live] Provider '{}' (use adsb.lol, adsb.fi or opensky)",
-                        cfg.Provider);
+            Fail("unknown [Live] Provider '" + cfg.Provider +
+                 "' (use adsb.lol, adsb.fi or opensky)");
     }
     else if (watchFile)
     {
-        if (auto replay = LoadReplay(*watchFile))
-        {
-            ATCOS_INFO("Replay: {} ({:.0f} s)", replay->Name(), replay->Duration());
-            sourceAirport = LookupAirport(replay->Name());  // draws runways if known
-            source = std::make_unique<TrafficSource>(std::move(*replay), speed);
-        }
+        ReplaySource replay = LoadReplay(*watchFile);
+        ATCOS_INFO("Replay: {} ({:.0f} s)", replay.Name(), replay.Duration());
+        sourceAirport = LookupAirport(replay.Name());  // draws runways if known
+        source = std::make_unique<TrafficSource>(std::move(replay), speed);
     }
+
+    mWindow = sf::RenderWindow(sf::VideoMode({settings.Window.Width, settings.Window.Height}),
+                               settings.Window.Title, sf::Style::Default);
+    mWindow.setFramerateLimit(settings.Window.FPS);
+    // Small enough for a laptop split screen, big enough for the HUD and data blocks
+    static constexpr sf::Vector2u kMinWindowSize{480, 360};
+    mWindow.setMinimumSize(kMinWindowSize);
+    mWindow.setPosition(sf::Vector2i({settings.Window.PositionX, settings.Window.PositionY}));
 
     mRenderEngine = std::make_shared<RenderEngine>();
     const sf::Vector2u windowSize{settings.Window.Width, settings.Window.Height};
