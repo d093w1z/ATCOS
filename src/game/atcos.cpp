@@ -91,7 +91,6 @@ ReplaySource LoadReplay(const std::string& path)
 ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
 {
     Log::Init();
-    ATCOS_INFO("Game Starting Up");
 
     std::optional<std::string> watchFile;
     std::optional<std::string> recordFile;
@@ -131,6 +130,7 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     }
     if (live && watchFile) UsageError("use --watch or --live, not both");
     if (recordFile && !live) UsageError("--record only works with --live");
+    ATCOS_INFO("Game Starting Up");  // after the arguments: --help prints only the usage
 
     // Config, assets and recordings are found next to the executable, wherever it is
     // started from (file arguments above were made absolute first)
