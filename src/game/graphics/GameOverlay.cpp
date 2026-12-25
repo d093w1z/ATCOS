@@ -145,7 +145,8 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
     }
 
     // Conflict timer progress bar
-    if (hasConflict && session.conflictTimer > 0.f)
+    mTimerVisible = hasConflict && session.conflictTimer > 0.f;
+    if (mTimerVisible)
     {
         const float pct =
             std::min(session.conflictTimer / GameSession::ConflictStrikeThreshold, 1.f);
@@ -197,8 +198,9 @@ void GameOverlay::draw(sf::RenderTarget& target, sf::RenderStates states) const
     target.draw(mScoreText, states);
     target.draw(mStrikeText, states);
 
+    // The alert text flashes; the countdown under it stays put, so it can be read
     if (mAlertVisible) target.draw(mAlertText, states);
-    if (mAlertVisible)
+    if (mTimerVisible)
     {
         target.draw(mConflictTimerBg, states);
         target.draw(mConflictTimerFill, states);
