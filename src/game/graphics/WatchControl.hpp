@@ -49,6 +49,7 @@ class WatchControl
     std::ofstream mRecord;
     std::string mRecordPath;  // empty when not recording
     bool mWantsMenu = false;
+    bool mPaused = false;     // replay only
     std::string mNotice;      // last recording message, shown in the status line
 
     ScreenTransform mTransform;

@@ -16,6 +16,18 @@ namespace
 {
 // Starting view: 30 NM around the centre point in the smaller window dimension
 constexpr Rect kHomeView{-30.f, 30.f, -30.f, 30.f};
+// Replay controls: Left/Right seek this far, +/- double or halve the speed within limits
+constexpr double kSeekSec = 30.0;
+constexpr float kMinSpeed = 0.25f;
+constexpr float kMaxSpeed = 64.f;
+
+std::string MinSec(double seconds)
+{
+    const auto secs = static_cast<int>(seconds);
+    std::ostringstream ss;
+    ss << secs / 60 << ":" << std::setw(2) << std::setfill('0') << secs % 60;
+    return ss.str();
+}
 }  // namespace
 
 WatchControl::WatchControl(std::unique_ptr<TrafficSource> source)
@@ -112,8 +124,12 @@ void WatchControl::Resize(sf::Vector2u windowSize)
 void WatchControl::Update(float dt)
 {
     bool restarted = false;
-    const auto reports = mSource->Poll(dt, restarted);
-    if (restarted) mTraffic.Clear();
+    const auto reports = mSource->Poll(mPaused ? 0.f : dt, restarted);
+    if (restarted)  // looped or seeked: no trails across the jump
+    {
+        mTraffic.Clear();
+        mShapes.clear();
+    }
     for (const auto& report : reports)
     {
         if (mTraffic.Ingest(report) && !mRecordPath.empty())
@@ -160,10 +176,10 @@ std::string WatchControl::StatusLine(std::size_t aircraft, bool& healthy) const
     std::ostringstream ss;
     if (!mSource->IsLive())
     {
-        const auto secs = static_cast<int>(mSource->Clock());
-        ss << "WATCH  " << mSource->Name() << "  replay " << secs / 60 << ":" << std::setw(2)
-           << std::setfill('0') << secs % 60 << "  x" << mSource->Speed() << "  " << aircraft
-           << " aircraft  [Esc] menu";
+        ss << "WATCH  " << mSource->Name() << "  replay " << MinSec(mSource->Clock()) << " / "
+           << MinSec(mSource->Duration()) << "  x" << mSource->Speed()
+           << (mPaused ? "  PAUSED" : "") << "  " << aircraft << " aircraft  [Esc] menu";
+        healthy = !mPaused;  // paused shows in amber
         return ss.str();
     }
 
@@ -205,6 +221,34 @@ void WatchControl::HandleInputs(const std::optional<sf::Event>& event,
     {
         mWantsMenu = true;
         return;
+    }
+    // Replay: Space pauses, +/- change the speed, Left/Right seek
+    if (const auto* key = event->getIf<sf::Event::KeyPressed>(); key && !mSource->IsLive())
+    {
+        using Key = sf::Keyboard::Key;
+        const float speed = mSource->Speed();
+        switch (key->code)
+        {
+            case Key::Space:
+                mPaused = !mPaused;
+                return;
+            case Key::Equal:
+            case Key::Add:
+                mSource->SetSpeed(std::min(speed * 2.f, kMaxSpeed));
+                return;
+            case Key::Hyphen:
+            case Key::Subtract:
+                mSource->SetSpeed(std::max(speed / 2.f, kMinSpeed));
+                return;
+            case Key::Left:
+                mSource->Seek(mSource->Clock() - kSeekSec);
+                return;
+            case Key::Right:
+                mSource->Seek(mSource->Clock() + kSeekSec);
+                return;
+            default:
+                break;
+        }
     }
     if (const auto* key = event->getIf<sf::Event::KeyPressed>();
         key && key->code == sf::Keyboard::Key::R && mSource->IsLive())
