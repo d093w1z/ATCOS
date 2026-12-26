@@ -35,8 +35,14 @@ WatchControl::WatchControl(std::unique_ptr<TrafficSource> source)
       mTraffic(LocalProjection(mSource->Centre())),
       mRadarBackground(std::make_shared<RadarBackground>()),
       mStatus(std::make_shared<sf::Text>(UiFont())),
-      mAttributionText(std::make_shared<sf::Text>(UiFont()))
+      mAttributionText(std::make_shared<sf::Text>(UiFont())),
+      mInspectBg(std::make_shared<sf::RectangleShape>()),
+      mInspectText(std::make_shared<sf::Text>(UiFont()))
 {
+    mInspectBg->setFillColor(theme::Alpha(theme::kPanel, 225));
+    mInspectBg->setOutlineColor(theme::kSelected);
+    mInspectBg->setOutlineThickness(1.f);
+    mInspectText->setFillColor(theme::kText);
 }
 
 bool WatchControl::StartRecording(const std::string& path)
@@ -147,12 +153,15 @@ void WatchControl::Update(float dt)
         const auto existing = mShapes.find(track.last.icao24);
         auto& shape = shapes[track.last.icao24];
         shape = existing != mShapes.end() ? existing->second : std::make_shared<AircraftShape>();
+        AircraftShape::Highlight highlight;
+        highlight.selected = track.last.icao24 == mSelected;
         shape->Sync(AircraftShape::Blip{track.position, track.last.trackDeg,
                                         track.last.groundSpeedKt, Label(track)},
-                    {}, mTransform);
+                    highlight, mTransform);
         declutter.push_back(shape.get());
     }
     mShapes = std::move(shapes);
+    if (mSelected && !mShapes.count(*mSelected)) mSelected.reset();  // no longer heard
     // Free area for data blocks: below the status line, above the attribution
     const float kTopBar = theme::Px(30.f);
     const float kBottomBar = theme::Px(22.f);
@@ -169,6 +178,48 @@ void WatchControl::Update(float dt)
     for (const auto& [icao, shape] : mShapes) mRenderEngine->AddDrawables(shape);
     mRenderEngine->AddDrawables(mStatus);
     mRenderEngine->AddDrawables(mAttributionText);
+
+    // The inspected aircraft's details, top right under the status line
+    const auto selected = std::find_if(tracks.begin(), tracks.end(), [&](const TrafficTrack& t)
+                                       { return t.last.icao24 == mSelected; });
+    if (selected == tracks.end()) return;
+    mInspectText->setCharacterSize(theme::TextPx(12));
+    const std::string details = Details(*selected, mSource->Clock());
+    mInspectText->setString(sf::String::fromUtf8(details.begin(), details.end()));
+    const sf::FloatRect text = mInspectText->getLocalBounds();
+    const float pad = theme::Px(8.f);
+    const sf::Vector2f size{text.size.x + 2 * pad, text.size.y + 2 * pad};
+    const sf::Vector2f pos{mWindowSize.x - size.x - theme::Px(8.f), theme::Px(30.f)};
+    mInspectBg->setPosition(pos);
+    mInspectBg->setSize(size);
+    mInspectText->setPosition(pos + sf::Vector2f{pad, pad} - text.position);
+    mRenderEngine->AddDrawables(mInspectBg);
+    mRenderEngine->AddDrawables(mInspectText);
+}
+
+std::string WatchControl::Details(const TrafficTrack& track, double clock)
+{
+    const TrafficReport& r = track.last;
+    const auto row = [](const char* label, const std::string& value)
+    {
+        std::string l = label;
+        return l + std::string(9 - l.size(), ' ') + value + "\n";
+    };
+    const auto withSign = [](long v) { return (v > 0 ? "+" : "") + std::to_string(v); };
+    std::ostringstream level;
+    const long feet = std::lround(track.altitudeFt);
+    level << "FL" << std::setw(3) << std::setfill('0') << std::max(0L, std::lround(feet / 100.0))
+          << "  " << feet << " ft";
+    std::string s = row("Callsign", r.callsign.empty() ? "-" : r.callsign);
+    s += row("Type", r.type.empty() ? "-" : r.type);
+    s += row("Address", r.icao24);
+    s += row("Level", level.str());
+    s += row("Climb", withSign(std::lround(r.verticalRateFpm)) + " fpm");
+    s += row("Speed", std::to_string(std::lround(r.groundSpeedKt)) + " kt");
+    s += row("Track", std::to_string(std::lround(r.trackDeg) % 360) + "\u00b0");
+    s += row("Seen", std::to_string(std::max(0L, std::lround(clock - r.time))) + " s ago");
+    s.pop_back();  // the last newline
+    return s;
 }
 
 std::string WatchControl::StatusLine(std::size_t aircraft, bool& healthy) const
@@ -216,10 +267,27 @@ void WatchControl::HandleInputs(const std::optional<sf::Event>& event,
         RebuildScope();
         return;
     }
+    // Esc closes the inspect panel first, then goes back to the menu
     if (const auto* key = event->getIf<sf::Event::KeyPressed>();
         key && key->code == sf::Keyboard::Key::Escape)
     {
-        mWantsMenu = true;
+        if (mSelected)
+            mSelected.reset();
+        else
+            mWantsMenu = true;
+        return;
+    }
+    // Click an aircraft (or its data block) to inspect it; empty space closes the panel
+    if (const auto* mb = event->getIf<sf::Event::MouseButtonPressed>();
+        mb && mb->button == sf::Mouse::Button::Left)
+    {
+        const sf::Vector2f p = window.mapPixelToCoords(mb->position);
+        mSelected.reset();
+        for (const auto& [icao, shape] : mShapes)
+            if (shape->ContainsPoint(p)) mSelected = icao;
+        if (!mSelected)
+            for (const auto& [icao, shape] : mShapes)
+                if (shape->BlockContains(p)) mSelected = icao;
         return;
     }
     // Replay: Space pauses, +/- change the speed, Left/Right seek

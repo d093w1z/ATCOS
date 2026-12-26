@@ -42,6 +42,8 @@ class WatchControl
     }
 
     [[nodiscard]] static std::string Label(const TrafficTrack& track);
+    // The inspect panel for a clicked aircraft: everything its last report says
+    [[nodiscard]] static std::string Details(const TrafficTrack& track, double clock);
 
    private:
     std::unique_ptr<TrafficSource> mSource;
@@ -63,6 +65,9 @@ class WatchControl
     std::shared_ptr<AirspaceShape> mAirspaceShape;
     std::shared_ptr<sf::Text> mStatus;           // top-left: place, clock, count, feed state
     std::shared_ptr<sf::Text> mAttributionText;  // bottom-left: data source (licence terms)
+    std::optional<std::string> mSelected;        // icao24 of the inspected aircraft
+    std::shared_ptr<sf::RectangleShape> mInspectBg;
+    std::shared_ptr<sf::Text> mInspectText;  // top-right: the selected aircraft's details
 
     void RebuildScope();  // static layers, after a zoom
     void LayOutHud();     // status line and data credit, after a resize
