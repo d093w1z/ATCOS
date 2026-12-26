@@ -114,8 +114,8 @@ Scoring:
 | Arrival leaves the sector | strike |
 | Loss of separation lasting 5 s | strike |
 
-Three strikes end the game. The game-over screen sums up the game; the best score at each
-airport is kept in `bin/best-scores.txt`.
+Three strikes end the game. The game-over screen sums up the game (`R` plays again, `Esc`
+goes back to the menu); the best score at each airport is kept in `bin/best-scores.txt`.
 
 ## Real traffic
 
@@ -129,8 +129,8 @@ cd bin && ./ATCOS --live                   # live traffic (Heathrow by default)
 ./ATCOS --help                             # all options
 ```
 
-Without `--game` these modes only show the traffic. In live mode, `R` starts and stops a
-recording into `bin/recordings/`.
+Without `--game` these modes only show the traffic, and `Esc` goes back to the menu. In
+live mode, `R` starts and stops a recording into `bin/recordings/`.
 
 With `--game`, the traffic becomes the game:
 - **Joining.** Each real flight between FL015 and FL200 joins as it comes into the

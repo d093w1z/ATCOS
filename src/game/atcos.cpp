@@ -428,6 +428,7 @@ void ATCOSApp::RunLoop()
                 mWatch->HandleInputs(event, mWindow);
             else
                 mRadar->HandleInputs(event, mWindow);
+            if ((mWatch && mWatch->WantsMenu()) || (mRadar && mRadar->WantsMenu())) ShowMenu();
         }
 
         mWindow.clear(theme::kBackground);

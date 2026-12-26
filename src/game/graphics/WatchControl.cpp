@@ -163,7 +163,7 @@ std::string WatchControl::StatusLine(std::size_t aircraft, bool& healthy) const
         const auto secs = static_cast<int>(mSource->Clock());
         ss << "WATCH  " << mSource->Name() << "  replay " << secs / 60 << ":" << std::setw(2)
            << std::setfill('0') << secs % 60 << "  x" << mSource->Speed() << "  " << aircraft
-           << " aircraft";
+           << " aircraft  [Esc] menu";
         return ss.str();
     }
 
@@ -177,7 +177,7 @@ std::string WatchControl::StatusLine(std::size_t aircraft, bool& healthy) const
     else
         ss << "  updated " << static_cast<int>(age) << "s ago";
     if (!status.lastError.empty()) ss << "  feed error: " << status.lastError;
-    ss << (mRecordPath.empty() ? "  [R] record" : "  REC [R] stop");
+    ss << (mRecordPath.empty() ? "  [R] record" : "  REC [R] stop") << "  [Esc] menu";
     if (!mNotice.empty()) ss << "  " << mNotice;
     healthy = status.lastError.empty() && (status.successes == 0 || age < kStaleFeedSec);
     return ss.str();
@@ -198,6 +198,12 @@ void WatchControl::HandleInputs(const std::optional<sf::Event>& event,
     {
         mTransform.Fit(kHomeView, mWindowSize);
         RebuildScope();
+        return;
+    }
+    if (const auto* key = event->getIf<sf::Event::KeyPressed>();
+        key && key->code == sf::Keyboard::Key::Escape)
+    {
+        mWantsMenu = true;
         return;
     }
     if (const auto* key = event->getIf<sf::Event::KeyPressed>();

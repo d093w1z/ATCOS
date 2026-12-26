@@ -388,6 +388,11 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             mSwallowRestartChar = true;
             return;
         }
+        if (kp->code == sf::Keyboard::Key::Escape && IsGameOver())
+        {
+            mWantsMenu = true;
+            return;
+        }
     }
 
     // Block all game-play input during game over (R and F1 handled above)
