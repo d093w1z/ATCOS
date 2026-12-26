@@ -68,8 +68,11 @@ class WatchControl
     std::optional<std::string> mSelected;        // icao24 of the inspected aircraft
     std::shared_ptr<sf::RectangleShape> mInspectBg;
     std::shared_ptr<sf::Text> mInspectText;  // top-right: the selected aircraft's details
+    bool mHelpVisible = false;               // F1
+    std::shared_ptr<sf::RectangleShape> mHelpBg;
+    std::shared_ptr<sf::Text> mHelpText;
 
     void RebuildScope();  // static layers, after a zoom
-    void LayOutHud();     // status line and data credit, after a resize
+    void LayOutHud();     // status line, data credit and help, after a resize
     [[nodiscard]] std::string StatusLine(std::size_t aircraft, bool& healthy) const;
 };

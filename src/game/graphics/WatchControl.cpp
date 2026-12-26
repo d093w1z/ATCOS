@@ -37,8 +37,14 @@ WatchControl::WatchControl(std::unique_ptr<TrafficSource> source)
       mStatus(std::make_shared<sf::Text>(UiFont())),
       mAttributionText(std::make_shared<sf::Text>(UiFont())),
       mInspectBg(std::make_shared<sf::RectangleShape>()),
-      mInspectText(std::make_shared<sf::Text>(UiFont()))
+      mInspectText(std::make_shared<sf::Text>(UiFont())),
+      mHelpBg(std::make_shared<sf::RectangleShape>()),
+      mHelpText(std::make_shared<sf::Text>(UiFont()))
 {
+    mHelpBg->setFillColor(theme::Alpha(theme::kPanel, 235));
+    mHelpBg->setOutlineColor(theme::kBorder);
+    mHelpBg->setOutlineThickness(1.f);
+    mHelpText->setFillColor(theme::kText);
     mInspectBg->setFillColor(theme::Alpha(theme::kPanel, 225));
     mInspectBg->setOutlineColor(theme::kSelected);
     mInspectBg->setOutlineThickness(1.f);
@@ -107,6 +113,34 @@ void WatchControl::Start(sf::Vector2u windowSize)
 
     mAttributionText->setString("Traffic data: " + mSource->Attribution());
     mAttributionText->setFillColor(theme::kCredit);
+
+    const bool live = mSource->IsLive();
+    const auto row = [](const std::string& left, const std::string& right)
+    { return "  " + left + std::string(20 - left.size(), ' ') + right + "\n"; };
+    std::string help = "  WATCHING REAL TRAFFIC  " + mSource->Name() + "\n";
+    help += "  ----------------------------------------\n\n";
+    help += row("Click aircraft", "Details (Esc closes)");
+    help += row("Mouse wheel", "Zoom");
+    help += row("Middle/Shift+drag", "Pan (Home: reset)");
+    if (live)
+        help += row("R", "Record / stop");
+    else
+    {
+        help += row("Space", "Pause");
+        help += row("+ / -", "Faster / slower");
+        help += row("Left / Right", "Back / forward 30 s");
+    }
+    help += row("Esc", "Start menu");
+    help += "\n  DATA BLOCK\n";
+    help += row("BAW123 A320", "Callsign, type");
+    help += row("FL120^ 250kt", "Level, speed over ground");
+    help += row("^ / v", "Climbing / descending");
+    help += row("Line ahead", "Where it will be in 2 min");
+    help += row("Dots behind", "Where it has been");
+    help += row("Cyan", "The aircraft you clicked");
+    help += "\n";
+    help += "  F1: close help";
+    mHelpText->setString(help);
     LayOutHud();
 }
 
@@ -116,6 +150,16 @@ void WatchControl::LayOutHud()
     mStatus->setPosition({theme::Px(8.f), theme::Px(6.f)});
     mAttributionText->setCharacterSize(theme::TextPx(10));
     mAttributionText->setPosition({theme::Px(8.f), mWindowSize.y - theme::Px(18.f)});
+
+    mHelpText->setCharacterSize(theme::TextPx(12));
+    const sf::FloatRect text = mHelpText->getLocalBounds();
+    const float pad = theme::Px(12.f);
+    const sf::Vector2f size{text.size.x + 2 * pad, text.size.y + 2 * pad};
+    const sf::Vector2f pos{std::max(0.f, (mWindowSize.x - size.x) / 2.f),
+                           std::max(theme::Px(28.f), (mWindowSize.y - size.y) / 2.f)};
+    mHelpBg->setPosition(pos);
+    mHelpBg->setSize(size);
+    mHelpText->setPosition(pos + sf::Vector2f{pad, pad} - text.position);
 }
 
 void WatchControl::Resize(sf::Vector2u windowSize)
@@ -179,6 +223,12 @@ void WatchControl::Update(float dt)
     mRenderEngine->AddDrawables(mStatus);
     mRenderEngine->AddDrawables(mAttributionText);
 
+    if (mHelpVisible)
+    {
+        mRenderEngine->AddDrawables(mHelpBg);
+        mRenderEngine->AddDrawables(mHelpText);
+    }
+
     // The inspected aircraft's details, top right under the status line
     const auto selected = std::find_if(tracks.begin(), tracks.end(), [&](const TrafficTrack& t)
                                        { return t.last.icao24 == mSelected; });
@@ -229,7 +279,7 @@ std::string WatchControl::StatusLine(std::size_t aircraft, bool& healthy) const
     {
         ss << "WATCH  " << mSource->Name() << "  replay " << MinSec(mSource->Clock()) << " / "
            << MinSec(mSource->Duration()) << "  x" << mSource->Speed()
-           << (mPaused ? "  PAUSED" : "") << "  " << aircraft << " aircraft  [Esc] menu";
+           << (mPaused ? "  PAUSED" : "") << "  " << aircraft << " aircraft  [F1] help";
         healthy = !mPaused;  // paused shows in amber
         return ss.str();
     }
@@ -244,7 +294,7 @@ std::string WatchControl::StatusLine(std::size_t aircraft, bool& healthy) const
     else
         ss << "  updated " << static_cast<int>(age) << "s ago";
     if (!status.lastError.empty()) ss << "  feed error: " << status.lastError;
-    ss << (mRecordPath.empty() ? "  [R] record" : "  REC [R] stop") << "  [Esc] menu";
+    ss << (mRecordPath.empty() ? "  [R] record" : "  REC [R] stop") << "  [F1] help";
     if (!mNotice.empty()) ss << "  " << mNotice;
     healthy = status.lastError.empty() && (status.successes == 0 || age < kStaleFeedSec);
     return ss.str();
@@ -267,11 +317,19 @@ void WatchControl::HandleInputs(const std::optional<sf::Event>& event,
         RebuildScope();
         return;
     }
-    // Esc closes the inspect panel first, then goes back to the menu
+    if (const auto* key = event->getIf<sf::Event::KeyPressed>();
+        key && key->code == sf::Keyboard::Key::F1)
+    {
+        mHelpVisible = !mHelpVisible;
+        return;
+    }
+    // Esc closes the help or the inspect panel first, then goes back to the menu
     if (const auto* key = event->getIf<sf::Event::KeyPressed>();
         key && key->code == sf::Keyboard::Key::Escape)
     {
-        if (mSelected)
+        if (mHelpVisible)
+            mHelpVisible = false;
+        else if (mSelected)
             mSelected.reset();
         else
             mWantsMenu = true;
