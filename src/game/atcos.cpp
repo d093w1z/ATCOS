@@ -303,6 +303,7 @@ void ATCOSApp::Start(const Launch& launch)
                  source->IsLive() ? "live" : "replay");
         mWatch = std::make_shared<WatchControl>(std::move(source));
         if (sourceAirport) mWatch->SetAirport(*sourceAirport);
+        mWatchAirport = sourceAirport;
         if (launch.recordFile) (void) mWatch->StartRecording(*launch.recordFile);
         mWatch->AddRenderEngine(mRenderEngine);
         mWatch->Start(windowSize);
@@ -312,17 +313,33 @@ void ATCOSApp::Start(const Launch& launch)
     auto airport = LookupAirport(launch.airport);
     const bool airportMissing = !launch.airport.empty() && !airport;
     if (!airport && source) airport = sourceAirport;
-    SetTitle(airport ? airport->icao : "", !source            ? ""
-                                           : source->IsLive() ? "live traffic"
-                                                              : "recorded traffic");
-    mRadar = std::make_shared<RadarControl>();
-    mRadar->AddRenderEngine(mRenderEngine);
-    mRadar->Start(windowSize, launch.timeScale, airport, std::move(source));
+    StartGame(airport, launch.timeScale, std::move(source));
     // A typo in the config shouldn't go unnoticed: the game may be started without a
     // terminal to read the log in
     if (airportMissing)
         mRadar->ShowError("[Game] Airport '" + launch.airport + "' not found, playing " +
                           (airport ? airport->icao : std::string("the built-in airport")));
+}
+
+void ATCOSApp::StartGame(const std::optional<AirportRecord>& airport, float timeScale,
+                         std::unique_ptr<TrafficSource> source)
+{
+    SetTitle(airport ? airport->icao : "", !source            ? ""
+                                           : source->IsLive() ? "live traffic"
+                                                              : "recorded traffic");
+    mRadar = std::make_shared<RadarControl>();
+    mRadar->AddRenderEngine(mRenderEngine);
+    mRadar->Start(mWindow.getSize(), timeScale, airport, std::move(source));
+}
+
+void ATCOSApp::PlayWatchedTraffic()
+{
+    // The same feed or recording, from where it is now, at the airport being watched
+    auto source = mWatch->TakeSource();
+    mRenderEngine->ClearDrawables();
+    mWatch.reset();
+    StartGame(mWatchAirport, mConfig.GetSettings().Game.TimeScale, std::move(source));
+    mSwallowChar = true;
 }
 
 void ATCOSApp::ShowMenu()
@@ -424,11 +441,17 @@ void ATCOSApp::RunLoop()
                 if (const auto item = mMenu->HandleEvent(*event, mWindow)) StartFromMenu(*item);
                 continue;
             }
+            if (mSwallowChar && event->is<sf::Event::TextEntered>())
+            {
+                mSwallowChar = false;
+                continue;
+            }
             if (mWatch)
                 mWatch->HandleInputs(event, mWindow);
             else
                 mRadar->HandleInputs(event, mWindow);
             if ((mWatch && mWatch->WantsMenu()) || (mRadar && mRadar->WantsMenu())) ShowMenu();
+            if (mWatch && mWatch->WantsGame()) PlayWatchedTraffic();
         }
 
         mWindow.clear(theme::kBackground);

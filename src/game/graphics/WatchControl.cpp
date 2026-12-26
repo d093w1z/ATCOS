@@ -76,6 +76,12 @@ bool WatchControl::StartRecording(const std::string& path)
     return true;
 }
 
+std::unique_ptr<TrafficSource> WatchControl::TakeSource()
+{
+    StopRecording();
+    return std::move(mSource);
+}
+
 void WatchControl::StopRecording()
 {
     if (mRecordPath.empty()) return;
@@ -130,6 +136,7 @@ void WatchControl::Start(sf::Vector2u windowSize)
         help += row("+ / -", "Faster / slower");
         help += row("Left / Right", "Back / forward 30 s");
     }
+    help += row("G", "Play a game with this traffic");
     help += row("Esc", "Start menu");
     help += "\n  DATA BLOCK\n";
     help += row("BAW123 A320", "Callsign, type");
@@ -279,7 +286,7 @@ std::string WatchControl::StatusLine(std::size_t aircraft, bool& healthy) const
     {
         ss << "WATCH  " << mSource->Name() << "  replay " << MinSec(mSource->Clock()) << " / "
            << MinSec(mSource->Duration()) << "  x" << mSource->Speed()
-           << (mPaused ? "  PAUSED" : "") << "  " << aircraft << " aircraft  [F1] help";
+           << (mPaused ? "  PAUSED" : "") << "  " << aircraft << " aircraft  [G] play  [F1] help";
         healthy = !mPaused;  // paused shows in amber
         return ss.str();
     }
@@ -294,7 +301,7 @@ std::string WatchControl::StatusLine(std::size_t aircraft, bool& healthy) const
     else
         ss << "  updated " << static_cast<int>(age) << "s ago";
     if (!status.lastError.empty()) ss << "  feed error: " << status.lastError;
-    ss << (mRecordPath.empty() ? "  [R] record" : "  REC [R] stop") << "  [F1] help";
+    ss << (mRecordPath.empty() ? "  [R] record" : "  REC [R] stop") << "  [G] play  [F1] help";
     if (!mNotice.empty()) ss << "  " << mNotice;
     healthy = status.lastError.empty() && (status.successes == 0 || age < kStaleFeedSec);
     return ss.str();
@@ -315,6 +322,12 @@ void WatchControl::HandleInputs(const std::optional<sf::Event>& event,
     {
         mTransform.Fit(kHomeView, mWindowSize);
         RebuildScope();
+        return;
+    }
+    if (const auto* key = event->getIf<sf::Event::KeyPressed>();
+        key && key->code == sf::Keyboard::Key::G)
+    {
+        mWantsGame = true;
         return;
     }
     if (const auto* key = event->getIf<sf::Event::KeyPressed>();

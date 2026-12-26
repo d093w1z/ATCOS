@@ -131,7 +131,8 @@ cd bin && ./ATCOS --live                   # live traffic (Heathrow by default)
 
 Without `--game` these modes only show the traffic, and `Esc` goes back to the menu. Click
 an aircraft to see its callsign, type, level, climb rate, speed and track; `F1` lists the
-keys and explains the data blocks. In a
+keys and explains the data blocks, and `G` starts a game with the traffic you are
+watching. In a
 recording, `Space` pauses, `+`/`-` change the speed and `Left`/`Right` jump 30 s. In live
 mode, `R` starts and stops a recording into `bin/recordings/`.
 

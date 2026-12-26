@@ -40,6 +40,12 @@ class WatchControl
     {
         return mWantsMenu;
     }
+    // G: play a game with this traffic. TakeSource hands the feed or recording over
+    [[nodiscard]] bool WantsGame() const
+    {
+        return mWantsGame;
+    }
+    [[nodiscard]] std::unique_ptr<TrafficSource> TakeSource();
 
     [[nodiscard]] static std::string Label(const TrafficTrack& track);
     // The inspect panel for a clicked aircraft: everything its last report says
@@ -51,6 +57,7 @@ class WatchControl
     std::ofstream mRecord;
     std::string mRecordPath;  // empty when not recording
     bool mWantsMenu = false;
+    bool mWantsGame = false;
     bool mPaused = false;     // replay only
     std::string mNotice;      // last recording message, shown in the status line
 
