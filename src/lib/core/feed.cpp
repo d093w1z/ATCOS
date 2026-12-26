@@ -291,6 +291,7 @@ std::vector<TrafficReport> TrafficSource::Poll(float dt, bool& restarted)
         mClock = WallClockSeconds() + mFeed->GetStatus().clockOffset;
         return mFeed->Drain();
     }
+    restarted = std::exchange(mSeeked, false);
     mClock += static_cast<double>(dt) * mSpeed;
     if (mClock > mReplay->Duration() + LiveTraffic::kMaxExtrapolationSec)
     {
@@ -299,6 +300,24 @@ std::vector<TrafficReport> TrafficSource::Poll(float dt, bool& restarted)
         restarted = true;
     }
     return mReplay->Advance(mClock);
+}
+
+void TrafficSource::Seek(double t)
+{
+    if (!mReplay) return;
+    mClock = std::clamp(t, 0.0, mReplay->Duration());
+    mReplay->SeekTo(mClock - LiveTraffic::kMaxExtrapolationSec);
+    mSeeked = true;
+}
+
+void TrafficSource::SetSpeed(float speed)
+{
+    mSpeed = speed;
+}
+
+double TrafficSource::Duration() const
+{
+    return mReplay ? mReplay->Duration() : 0.0;
 }
 
 LiveFeed::Status TrafficSource::FeedStatus() const

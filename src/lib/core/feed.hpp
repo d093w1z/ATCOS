@@ -114,6 +114,13 @@ class TrafficSource
     // a recording loops back to its start (existing tracks should be dropped).
     [[nodiscard]] std::vector<TrafficReport> Poll(float dt, bool& restarted);
 
+    // Replay only: jump to `t` seconds into the recording. The next Poll reports `restarted`
+    // and replays the last kMaxExtrapolationSec before `t`, so the aircraft reappear at once
+    void Seek(double t);
+    // Replay only: speed, and the recording's length in seconds
+    void SetSpeed(float speed);
+    [[nodiscard]] double Duration() const;
+
     [[nodiscard]] double Clock() const { return mClock; }  // replay seconds, or Unix time
     [[nodiscard]] float Speed() const { return mSpeed; }
     [[nodiscard]] bool IsLive() const { return mFeed != nullptr; }
@@ -130,4 +137,5 @@ class TrafficSource
     std::string mAttribution;
     float mSpeed = 1.f;
     double mClock = 0.0;
+    bool mSeeked = false;  // report a restart on the next Poll
 };
