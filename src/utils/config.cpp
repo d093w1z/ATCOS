@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include <fstream>
 #include <string>
 #include <toml++/toml.hpp>
 #include "log.hpp"
@@ -45,4 +46,25 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
     live.OpenSkyClientId = tbl["Live"]["OpenSkyClientId"].value_or(live.OpenSkyClientId);
     live.OpenSkyClientSecret =
         tbl["Live"]["OpenSkyClientSecret"].value_or(live.OpenSkyClientSecret);
+
+    auto& menu = mSettings.Menu;
+    menu.Item = tbl["Menu"]["Item"].value_or(menu.Item);
+    menu.Airport = tbl["Menu"]["Airport"].value_or(menu.Airport);
+    menu.Recording = tbl["Menu"]["Recording"].value_or(menu.Recording);
+    menu.Provider = tbl["Menu"]["Provider"].value_or(menu.Provider);
+    menu.TimeScale = tbl["Menu"]["TimeScale"].value_or(menu.TimeScale);
+}
+
+void AppConfig::SaveMenu(const std::filesystem::path& filePath) const
+{
+    const auto& menu = mSettings.Menu;
+    const toml::table tbl{{"Menu", toml::table{{"Item", menu.Item},
+                                               {"Airport", menu.Airport},
+                                               {"Recording", menu.Recording},
+                                               {"Provider", menu.Provider},
+                                               {"TimeScale", menu.TimeScale}}}};
+    std::ofstream file(filePath);
+    file << "# The start menu's last choice, written by ATCOS. Delete it to forget.\n"
+         << tbl << "\n";
+    if (!file) ATCOS_LIB_WARN("Cannot save the menu choice to '{}'", filePath.string());
 }

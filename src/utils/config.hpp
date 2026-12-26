@@ -38,6 +38,15 @@ struct Settings
         std::string OpenSkyClientId;
         std::string OpenSkyClientSecret;
     } Live;
+    // The start menu's last choice, saved by SaveMenu (defaults: the settings above)
+    struct _Menu
+    {
+        int Item = 0;
+        std::string Airport;    // Play at airport
+        std::string Recording;  // replay file
+        std::string Provider;   // live feed
+        float TimeScale = 0.f;  // Play / Play at airport
+    } Menu;
 };
 
 class AppConfig
@@ -51,4 +60,6 @@ class AppConfig
     void parseFile(const std::filesystem::path&);
 
     Settings& GetSettings();
+    // Writes only the [Menu] table, so the file can be layered over the others
+    void SaveMenu(const std::filesystem::path&) const;
 };

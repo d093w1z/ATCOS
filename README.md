@@ -51,6 +51,11 @@ cmake --build build          # also builds and runs the unit tests
 cd bin && ./ATCOS            # run from bin/ so config and assets are found
 ```
 
+With no options ATCOS opens a start menu: play at the built-in airport or at any real
+airport (type its ICAO code), watch or play a recording, or watch or play live traffic,
+and set the game speed. It remembers the last choice in `bin/StartMenu.toml`. The
+command-line options below skip the menu; `--game` alone plays the game as configured.
+
 Window size, the time scale and the airport live in
 [`GameConfiguration.toml`](GameConfiguration.toml). The simulation runs in real units
 (nautical miles, knots, flight levels, standard-rate turns, 1000 ft/min climbs).
@@ -58,8 +63,8 @@ Window size, the time scale and the airport live in
 Text and the HUD grow with the window (`UiScale = 0`, automatic) or by a fixed
 `UiScale` such as `1.5`.
 
-By default you play at the built-in ATCOS aerodrome (one runway, fixes ALPHA–ECHO). Set
-`Airport` under `[Game]` to an ICAO code (`"EGLL"`, `"KJFK"`, `"VABB"`, ...) to play at a
+By default you play at the built-in ATCOS aerodrome (one runway, fixes ALPHA–ECHO). Pick
+Play at airport in the menu, or set `Airport` under `[Game]` (for `--game`), to an ICAO code (`"EGLL"`, `"KJFK"`, `"VABB"`, ...) to play at a
 real airport instead. Its runways come from [OurAirports](https://ourairports.com/data/)
 (public domain), and up to five entry/exit gates are chosen from nearby VORs and NDBs,
 spread around the airport. Compass-point gates (`NORTH`, `EAST`, ...) fill any directions
@@ -195,7 +200,7 @@ src/
 ├── game/          ATCOS executable (SFML)
 │   ├── atcos           app root, command line, main loop
 │   ├── Http            HTTPS GET/POST via libcurl
-│   └── graphics/       RadarControl (input → Simulation, Simulation → drawables),
+│   └── graphics/       StartMenu, RadarControl (input → Simulation, Simulation → drawables),
 │                       WatchControl (replay or live feed → LiveTraffic → drawables), HUD
 └── utils/         logging (spdlog), config (toml++), timers
 tests/             GoogleTest suites for the core library
