@@ -1,8 +1,10 @@
 #include "simulation.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <utility>
 #include <vector>
 
@@ -23,6 +25,13 @@ constexpr float kExitMarginNM = 1.3f;
 constexpr float kEntryMarginNM = 0.7f;
 // Keep entry points this far from the sector corners
 constexpr float kEntryCornerInsetNM = 4.f;
+
+std::string LevelText(float value)
+{
+    char text[8];
+    std::snprintf(text, sizeof text, "%03d", static_cast<int>(std::lround(value)));
+    return text;
+}
 
 std::string HeadingText(float value)
 {
@@ -63,7 +72,17 @@ void Simulation::Update(float dt)
     const float simDt = dt * mTimeScale;
     mSession.simSeconds += simDt;
     mSession.spawnTimer += simDt;
-    for (auto& [squawk, aircraft] : mAircraft) aircraft.Update(simDt);
+    for (auto& [squawk, aircraft] : mAircraft)
+    {
+        aircraft.Update(simDt);
+        if (const auto reason = aircraft.TakeGoAround())
+            mEvents.push_back({GameEvent::Kind::GoAround,
+                               {squawk},
+                               aircraft.GetPosition(),
+                               0,
+                               DisplayName(squawk, aircraft) + " went around, " + *reason +
+                                   ": climbing to FL030, clear it for the ILS again"});
+    }
 
     UpdateSeparation();
     RemoveLandedAndExited();
@@ -244,7 +263,16 @@ Simulation::CommandResult Simulation::Execute(const ParsedCommand& cmd)
                             kGlideslopeFLPerNM}))
                 return {false, "Unable ILS " + cmd.strValue + ": " + sqwk +
                                    " not inside the approach cone"};
-            return {true, "ILS RWY" + cmd.strValue + " " + sqwk};
+            {
+                // Above the glideslope it descends at its usual rate, which may not be enough
+                static constexpr float kHighMarginFL = 5.f;
+                std::string reply = "ILS RWY" + cmd.strValue + " " + sqwk;
+                const float glideslope = ac.GlideslopeFL().value_or(0.f);
+                if (static_cast<float>(ac.GetFlightLevel()) > glideslope + kHighMarginFL)
+                    reply += "  HIGH: glideslope here is FL" + LevelText(glideslope) +
+                             ", it may have to go around";
+                return {true, reply};
+            }
         }
 
         case CommandType::Handoff: {

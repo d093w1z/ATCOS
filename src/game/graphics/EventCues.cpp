@@ -31,7 +31,8 @@ EventCues::EventCues() : mBanner(UiFont()) {}
 
 void EventCues::Add(const GameEvent& event, int strikes)
 {
-    mCues.push_back({event.position, 0.f, event.IsStrike(), event.points});
+    mCues.push_back({event.position, 0.f, event.IsStrike(), event.points,
+                     event.kind == GameEvent::Kind::GoAround});
     if (!event.IsStrike()) return;
     // "Missed arrival 0002: strike" -> "STRIKE 1/3  Missed arrival 0002"
     std::string reason = event.text;
@@ -94,8 +95,11 @@ void EventCues::Update(float dt, const ScreenTransform& transform, sf::Vector2f 
             continue;
         }
         const float t = cue.age / kPopupSec;
-        sf::Text popup(UiFont(), "+" + std::to_string(cue.points), theme::TextPx(15));
-        sf::Color c = cue.points > 0 ? kPointsColor : kNoPointsColor;
+        sf::Text popup(UiFont(), cue.goAround ? "GO AROUND" : "+" + std::to_string(cue.points),
+                       theme::TextPx(15));
+        sf::Color c = cue.goAround     ? theme::kWarning
+                      : cue.points > 0 ? kPointsColor
+                                       : kNoPointsColor;
         c.a = Alpha((1.f - t) * 2.f);  // full for the first half, then fades
         popup.setFillColor(c);
         popup.setOrigin(popup.getLocalBounds().getCenter());
