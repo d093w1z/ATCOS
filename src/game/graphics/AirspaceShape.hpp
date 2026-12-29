@@ -20,5 +20,7 @@ class AirspaceShape : public sf::Drawable
     sf::VertexArray mIlsCones{sf::PrimitiveType::Lines};   // ILS approach cones
     std::vector<sf::Text> mLabels;                         // fix and runway labels
 
+    // Runway designators, kept clear of each other (some left out if there's no room)
+    void PlaceRunwayLabels(const ScreenTransform& t, const Airspace& airspace, bool ilsCones);
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };
