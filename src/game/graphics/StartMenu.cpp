@@ -155,9 +155,13 @@ std::string StartMenu::Value(Item item) const
             if (mState.Airport.empty()) return v + "  type an ICAO code";
             // Not found is only worth saying once the code is complete
             if (!mAirportName && mState.Airport.size() < kIcaoLength) return v;
-            static constexpr std::size_t kMaxName = 24;
+            // As much of the name as fits in the value column (monospace: ~0.6 em a char)
+            const float column =
+                std::min(mWindowSize.x - theme::Px(32.f), theme::Px(640.f)) * 0.55f;
+            const auto fits = static_cast<std::size_t>(column / (theme::Px(14.f) * 0.6f));
+            const std::size_t maxName = std::max<std::size_t>(fits, v.size() + 10) - v.size() - 3;
             std::string name = mAirportName ? *mAirportName : "not found";
-            if (name.size() > kMaxName) name = name.substr(0, kMaxName - 1) + "\u2026";
+            if (name.size() > maxName) name = name.substr(0, maxName - 1) + "\u2026";
             return v + "  " + name;
         }
         case Item::WatchRecording:
