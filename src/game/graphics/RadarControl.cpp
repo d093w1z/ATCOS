@@ -26,7 +26,8 @@ RadarControl::RadarControl()
       mPredictivePath(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mAttributionText(std::make_shared<sf::Text>(UiFont())),
-      mEventCues(std::make_shared<EventCues>())
+      mEventCues(std::make_shared<EventCues>()),
+      mPanel(std::make_shared<ClearancePanel>())
 {
     mDragLabel->setFillColor(theme::kSelected);
     mDragLabel->setOutlineColor(theme::kPanel);
@@ -281,6 +282,16 @@ void RadarControl::Update(float dt)
         }
     }
     mRenderEngine->AddDrawables(mCommandInput);
+    if (const Aircraft* ac = Selected(); ac && !IsGameOver())
+    {
+        mPanel->Sync(Simulation::DisplayName(*mSelected, *ac), *ac, mSim.GetAirspace(), mWindowSize,
+                     theme::Px(theme::kCommandBarPx + theme::kBarMarginPx));
+        mRenderEngine->AddDrawables(mPanel);
+    }
+    else
+    {
+        mPanel->Hide();
+    }
     if (mSeed) mRenderEngine->AddDrawables(mAttributionText);
     mRenderEngine->AddDrawables(mGameOverlay);
 
@@ -367,6 +378,14 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     if (const auto* te = event->getIf<sf::Event::TextEntered>())
     {
         if (swallowRestartChar && (te->unicode == 'r' || te->unicode == 'R')) return;
+    }
+
+    // The clearance panel first: clicks and the wheel over it, keys while typing a value
+    if (!IsGameOver())
+    {
+        bool consumed = false;
+        if (const auto command = mPanel->HandleEvent(*event, consumed)) Issue(*command);
+        if (consumed) return;
     }
 
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>())
@@ -536,7 +555,7 @@ std::optional<int> RadarControl::DragHeading(const Aircraft& aircraft) const
 void RadarControl::UpdateHeldKeys(float dt)
 {
     Aircraft* ac = Selected();
-    if (!ac || IsGameOver() || mCommandInput->HasText()) return;
+    if (!ac || IsGameOver() || mCommandInput->HasText() || mPanel->IsEditing()) return;
 
     // Held arrows: heading at standard rate, speed at 50 kt per second
     static constexpr float kHeadingRateDegPerSec = 45.f;

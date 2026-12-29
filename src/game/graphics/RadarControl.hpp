@@ -7,6 +7,7 @@
 
 #include "AircraftShape.hpp"
 #include "AirspaceShape.hpp"
+#include "ClearancePanel.hpp"
 #include "CommandInput.hpp"
 #include "EventCues.hpp"
 #include "GameOverlay.hpp"
@@ -85,6 +86,7 @@ class RadarControl
     std::shared_ptr<sf::VertexArray> mGhosts;
     std::shared_ptr<sf::Text> mAttributionText;
     std::shared_ptr<EventCues> mEventCues;
+    std::shared_ptr<ClearancePanel> mPanel;  // the selected aircraft's clearances
 
     [[nodiscard]] Aircraft* Selected();
     void Select(const SquawkCode& squawk);  // and put its name in the command line
