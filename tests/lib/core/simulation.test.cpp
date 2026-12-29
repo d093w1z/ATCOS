@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <set>
+#include <string>
 
 #include "core/simulation.hpp"
 
@@ -59,6 +61,47 @@ TEST(Simulation, ResetSpawnsOpeningTraffic)
     sim.Reset();
     EXPECT_EQ(sim.GetAircraft().size(), static_cast<std::size_t>(Simulation::kInitialAircraft));
     EXPECT_EQ(sim.GetSession().score, 0);
+}
+
+TEST(Simulation, SpawnsFollowTheGameClock)
+{
+    Simulation sim(kSector, 1);
+    sim.Reset();
+    sim.SetTimeScale(60.f);
+    const std::size_t opening = sim.GetAircraft().size();
+    sim.Update(1.f);  // 60 game seconds
+    sim.Update(1.f);  // 120
+    EXPECT_EQ(sim.GetAircraft().size(), opening);
+    sim.Update(1.f);  // 180: the first interval
+    EXPECT_EQ(sim.GetAircraft().size(), opening + 1);
+}
+
+TEST(GameSession, SpawnsComeFasterAsTheScoreRises)
+{
+    GameSession session;
+    EXPECT_FLOAT_EQ(session.SpawnInterval(), GameSession::kFirstSpawnInterval);
+    session.score = 10;
+    EXPECT_FLOAT_EQ(session.SpawnInterval(), 130.f);
+    session.score = 100;
+    EXPECT_FLOAT_EQ(session.SpawnInterval(), GameSession::kFastestSpawnInterval);
+}
+
+TEST(Simulation, SpawnedAircraftHaveTheirOwnCallsigns)
+{
+    Simulation sim(kSector, 3);
+    while (sim.SpawnAircraft())
+    {
+    }
+    std::set<std::string> callsigns;
+    for (const auto& [squawk, ac] : sim.GetAircraft())
+    {
+        EXPECT_EQ(Simulation::DisplayName(squawk, ac), ac.GetCallsign());
+        EXPECT_TRUE(callsigns.insert(ac.GetCallsign()).second) << ac.GetCallsign();
+    }
+    // Commands take the callsign
+    const auto& [squawk, ac] = *sim.GetAircraft().begin();
+    EXPECT_TRUE(sim.Execute(ac.GetCallsign() + " HDG 090").ok);
+    EXPECT_FLOAT_EQ(sim.GetAircraft().at(squawk).GetTargetHeading(), 90.f);
 }
 
 TEST(Simulation, SameSeedSameTraffic)

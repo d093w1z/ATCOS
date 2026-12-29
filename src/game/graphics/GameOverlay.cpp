@@ -10,7 +10,7 @@
 namespace
 {
 // Help for this game: the examples use the airport's own fixes and active runways
-std::string BuildHelp(const Airspace& airspace, bool callsigns)
+std::string BuildHelp(const Airspace& airspace)
 {
     const std::string fix = airspace.fixes.empty() ? "FIX" : airspace.fixes.front().name;
     std::string runway = "27";
@@ -40,13 +40,12 @@ std::string BuildHelp(const Airspace& airspace, bool callsigns)
     h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
     h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
     h += "    (selecting types its name, Tab completes)\n";
-    h += row("    1234 HDG 270", 20, "set heading");
-    h += row("    1234 SPD 220", 20, "set speed (knots)");
-    h += row("    1234 FL 090", 20, "set altitude (FL)");
-    h += row("    1234 DCT " + fix, 20, "fly direct to fix");
-    h += row("    1234 ILS " + runway, 20, "cleared ILS approach");
-    h += row("    1234 HND", 20, "hand off at boundary");
-    if (callsigns) h += "    Callsigns work too: BAW123 HDG 270\n";
+    h += row("    NRV412 HDG 270", 24, "set heading");
+    h += row("    NRV412 SPD 220", 24, "set speed (knots)");
+    h += row("    NRV412 FL 090", 24, "set altitude (FL)");
+    h += row("    NRV412 DCT " + fix, 24, "fly direct to fix");
+    h += row("    NRV412 ILS " + runway, 24, "cleared ILS approach");
+    h += row("    NRV412 HND", 24, "hand off at boundary");
     h += "\n";
     if (!fixes.empty()) h += "  Fixes: " + fixes + "\n";
     h += "  Runways in use: " + airspace.ActiveRunways() + "\n\n";
@@ -149,15 +148,15 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     // Help text
     mHelpText.setCharacterSize(theme::TextPx(13));
     mHelpText.setFillColor(theme::kText);
-    if (mHelpText.getString().isEmpty()) mHelpText.setString(BuildHelp(Airspace::Builtin(), false));
+    if (mHelpText.getString().isEmpty()) mHelpText.setString(BuildHelp(Airspace::Builtin()));
     LayOutHelp();
 
     mInitialized = true;
 }
 
-void GameOverlay::SetHelp(const Airspace& airspace, bool callsigns)
+void GameOverlay::SetHelp(const Airspace& airspace)
 {
-    mHelpText.setString(BuildHelp(airspace, callsigns));
+    mHelpText.setString(BuildHelp(airspace));
     LayOutHelp();
 }
 

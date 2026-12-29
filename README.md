@@ -7,17 +7,22 @@ sector from every edge. Arrivals must be vectored onto the ILS and landed; overf
 must leave over their exit fix at their assigned level. You control them with the
 mouse or typed ATC commands while keeping everyone separated.
 
-![ATCOS radar screen](docs/screenshot.png)
+![Playing recorded Heathrow traffic: BAW813C is cleared for the ILS and starts down the glideslope](docs/demo.gif)
 
 ## Features
 
 - **Flight model.** Speed-dependent turn rate (bank-angle limited, capped at standard
   rate), smooth climb/descent and speed changes, and per-type performance for B777,
   B737, A320, ATR72 and C172.
+- **Start menu.** Play at the built-in airport or any real one, watch or play recorded
+  or live traffic, and set the game speed. It remembers the last choice.
 - **Flight plans.** Every aircraft is either an arrival (`ARR` in its data block) or
   an overflight with an exit clearance (`>BRA120` = leave over BRAVO at FL120).
   Overflights enter at a different level than their exit level, so every aircraft
-  needs work from the controller.
+  needs work from the controller. Generated aircraft fly for made-up airlines
+  (`NRV412`); real traffic keeps its real callsigns.
+- **Pacing.** New aircraft arrive on the game clock, every 3 game minutes at first and
+  faster as the score rises.
 - **ATC command line.** `HDG`, `SPD`, `FL`, `DCT <fix>`, `ILS <rwy>` and `HND`, with
   validation and feedback for each.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
@@ -35,7 +40,8 @@ mouse or typed ATC commands while keeping everyone separated.
   really went while you were vectoring it.
 - **Real traffic.** Live ADS-B traffic around any point on the same scope, polled from
   a public API on a worker thread, or a recorded session of Heathrow arrivals and
-  departures played back with the same projection and display.
+  departures played back with the same projection and display. Click an aircraft for
+  its details; pause, speed up or seek a recording; press `G` to play the traffic.
 
 ## Building
 
@@ -55,6 +61,8 @@ With no options ATCOS opens a start menu: play at the built-in airport or at any
 airport (type its ICAO code), watch or play a recording, or watch or play live traffic,
 and set the game speed. It remembers the last choice in `bin/StartMenu.toml`. The
 command-line options below skip the menu; `--game` alone plays the game as configured.
+
+![The start menu](docs/menu.png)
 
 Window size, the time scale and the airport live in
 [`GameConfiguration.toml`](GameConfiguration.toml). The simulation runs in real units
@@ -93,16 +101,17 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | `R` (game over) | Restart |
 
 Type commands into the bar at the bottom and press Enter. Each command starts with
-the aircraft's 4-digit squawk code, or its callsign when it has one (`BAW123 HDG 270`).
-Selecting an aircraft types that part for you:
+the aircraft's callsign: made-up airlines such as `NRV412` in a generated game, the real
+ones (`BAW123`) with real traffic. Its 4-digit squawk code works too. Selecting an
+aircraft types the callsign for you:
 
 ```
-1234 HDG 270      turn to heading 270
-1234 SPD 220      set speed to 220 kt
-1234 FL 80        climb/descend to FL080
-1234 DCT ALPHA    fly direct to fix ALPHA (the fixes are labelled on the scope)
-1234 ILS 27       cleared ILS approach runway 27 (arrivals, inside the cone)
-1234 HND          hand off to the next sector (overflights, near the boundary)
+NRV412 HDG 270    turn to heading 270
+NRV412 SPD 220    set speed to 220 kt
+NRV412 FL 80      climb/descend to FL080
+NRV412 DCT ALPHA  fly direct to fix ALPHA (the fixes are labelled on the scope)
+NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, inside the cone)
+NRV412 HND        hand off to the next sector (overflights, near the boundary)
 ```
 
 Scoring:
@@ -115,7 +124,9 @@ Scoring:
 | Arrival leaves the sector | strike |
 | Loss of separation lasting 5 s | strike |
 
-Three strikes end the game. The game-over screen sums up the game (`R` plays again, `Esc`
+A new aircraft arrives every 3 minutes of game time at first, and more often as the score
+rises: 5 s sooner per point, down to every 90 s, with at most 8 on the scope. The time
+scale speeds the traffic up with everything else. Three strikes end the game. The game-over screen sums up the game (`R` plays again, `Esc`
 goes back to the menu); the best score at each airport is kept in `bin/best-scores.txt`.
 
 ## Real traffic
@@ -133,9 +144,10 @@ cd bin && ./ATCOS --live                   # live traffic (Heathrow by default)
 Without `--game` these modes only show the traffic, and `Esc` goes back to the menu. Click
 an aircraft to see its callsign, type, level, climb rate, speed and track; `F1` lists the
 keys and explains the data blocks, and `G` starts a game with the traffic you are
-watching. In a
-recording, `Space` pauses, `+`/`-` change the speed and `Left`/`Right` jump 30 s. In live
-mode, `R` starts and stops a recording into `bin/recordings/`.
+watching. In a recording, `Space` pauses, `+`/`-` change the speed and `Left`/`Right`
+jump 30 s. In live mode, `R` starts and stops a recording into `bin/recordings/`.
+
+![Watching the Heathrow recording, with one aircraft's details open](docs/watch.png)
 
 With `--game`, the traffic becomes the game:
 - **Joining.** Each real flight between FL015 and FL200 joins as it comes into the
@@ -149,6 +161,8 @@ With `--game`, the traffic becomes the game:
   selected, so you can compare your vectors with the real controller's.
 - **Speed.** Everything runs at the traffic's speed: real time when live, `--speed` for
   a recording. The airport is the traffic's, unless `[Game] Airport` says otherwise.
+
+![A game with the recorded Heathrow traffic: real callsigns, ghosts of the real aircraft](docs/screenshot.png)
 
 When only watching, each data block shows the callsign,
 aircraft type, flight level with a climb (`^`) or descent (`v`) mark, and ground speed.

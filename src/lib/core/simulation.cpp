@@ -54,7 +54,6 @@ void Simulation::Reset()
     mEvents.clear();
     if (mAutoSpawn)
         for (int i = 0; i < kInitialAircraft; ++i) SpawnAircraft();
-    mSession.spawnTimer = 0.f;  // next spawn one full interval from now
 }
 
 void Simulation::Update(float dt)
@@ -63,12 +62,13 @@ void Simulation::Update(float dt)
 
     const float simDt = dt * mTimeScale;
     mSession.simSeconds += simDt;
+    mSession.spawnTimer += simDt;
     for (auto& [squawk, aircraft] : mAircraft) aircraft.Update(simDt);
 
     UpdateSeparation();
     RemoveLandedAndExited();
 
-    if (mSession.spawnTimer >= GameSession::SpawnInterval)
+    if (mSession.spawnTimer >= mSession.SpawnInterval())
     {
         if (mAutoSpawn) SpawnAircraft();
         mSession.spawnTimer = 0.f;
@@ -251,6 +251,24 @@ Simulation::CommandResult Simulation::Execute(const ParsedCommand& cmd)
     return {false, "Unknown command"};
 }
 
+std::string Simulation::NewCallsign()
+{
+    // Invented operators: the generated traffic shouldn't pose as real airlines
+    static constexpr std::array<const char*, 6> kOperators{"AXL", "NRV", "SKR",
+                                                           "TLN", "OBR", "VEX"};
+    std::uniform_int_distribution<std::size_t> opDist(0, kOperators.size() - 1);
+    std::uniform_int_distribution<int> numberDist(10, 989);
+    std::string callsign;
+    const auto taken = [&]
+    {
+        return std::any_of(mAircraft.begin(), mAircraft.end(),
+                           [&](const auto& e) { return e.second.GetCallsign() == callsign; });
+    };
+    do callsign = kOperators[opDist(mRng)] + std::to_string(numberDist(mRng));
+    while (taken());
+    return callsign;
+}
+
 SquawkCode Simulation::NextFreeSquawk()
 {
     // Monotonic counter over the 4096 octal codes; callers cap traffic far below that
@@ -353,6 +371,7 @@ bool Simulation::SpawnAircraft()
     Aircraft ac;
     ac.SetType(type);
     ac.SetSquawkCode(squawk.GetString());
+    ac.SetCallsign(NewCallsign());
     ac.SetPosition(entry.x, entry.y);
     ac.SetHeading(heading);
     ac.SetTargetHeading(heading);
@@ -364,7 +383,7 @@ bool Simulation::SpawnAircraft()
     ac.SetFlightPlan(plan);
     AddAircraft(squawk, ac);
 
-    ATCOS_LIB_INFO("Spawned {} {} FL{} {}kt {}", perf.icaoCode, squawk.GetString(), fl,
+    ATCOS_LIB_INFO("Spawned {} {} FL{} {}kt {}", perf.icaoCode, ac.GetCallsign(), fl,
                    static_cast<int>(kt),
                    arrival ? "ARR" : plan.exitFix + "/" + std::to_string(plan.exitFL));
     return true;

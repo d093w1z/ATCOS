@@ -73,7 +73,7 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
         ATCOS_INFO("Traffic from {} ({})", mSeed->Name(), mSeed->IsLive() ? "live" : "replay");
     }
     LayOutHud();
-    mGameOverlay->SetHelp(mSim.GetAirspace(), mSeed != nullptr);
+    mGameOverlay->SetHelp(mSim.GetAirspace());
     RebuildScope();
     Reset();
 }
