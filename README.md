@@ -23,8 +23,11 @@ mouse or typed ATC commands while keeping everyone separated.
   (`NRV412`); real traffic keeps its real callsigns.
 - **Pacing.** New aircraft arrive on the game clock, every 3 game minutes at first and
   faster as the score rises.
-- **ATC command line.** `HDG`, `SPD`, `FL`, `DCT <fix>`, `ILS <rwy>` and `HND`, with
-  validation and feedback for each.
+- **Three ways to give clearances.** Type them (`HDG`, `SPD`, `FL`, `DCT <fix>`,
+  `ILS <rwy>`, `HND`); steer with the mouse and keys; or use the clearance panel of the
+  selected aircraft: `-`/`+` buttons, the mouse wheel, or click a value and type it, plus
+  buttons for fixes, runways and the hand-off. All three send the same commands, held to
+  what the aircraft type can fly, and each gets a reply.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
   touchdown detection, and a go-around if the aircraft overshoots.
 - **Separation monitoring.** 3 nm / 1000 ft minima. Aircraft in conflict turn red with a
@@ -91,6 +94,8 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
 | Drag from aircraft / right-click | Turn to that heading |
 | Arrow keys | Adjust heading / speed of the selected aircraft (while the command line is empty) |
+| `Shift`+Up / Down | Climb / descend the selected aircraft 1000 ft |
+| Clearance panel (bottom right) | `-`/`+` or the wheel step heading, speed and level; click a value to type it (Enter sets it, Tab goes to the next, Esc cancels) |
 | `Tab` (while typing) | Complete the verb, fix or runway; lists the choices when several fit |
 | Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |
 | Mouse wheel | Zoom around the cursor |
@@ -98,6 +103,8 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | `Home` | Back to the whole sector (with nothing typed) |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
+| `Esc` | Pause (with nothing typed or selected); on the pause screen, back to the menu |
+| `PgUp` / `PgDn` | Faster / slower game (1x to 30x; fixed with live traffic) |
 | `R` (game over) | Restart |
 
 Type commands into the bar at the bottom and press Enter. Each command starts with

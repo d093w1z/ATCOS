@@ -7,6 +7,7 @@
 
 #include "AircraftShape.hpp"
 #include "AirspaceShape.hpp"
+#include "ClearancePanel.hpp"
 #include "CommandInput.hpp"
 #include "EventCues.hpp"
 #include "GameOverlay.hpp"
@@ -85,12 +86,16 @@ class RadarControl
     std::shared_ptr<sf::VertexArray> mGhosts;
     std::shared_ptr<sf::Text> mAttributionText;
     std::shared_ptr<EventCues> mEventCues;
+    std::shared_ptr<ClearancePanel> mPanel;  // the selected aircraft's clearances
 
     [[nodiscard]] Aircraft* Selected();
     void Select(const SquawkCode& squawk);  // and put its name in the command line
     void CycleSelection(int step);          // +1 next, -1 previous, in squawk order
     void Complete();                        // Tab while typing: the verb, fix or runway
     void Deselect();
+    void StepSpeed(int dir);
+    // Carry out a command for the selected aircraft ("FL 120") and show the reply
+    void Issue(const std::string& command);  // PgUp / PgDn: next / previous game speed
     void SyncShapes();
     [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open
     bool mPaused = false;

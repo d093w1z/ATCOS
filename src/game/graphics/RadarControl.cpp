@@ -4,6 +4,7 @@
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -25,7 +26,8 @@ RadarControl::RadarControl()
       mPredictivePath(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mAttributionText(std::make_shared<sf::Text>(UiFont())),
-      mEventCues(std::make_shared<EventCues>())
+      mEventCues(std::make_shared<EventCues>()),
+      mPanel(std::make_shared<ClearancePanel>())
 {
     mDragLabel->setFillColor(theme::kSelected);
     mDragLabel->setOutlineColor(theme::kPanel);
@@ -280,6 +282,16 @@ void RadarControl::Update(float dt)
         }
     }
     mRenderEngine->AddDrawables(mCommandInput);
+    if (const Aircraft* ac = Selected(); ac && !IsGameOver())
+    {
+        mPanel->Sync(Simulation::DisplayName(*mSelected, *ac), *ac, mSim.GetAirspace(), mWindowSize,
+                     theme::Px(theme::kCommandBarPx + theme::kBarMarginPx));
+        mRenderEngine->AddDrawables(mPanel);
+    }
+    else
+    {
+        mPanel->Hide();
+    }
     if (mSeed) mRenderEngine->AddDrawables(mAttributionText);
     mRenderEngine->AddDrawables(mGameOverlay);
 
@@ -368,6 +380,14 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         if (swallowRestartChar && (te->unicode == 'r' || te->unicode == 'R')) return;
     }
 
+    // The clearance panel first: clicks and the wheel over it, keys while typing a value
+    if (!IsGameOver())
+    {
+        bool consumed = false;
+        if (const auto command = mPanel->HandleEvent(*event, consumed)) Issue(*command);
+        if (consumed) return;
+    }
+
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>())
     {
         if (kp->code == sf::Keyboard::Key::F1)
@@ -381,6 +401,11 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             mPaused = !mPaused;
             return;
         }
+        if (kp->code == sf::Keyboard::Key::PageUp || kp->code == sf::Keyboard::Key::PageDown)
+        {
+            StepSpeed(kp->code == sf::Keyboard::Key::PageUp ? 1 : -1);
+            return;
+        }
         // R restarts only on the game-over screen; during play it is ordinary text
         if (kp->code == sf::Keyboard::Key::R && IsGameOver())
         {
@@ -388,10 +413,20 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             mSwallowRestartChar = true;
             return;
         }
-        if (kp->code == sf::Keyboard::Key::Escape && IsGameOver())
+        // Escape steps back: help, then (below) the command line and the selection, then
+        // pause; Escape on the pause or game-over screen goes to the menu
+        if (kp->code == sf::Keyboard::Key::Escape)
         {
-            mWantsMenu = true;
-            return;
+            if (mGameOverlay->IsHelpVisible())
+            {
+                mGameOverlay->ToggleHelp();
+                return;
+            }
+            if (IsGameOver() || mPaused)
+            {
+                mWantsMenu = true;
+                return;
+            }
         }
     }
 
@@ -410,11 +445,28 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         return;
     }
 
-    // Escape with nothing typed deselects (with text, the command line clears it)
+    // Escape with nothing typed deselects, or with nothing selected pauses (with text, the
+    // command line clears it)
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
         kp && kp->code == sf::Keyboard::Key::Escape && !mCommandInput->HasText())
     {
-        Deselect();
+        if (Selected())
+            Deselect();
+        else
+            mPaused = true;
+        return;
+    }
+
+    // Shift+Up / Shift+Down with nothing typed: climb / descend 1000 ft
+    if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
+        kp && kp->shift &&
+        (kp->code == sf::Keyboard::Key::Up || kp->code == sf::Keyboard::Key::Down) &&
+        !mCommandInput->HasText() && Selected())
+    {
+        const int fl = static_cast<int>(Selected()->GetTargetFlightLevel());
+        const int next =
+            kp->code == sf::Keyboard::Key::Up ? fl / 10 * 10 + 10 : (fl + 9) / 10 * 10 - 10;
+        Issue("FL " + std::to_string(next));
         return;
     }
 
@@ -503,7 +555,7 @@ std::optional<int> RadarControl::DragHeading(const Aircraft& aircraft) const
 void RadarControl::UpdateHeldKeys(float dt)
 {
     Aircraft* ac = Selected();
-    if (!ac || IsGameOver() || mCommandInput->HasText()) return;
+    if (!ac || IsGameOver() || mCommandInput->HasText() || mPanel->IsEditing()) return;
 
     // Held arrows: heading at standard rate, speed at 50 kt per second
     static constexpr float kHeadingRateDegPerSec = 45.f;
@@ -516,8 +568,10 @@ void RadarControl::UpdateHeldKeys(float dt)
     if (turn != 0.f)
         ac->AssignHeading(ac->GetTargetHeading() + turn * kHeadingRateDegPerSec * dt);
 
+    // Shift+Up / Shift+Down change the level instead (HandleInputs)
+    const bool shift = isKeyPressed(Key::LShift) || isKeyPressed(Key::RShift);
     const float accel =
-        (isKeyPressed(Key::Up) ? 1.f : 0.f) - (isKeyPressed(Key::Down) ? 1.f : 0.f);
+        shift ? 0.f : (isKeyPressed(Key::Up) ? 1.f : 0.f) - (isKeyPressed(Key::Down) ? 1.f : 0.f);
     if (accel != 0.f)
         ac->SetTargetSpeed(ac->GetTargetSpeed() + accel * kSpeedRateKtPerSec * dt);
 }
@@ -540,6 +594,35 @@ void RadarControl::RecordScore()
     std::ofstream out(kScoresFile);
     WriteBestScores(out, best);
     if (!out) ATCOS_WARN("Cannot save the best score to {}", kScoresFile);
+}
+
+void RadarControl::Issue(const std::string& command)
+{
+    const Aircraft* ac = Selected();
+    if (!ac) return;
+    const auto result = mSim.Execute(Simulation::DisplayName(*mSelected, *ac) + " " + command);
+    mCommandInput->Post(result.text,
+                        result.ok ? CommandInput::Tone::Ok : CommandInput::Tone::Error);
+}
+
+void RadarControl::StepSpeed(int dir)
+{
+    // Live traffic runs in real time: its game speed is fixed
+    if (mSeed && mSeed->Duration() <= 0.0) return;
+    constexpr std::array kSpeeds{1.f, 2.f, 5.f, 10.f, 15.f, 20.f, 30.f};
+    const float now = mSim.GetTimeScale();
+    float next = now;
+    if (dir > 0)
+    {
+        if (auto it = std::upper_bound(kSpeeds.begin(), kSpeeds.end(), now); it != kSpeeds.end())
+            next = *it;
+    }
+    else if (auto it = std::lower_bound(kSpeeds.begin(), kSpeeds.end(), now); it != kSpeeds.begin())
+    {
+        next = *std::prev(it);
+    }
+    mSim.SetTimeScale(next);
+    if (mSeed) mSeed->SetSpeed(next);  // a replay keeps the same clock as the game
 }
 
 bool RadarControl::IsPaused() const

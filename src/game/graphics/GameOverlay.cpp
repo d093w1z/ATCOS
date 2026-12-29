@@ -36,6 +36,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += row("  Drag from aircraft", 23, "Set heading");
     h += row("  Right-click", 23, "Point to heading");
     h += row("  Arrows (hold)", 23, "Turn / speed");
+    h += row("  Shift+Up / Down", 23, "Climb / descend 1000 ft");
+    h += row("  Panel (bottom right)", 23, "-/+, wheel, or click a value");
     h += row("  Mouse wheel", 23, "Zoom");
     h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
     h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
@@ -57,7 +59,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += "  Arrival leaving the sector = strike\n";
     h += "  Separation 3nm / 1000ft; 5s loss = strike\n";
     h += "  3 strikes = GAME OVER\n\n";
-    h += "  F1: Help (pauses)  F2: Pause  R: Restart";
+    h += "  F1: Help (pauses)  F2/Esc: Pause\n";
+    h += "  PgUp/PgDn: Game speed  Esc twice: Menu";
     return h;
 }
 }  // namespace
@@ -75,7 +78,7 @@ GameOverlay::GameOverlay()
       mGameOverStats(UiFont()),
       mHelpText(UiFont()),
       mConflictTimerLabel(UiFont()),
-      mPausedText(UiFont(), "PAUSED   F2 to resume")
+      mPausedText(UiFont(), "PAUSED   F2 resume   Esc menu   PgUp/PgDn speed")
 {
 }
 

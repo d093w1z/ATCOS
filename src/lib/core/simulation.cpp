@@ -205,13 +205,24 @@ Simulation::CommandResult Simulation::Execute(const ParsedCommand& cmd)
             ac.AssignHeading(cmd.value);
             return {true, "HDG " + sqwk + " -> " + HeadingText(cmd.value)};
 
+        // Speeds and levels are held to what the type can fly, and the reply says so
         case CommandType::Speed:
-            ac.SetTargetSpeed(cmd.value);
-            return {true, "SPD " + sqwk + " -> " + HeadingText(cmd.value) + "kt"};
+        {
+            const auto& perf = ac.GetPerf();
+            const float kt = std::clamp(cmd.value, perf.minSpeedKt, perf.maxSpeedKt);
+            ac.SetTargetSpeed(kt);
+            const char* limit = kt > cmd.value ? " (min)" : kt < cmd.value ? " (max)" : "";
+            return {true, "SPD " + sqwk + " -> " + HeadingText(kt) + "kt" + limit};
+        }
 
         case CommandType::FlightLevel:
-            ac.SetTargetFlightLevel(static_cast<unsigned int>(cmd.value));
-            return {true, "FL " + sqwk + " -> FL" + HeadingText(cmd.value)};
+        {
+            const float fl = std::clamp(cmd.value, static_cast<float>(kMinAssignedFL),
+                                        static_cast<float>(ac.GetPerf().maxFL));
+            ac.SetTargetFlightLevel(static_cast<unsigned int>(fl));
+            const char* limit = fl > cmd.value ? " (min)" : fl < cmd.value ? " (max)" : "";
+            return {true, "FL " + sqwk + " -> FL" + HeadingText(fl) + limit};
+        }
 
         case CommandType::Dct: {
             const Waypoint* wp = mAirspace.FindFix(cmd.strValue);
