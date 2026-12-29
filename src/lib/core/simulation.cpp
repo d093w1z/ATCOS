@@ -26,16 +26,19 @@ constexpr float kEntryMarginNM = 0.7f;
 // Keep entry points this far from the sector corners
 constexpr float kEntryCornerInsetNM = 4.f;
 
-std::string LevelText(float value)
+// "090" for a heading, 360 for north
+std::string HeadingName(float deg)
 {
+    int h = static_cast<int>(std::lround(deg)) % 360;
+    if (h <= 0) h += 360;
     char text[8];
-    std::snprintf(text, sizeof text, "%03d", static_cast<int>(std::lround(value)));
+    std::snprintf(text, sizeof text, "%03d", h);
     return text;
 }
 
-std::string HeadingText(float value)
+const char* LimitNote(float set, float asked)
 {
-    return std::to_string(static_cast<int>(value));
+    return set > asked ? " (min)" : set < asked ? " (max)" : "";
 }
 }  // namespace
 
@@ -206,12 +209,49 @@ Simulation::CommandResult Simulation::Execute(std::string_view commandText)
             if (!ac.GetCallsign().empty() && ac.GetCallsign() == first)
                 text.replace(start, first.size(), squawk.GetString());
     }
-    auto result = CommandParser::Parse(text);
-    if (!result.command) return {false, result.error};
-    return Execute(*result.command);
+    auto result = CommandParser::ParseAll(text);
+    if (result.commands.empty()) return {false, result.error};
+    return Execute(result.commands);
+}
+
+std::string LevelName(float fl)
+{
+    const int level = static_cast<int>(std::lround(fl));
+    if (level < static_cast<int>(kTransitionFL)) return std::to_string(level * 100) + " ft";
+    char text[8];
+    std::snprintf(text, sizeof text, "FL%03d", level);
+    return text;
 }
 
 Simulation::CommandResult Simulation::Execute(const ParsedCommand& cmd)
+{
+    return Execute(std::vector<ParsedCommand>{cmd});
+}
+
+Simulation::CommandResult Simulation::Execute(const std::vector<ParsedCommand>& commands)
+{
+    if (commands.empty()) return {false, "Empty command"};
+    const SquawkCode target = commands.front().target;
+    const auto it = mAircraft.find(target);
+    if (it == mAircraft.end()) return {false, "No aircraft: " + target.GetString()};
+    const std::string name = DisplayName(target, it->second);
+
+    // In the order given; a hand-off ends the list (the aircraft is gone)
+    std::string readback;
+    std::string refused;
+    for (const auto& cmd : commands)
+    {
+        if (!mAircraft.count(target)) break;
+        const auto clause = Apply(cmd);
+        std::string& to = clause.ok ? readback : refused;
+        to += (to.empty() ? "" : clause.ok ? ", " : "; ") + clause.text;
+    }
+    std::string text = readback.empty() ? "" : name + ", " + readback;
+    if (!refused.empty()) text += (text.empty() ? "" : ". ") + refused;
+    return {refused.empty(), text};
+}
+
+Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
 {
     auto it = mAircraft.find(cmd.target);
     if (it == mAircraft.end()) return {false, "No aircraft: " + cmd.target.GetString()};
@@ -221,33 +261,47 @@ Simulation::CommandResult Simulation::Execute(const ParsedCommand& cmd)
     switch (cmd.type)
     {
         case CommandType::Heading:
+        {
+            // Which way it will turn: the shorter way round, as the flight model does
+            const float turn = std::remainder(cmd.value - ac.GetHeading(), 360.f);
             ac.AssignHeading(cmd.value);
-            return {true, "HDG " + sqwk + " -> " + HeadingText(cmd.value)};
+            const char* verb = std::fabs(turn) < 1.f ? "fly heading "
+                               : turn > 0.f          ? "turn right heading "
+                                                     : "turn left heading ";
+            return {true, verb + HeadingName(cmd.value)};
+        }
 
         // Speeds and levels are held to what the type can fly, and the reply says so
         case CommandType::Speed:
         {
             const auto& perf = ac.GetPerf();
             const float kt = std::clamp(cmd.value, perf.minSpeedKt, perf.maxSpeedKt);
+            const float now = ac.GetSpeed();
             ac.SetTargetSpeed(kt);
-            const char* limit = kt > cmd.value ? " (min)" : kt < cmd.value ? " (max)" : "";
-            return {true, "SPD " + sqwk + " -> " + HeadingText(kt) + "kt" + limit};
+            const char* verb = std::fabs(kt - now) < 1.f ? "maintain "
+                               : kt < now                ? "reduce speed "
+                                                         : "increase speed ";
+            return {true,
+                    verb + std::to_string(static_cast<int>(kt)) + " kt" + LimitNote(kt, cmd.value)};
         }
 
         case CommandType::FlightLevel:
         {
             const float fl = std::clamp(cmd.value, static_cast<float>(kMinAssignedFL),
                                         static_cast<float>(ac.GetPerf().maxFL));
+            const auto now = static_cast<float>(ac.GetFlightLevel());
             ac.SetTargetFlightLevel(static_cast<unsigned int>(fl));
-            const char* limit = fl > cmd.value ? " (min)" : fl < cmd.value ? " (max)" : "";
-            return {true, "FL " + sqwk + " -> FL" + HeadingText(fl) + limit};
+            const char* verb = std::fabs(fl - now) < 1.f ? "maintain "
+                               : fl < now                ? "descend "
+                                                         : "climb ";
+            return {true, verb + LevelName(fl) + LimitNote(fl, cmd.value)};
         }
 
         case CommandType::Dct: {
             const Waypoint* wp = mAirspace.FindFix(cmd.strValue);
             if (!wp) return {false, "Unknown waypoint '" + cmd.strValue + "'"};
             ac.SetWaypoint({wp->x, wp->y});
-            return {true, "DCT " + sqwk + " -> " + cmd.strValue};
+            return {true, "direct " + cmd.strValue};
         }
 
         case CommandType::Ils: {
@@ -266,11 +320,11 @@ Simulation::CommandResult Simulation::Execute(const ParsedCommand& cmd)
             {
                 // Above the glideslope it descends at its usual rate, which may not be enough
                 static constexpr float kHighMarginFL = 5.f;
-                std::string reply = "ILS RWY" + cmd.strValue + " " + sqwk;
+                std::string reply = "cleared ILS " + cmd.strValue;
                 const float glideslope = ac.GlideslopeFL().value_or(0.f);
                 if (static_cast<float>(ac.GetFlightLevel()) > glideslope + kHighMarginFL)
-                    reply += "  HIGH: glideslope here is FL" + LevelText(glideslope) +
-                             ", it may have to go around";
+                    reply += " (HIGH: glideslope here is " + LevelName(glideslope) +
+                             ", it may go around)";
                 return {true, reply};
             }
         }
@@ -284,7 +338,7 @@ Simulation::CommandResult Simulation::Execute(const ParsedCommand& cmd)
             mAircraft.erase(it);
             mConflicting.erase(cmd.target);
             mProximate.erase(cmd.target);
-            return {true, "HND " + sqwk + " -> CTR  " + mEvents.back().text};
+            return {true, "contact centre, good day"};
         }
     }
     return {false, "Unknown command"};

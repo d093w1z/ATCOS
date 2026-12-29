@@ -1,233 +1,365 @@
 #include "ClearancePanel.hpp"
 
 #include <SFML/Window/Event.hpp>
+#include <SFML/Window/Mouse.hpp>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <utility>
 
-#include "Theme.hpp"
-#include "UiFont.hpp"
+#include "core/simulation.hpp"
 
 namespace
 {
 constexpr float kPadPx = 12.f;
 constexpr float kRowPx = 28.f;
 constexpr float kButtonPx = 24.f;
-constexpr float kStep = 10.f;  // -/+ and the wheel: 10°, 10 kt, 1000 ft
-constexpr const char* kVerbs[] = {"HDG", "SPD", "FL"};
+constexpr std::array<float, 3> kStep{5.f, 10.f, 10.f};  // 5°, 10 kt, 1000 ft
+constexpr std::array<const char*, 3> kVerbs{"HDG", "SPD", "FL"};
+constexpr std::array<const char*, 3> kLabels{"HDG", "SPD", "ALT"};
+// A held -/+ repeats after this long, this often
+constexpr float kRepeatDelaySec = 0.4f;
+constexpr float kRepeatSec = 0.08f;
 
-std::string Three(float value)
+std::string Heading(float deg)
 {
+    int h = static_cast<int>(std::lround(deg)) % 360;
+    if (h <= 0) h += 360;
     char text[8];
-    std::snprintf(text, sizeof text, "%03d", static_cast<int>(std::lround(value)));
+    std::snprintf(text, sizeof text, "%03d", h);
     return text;
+}
+
+std::string Shown(ClearancePanel::Field field, float value)
+{
+    switch (field)
+    {
+        case ClearancePanel::Field::Heading:
+            return Heading(value);
+        case ClearancePanel::Field::Speed:
+            return std::to_string(static_cast<int>(std::lround(value)));
+        case ClearancePanel::Field::Level:
+            return LevelName(value);
+    }
+    return {};
+}
+
+std::size_t Index(ClearancePanel::Field field)
+{
+    return static_cast<std::size_t>(field);
 }
 }  // namespace
 
-ClearancePanel::ClearancePanel()
+float ClearancePanel::Value(Field field) const
 {
-    mBackground.setFillColor(sf::Color::Transparent);
+    return mPending.value[Index(field)].value_or(mCleared[Index(field)]);
+}
+
+void ClearancePanel::Step(Field field, int dir)
+{
+    const std::size_t i = Index(field);
+    const float v = Value(field);
+    float next = dir > 0 ? std::floor(v / kStep[i]) * kStep[i] + kStep[i]
+                         : std::ceil(v / kStep[i]) * kStep[i] - kStep[i];
+    if (field == Field::Heading)
+    {
+        next = std::fmod(next + 360.f, 360.f);
+        mPending.route.reset();  // a heading replaces direct-to and the ILS
+    }
+    else
+    {
+        next = std::clamp(next, mMin[i], mMax[i]);
+    }
+    mPending.value[i] = next;
+}
+
+void ClearancePanel::SetHeading(float deg)
+{
+    mPending.value[Index(Field::Heading)] = std::fmod(std::round(deg) + 360.f, 360.f);
+    mPending.route.reset();
+}
+
+bool ClearancePanel::HasPending() const
+{
+    return mPending.route || std::any_of(mPending.value.begin(), mPending.value.end(),
+                                         [](const auto& v) { return v.has_value(); });
+}
+
+std::string ClearancePanel::PendingCommand() const
+{
+    // Level and speed first: a heading or an ILS clearance comes last
+    std::string command;
+    for (const Field f : {Field::Level, Field::Speed, Field::Heading})
+        if (const auto& v = mPending.value[Index(f)])
+            command += (command.empty() ? "" : " ") + std::string(kVerbs[Index(f)]) + " " +
+                       std::to_string(static_cast<int>(std::lround(*v)));
+    if (mPending.route) command += (command.empty() ? "" : " ") + *mPending.route;
+    return command;
+}
+
+std::optional<std::string> ClearancePanel::TakePending()
+{
+    if (mEditing) FinishEdit();
+    if (!HasPending()) return std::nullopt;
+    std::string command = PendingCommand();
+    ClearPending();
+    return command;
+}
+
+void ClearancePanel::ClearPending()
+{
+    mPending = {};
+    mEditing.reset();
+    mHeld.reset();
+}
+
+void ClearancePanel::Preview(Aircraft& aircraft, const Airspace& airspace) const
+{
+    if (const auto& v = mPending.value[Index(Field::Level)])
+        aircraft.SetTargetFlightLevel(static_cast<unsigned int>(*v));
+    if (const auto& v = mPending.value[Index(Field::Speed)]) aircraft.SetTargetSpeed(*v);
+    if (const auto& v = mPending.value[Index(Field::Heading)]) aircraft.AssignHeading(*v);
+    if (!mPending.route) return;
+    const std::string& route = *mPending.route;
+    const std::string name = route.substr(4);  // after "DCT " or "ILS "
+    if (route.rfind("DCT ", 0) == 0)
+    {
+        if (const Waypoint* wp = airspace.FindFix(name)) aircraft.SetWaypoint({wp->x, wp->y});
+    }
+    else if (const Runway* rwy = airspace.FindRunway(name))
+    {
+        (void) aircraft.ArmILS(
+            {rwy->headingDeg, rwy->thresholdX, rwy->thresholdY, kGlideslopeFLPerNM});
+    }
 }
 
 void ClearancePanel::AddText(const std::string& text, sf::Vector2f pos, sf::Color color,
-                             unsigned size)
+                             unsigned px)
 {
-    sf::Text t(UiFont(), text, theme::TextPx(size));
+    sf::Text t(UiFont(), text, theme::TextPx(px));
     t.setFillColor(color);
     t.setPosition(pos);
     mTexts.push_back(std::move(t));
 }
 
-float ClearancePanel::AddButton(const std::string& label, sf::Vector2f pos, float width,
-                                Button button, bool highlight)
-{
-    const sf::Vector2f size{width, theme::Px(kButtonPx)};
-    sf::RectangleShape box(size);
-    box.setPosition(pos);
-    button.bounds = {pos, size};
-    mButtons.push_back(button);
-    box.setOutlineColor(highlight ? theme::kSelected : theme::Alpha(theme::kBorder, 220));
-    box.setOutlineThickness(1.f);
-    mBoxes.push_back(box);
-
-    sf::Text t(UiFont(), label, theme::TextPx(12));
-    t.setFillColor(highlight ? theme::kSelected : theme::kText);
-    const sf::FloatRect b = t.getLocalBounds();
-    t.setPosition({pos.x + (size.x - b.size.x) / 2.f - b.position.x,
-                   pos.y + (size.y - b.size.y) / 2.f - b.position.y});
-    mTexts.push_back(std::move(t));
-    return pos.x + width;
-}
-
 void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
                           const Airspace& airspace, sf::Vector2f topLeft, float width)
 {
-    if (name != mName) mEditing.reset();  // another aircraft: drop what was being typed
+    if (name != mName) ClearPending();  // another aircraft
     mName = name;
-    mVisible = true;
     mTexts.clear();
-    mBoxes.clear();
     mButtons.clear();
     mRows.clear();
 
-    // Lay out from the panel's top left, then move it all into place
+    const auto& perf = aircraft.GetPerf();
+    mCleared = {aircraft.GetTargetHeading(), aircraft.GetTargetSpeed(),
+                static_cast<float>(aircraft.GetTargetFlightLevel())};
+    mMin = {0.f, perf.minSpeedKt, static_cast<float>(kMinAssignedFL)};
+    mMax = {360.f, perf.maxSpeedKt, static_cast<float>(perf.maxFL)};
+
     const float pad = theme::Px(kPadPx);
     const float row = theme::Px(kRowPx);
-    float y = 0.f;
+    float y = topLeft.y;
+    const auto at = [&](float x, float dy = 0.f) { return sf::Vector2f{topLeft.x + x, y + dy}; };
 
     // Who it is, what it has to do, and what it is doing now
     const FlightPlan& plan = aircraft.GetFlightPlan();
-    const auto& perf = aircraft.GetPerf();
-    AddText(name, {pad, y}, theme::kSelected, 16);
-    AddText(std::string(perf.icaoCode) + " " + perf.wtcLabel, {pad + theme::Px(100.f), y + 3.f},
-            theme::kTextMuted);
-    y += row;
-    std::string task = plan.IsArrival() ? "ARR  land on the ILS"
-                                        : "EXIT " + plan.exitFix + " FL" + Three(plan.exitFL);
+    AddText(name, at(pad), theme::kSelected, 16);
+    AddText(std::string(perf.icaoCode) + " " + perf.wtcLabel,
+            at(pad + theme::Px(100.f), theme::Px(3.f)), theme::kTextMuted, 12);
+    y += theme::Px(24.f);
+    const std::string task = plan.IsArrival() ? "ARR  land on the ILS"
+                                              : "EXIT " + plan.exitFix + " " +
+                                                    LevelName(static_cast<float>(plan.exitFL));
     std::string mode;
-    std::string dctFix;
     if (aircraft.IsOnILS())
-        mode = aircraft.GetApproachMode() == Aircraft::ApproachMode::OnGlideslope
-                   ? "on glideslope"
-                   : "ILS armed";
+    {
+        mode = aircraft.GetApproachMode() == Aircraft::ApproachMode::OnGlideslope ? "on glideslope"
+                                                                                  : "ILS armed";
+    }
     else if (const auto& wp = aircraft.GetWaypoint())
     {
+        mode = "inbound";  // arrivals head for the field
         for (const auto& fix : airspace.fixes)
-            if (std::hypot(fix.x - wp->x, fix.y - wp->y) < 0.01f) dctFix = fix.name;
-        mode = dctFix.empty() ? "inbound" : "DCT " + dctFix;  // arrivals head for the field
+            if (std::hypot(fix.x - wp->x, fix.y - wp->y) < 0.01f) mode = "DCT " + fix.name;
     }
-    AddText(task, {pad, y}, theme::kText, 11);
+    AddText(task, at(pad), theme::kText, 11);
     if (!mode.empty())
     {
-        sf::Text probe(UiFont(), mode, theme::TextPx(11));
-        AddText(mode, {width - pad - probe.getLocalBounds().size.x, y}, theme::kGood, 11);
+        const sf::Text probe(UiFont(), mode, theme::TextPx(11));
+        AddText(mode, at(width - pad - probe.getLocalBounds().size.x), theme::kGood, 11);
     }
-    y += row;
+    y += theme::Px(24.f);
 
-    // Heading, speed, level: now | - cleared +
-    const float button = theme::Px(30.f);
-    const float valueW = theme::Px(64.f);
-    const float colNow = pad + theme::Px(40.f);
-    const float colPlus = width - pad - button;
+    // Heading, speed, level: now | - new +
+    const float stepW = theme::Px(30.f);
+    const float valueW = theme::Px(68.f);
+    const float h = theme::Px(kButtonPx);
+    const float colNow = pad + theme::Px(36.f);
+    const float colPlus = width - pad - stepW;
     const float colValue = colPlus - theme::Px(4.f) - valueW;
-    const float colMinus = colValue - theme::Px(4.f) - button;
-    AddText("now", {colNow, y}, theme::kTextMuted, 10);
-    AddText("cleared", {colValue + theme::Px(4.f), y}, theme::kTextMuted, 10);
+    const float colMinus = colValue - theme::Px(4.f) - stepW;
+    AddText("now", at(colNow), theme::kTextMuted, 10);
+    AddText("new", at(colValue + theme::Px(4.f)), theme::kTextMuted, 10);
     y += theme::Px(16.f);
 
-    mValues[0] = aircraft.GetTargetHeading();
-    mValues[1] = aircraft.GetTargetSpeed();
-    mValues[2] = static_cast<float>(aircraft.GetTargetFlightLevel());
-    const float level = static_cast<float>(aircraft.GetFlightLevel());
-    const std::string now[] = {
-        Three(std::fmod(aircraft.GetHeading() + 359.5f, 360.f) + 0.5f),
-        std::to_string(static_cast<int>(std::lround(aircraft.GetSpeed()))) + "kt",
-        Three(level) + (mValues[2] > level ? " ^" : mValues[2] < level ? " v" : "")};
-    for (int i = 0; i < 3; ++i)
+    const auto level = static_cast<float>(aircraft.GetFlightLevel());
+    const float target = mCleared[Index(Field::Level)];
+    const std::array<std::string, 3> now{
+        Heading(aircraft.GetHeading()),
+        std::to_string(static_cast<int>(std::lround(aircraft.GetSpeed()))) + " kt",
+        LevelName(level) + (target > level + 0.5f   ? " ^"
+                            : target < level - 0.5f ? " v"
+                                                    : "")};
+    for (const Field f : {Field::Heading, Field::Speed, Field::Level})
     {
-        const auto field = static_cast<Field>(i);
-        mRows.push_back({{{0.f, y - theme::Px(2.f)}, {width, row}}, field});
-        AddText(kVerbs[i], {pad, y + theme::Px(4.f)}, theme::kTextMuted, 13);
-        AddText(now[i], {colNow, y + theme::Px(4.f)}, theme::kText, 13);
-        AddButton("-", {colMinus, y}, button, {{}, StepCommand(field, -1), field});
-        const bool editing = mEditing == field;
-        std::string value = i == 0 ? Three(std::fmod(mValues[0] + 359.5f, 360.f) + 0.5f)
-                                   : i == 1 ? std::to_string(static_cast<int>(mValues[1]))
-                                            : Three(mValues[2]);
-        AddButton(editing ? mEditText + "_" : value, {colValue, y}, valueW, {{}, {}, field},
-                  editing);
-        AddButton("+", {colPlus, y}, button, {{}, StepCommand(field, 1), field});
+        const std::size_t i = Index(f);
+        mRows.emplace_back(sf::FloatRect(at(0.f, -theme::Px(2.f)), {width, row}), f);
+        AddText(kLabels[i], at(pad, theme::Px(4.f)), theme::kTextMuted, 13);
+        AddText(now[i], at(colNow, theme::Px(5.f)), theme::kText, 12);
+        const bool editing = mEditing == f;
+        mButtons.push_back({{{at(colMinus), {stepW, h}}, "-"}, Kind::Step, f, -1, {}});
+        mButtons.push_back({{{at(colValue), {valueW, h}},
+                             editing ? mEditText + "_" : Shown(f, Value(f)),
+                             editing || mPending.value[i].has_value()},
+                            Kind::Edit,
+                            f,
+                            0,
+                            {}});
+        mButtons.push_back({{{at(colPlus), {stepW, h}}, "+"}, Kind::Step, f, 1, {}});
         y += row;
     }
 
     // Buttons that flow and wrap after a label: fixes, runways, hand-off
     const auto buttonRow = [&](const std::string& label, const std::vector<std::string>& names,
-                               const std::string& verb, const std::string& current)
+                               const std::string& verb, Kind kind)
     {
-        AddText(label, {pad, y + theme::Px(4.f)}, theme::kTextMuted);
+        AddText(label, at(pad, theme::Px(4.f)), theme::kTextMuted, 12);
         float x = colNow;
         for (const auto& n : names)
         {
-            sf::Text probe(UiFont(), n, theme::TextPx(12));
+            const sf::Text probe(UiFont(), n, theme::TextPx(12));
             const float w = probe.getLocalBounds().size.x + theme::Px(16.f);
             if (x + w > width - pad && x > colNow)
             {
                 x = colNow;
                 y += row;
             }
-            x = AddButton(n, {x, y}, w, {{}, verb.empty() ? "HND" : verb + " " + n, {}},
-                          n == current) +
-                theme::Px(4.f);
+            const std::string command = verb + " " + n;
+            mButtons.push_back({{{at(x), {w, h}}, n, mPending.route == command},
+                                kind,
+                                Field::Heading,
+                                0,
+                                kind == Kind::Command ? verb : command});
+            x += w + theme::Px(4.f);
         }
         y += row;
     };
     std::vector<std::string> fixes;
     for (const auto& fix : airspace.fixes) fixes.push_back(fix.name);
-    if (!fixes.empty()) buttonRow("DCT", fixes, "DCT", dctFix);
+    if (!fixes.empty()) buttonRow("DCT", fixes, "DCT", Kind::Route);
     if (plan.IsArrival())
     {
         std::vector<std::string> runways;
         for (const auto& rwy : airspace.runways)
             if (rwy.active) runways.push_back(rwy.id);
-        buttonRow("ILS", runways, "ILS", "");
+        buttonRow("ILS", runways, "ILS", Kind::Route);
     }
     else
     {
-        buttonRow("", {"HAND OFF"}, "", "");
+        buttonRow("", {"HAND OFF"}, "HND", Kind::Command);
     }
-    AddText("click a value to type, wheel steps", {pad, y}, theme::kTextMuted, 10);
-    y += theme::Px(14.f);
 
-    // Into place
-    const sf::Vector2f offset = topLeft;
-    mBackground.setPosition(offset);
-    mBackground.setSize({width, y});
-    for (auto& t : mTexts) t.move(offset);
-    for (auto& b : mBoxes) b.move(offset);
-    for (auto& b : mButtons) b.bounds.position += offset;
-    for (auto& r : mRows) r.first.position += offset;
-    // Hover was judged before the move: judge it again
-    for (std::size_t i = 0; i < mButtons.size(); ++i)
-        mBoxes[i].setFillColor(mButtons[i].bounds.contains(mMouse)
-                                   ? theme::Alpha(theme::kSelected, 60)
-                                   : theme::Alpha(theme::kPanel, 0));
+    // Send or drop what has been set up
+    y += theme::Px(4.f);
+    const bool pending = HasPending() || mEditing.has_value();
+    const float half = (width - 2.f * pad - theme::Px(6.f)) / 2.f;
+    const float tall = theme::Px(28.f);
+    Button send{{{at(pad), {half, tall}}, "SEND  Enter", pending}, Kind::Send};
+    send.look.enabled = pending;
+    Button cancel{{{at(pad + half + theme::Px(6.f)), {half, tall}}, "CANCEL  Esc"}, Kind::Cancel};
+    cancel.look.enabled = pending;
+    mButtons.push_back(send);
+    mButtons.push_back(cancel);
+    y += tall + theme::Px(6.f);
+
+    // What SEND will give, as it would be typed: the command line takes the same
+    if (HasPending())
+        AddText("= " + name + " " + PendingCommand(), at(pad), theme::kWarning, 11);
+    else
+        AddText("-/+, wheel or click a value, then SEND", at(pad), theme::kTextMuted, 10);
+    y += theme::Px(16.f);
+
+    mBounds = {topLeft, {width, y - topLeft.y}};
+    mBottom = y;
 }
 
 void ClearancePanel::SyncEmpty(sf::Vector2f topLeft, float width)
 {
-    mEditing.reset();
+    ClearPending();
     mName.clear();
-    mVisible = true;
     mTexts.clear();
-    mBoxes.clear();
     mButtons.clear();
     mRows.clear();
     const float pad = theme::Px(kPadPx);
     AddText("No aircraft selected", topLeft + sf::Vector2f{pad, 0.f}, theme::kTextMuted, 13);
     AddText("Click one on the scope,\nor press Tab", topLeft + sf::Vector2f{pad, theme::Px(22.f)},
             theme::kTextMuted, 11);
-    const float height = theme::Px(56.f);
-    mBackground.setPosition(topLeft);
-    mBackground.setSize({width, height});
+    mBounds = {topLeft, {width, theme::Px(56.f)}};
+    mBottom = topLeft.y + mBounds.size.y;
 }
 
-std::string ClearancePanel::StepCommand(Field field, int dir) const
-{
-    const int i = static_cast<int>(field);
-    const float v = mValues[i];
-    float next = dir > 0 ? std::floor(v / kStep) * kStep + kStep
-                         : std::ceil(v / kStep) * kStep - kStep;
-    if (field == Field::Heading) next = std::fmod(next + 360.f, 360.f);
-    return std::string(kVerbs[i]) + " " + std::to_string(static_cast<int>(next));
-}
-
-std::optional<std::string> ClearancePanel::FinishEdit()
+void ClearancePanel::FinishEdit()
 {
     const auto field = std::exchange(mEditing, std::nullopt);
-    if (!field || mEditText.empty()) return std::nullopt;
-    int value = std::stoi(mEditText);  // digits only, at most three
-    if (*field == Field::Heading) value %= 360;
-    return std::string(kVerbs[static_cast<int>(*field)]) + " " + std::to_string(value);
+    if (!field || mEditText.empty()) return;
+    auto v = static_cast<float>(std::stoi(mEditText));  // digits only, at most five
+    const std::size_t i = Index(*field);
+    switch (*field)
+    {
+        case Field::Heading:
+            SetHeading(v);
+            return;
+        case Field::Level:
+            if (v >= 1000.f) v /= 100.f;  // typed in feet
+            break;
+        case Field::Speed:
+            break;
+    }
+    mPending.value[i] = std::clamp(v, mMin[i], mMax[i]);
+}
+
+std::optional<std::string> ClearancePanel::Press(const Button& button)
+{
+    switch (button.kind)
+    {
+        case Kind::Command:
+            ClearPending();
+            return button.command;
+        case Kind::Step:
+            Step(button.field, button.dir);
+            return std::nullopt;
+        case Kind::Edit:
+            mEditing = button.field;
+            mEditText.clear();
+            return std::nullopt;
+        case Kind::Route:
+            if (mPending.route == button.command)
+            {
+                mPending.route.reset();
+            }
+            else
+            {
+                mPending.route = button.command;
+                mPending.value[Index(Field::Heading)].reset();
+            }
+            return std::nullopt;
+        case Kind::Send:
+            return TakePending();
+        case Kind::Cancel:
+            ClearPending();
+            return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 std::optional<std::string> ClearancePanel::HandleEvent(const sf::Event& event, bool& consumed)
@@ -238,33 +370,34 @@ std::optional<std::string> ClearancePanel::HandleEvent(const sf::Event& event, b
         mMouse = sf::Vector2f(mm->position);
         return std::nullopt;
     }
-    if (!mVisible) return std::nullopt;
-    const sf::FloatRect panel = mBackground.getGlobalBounds();
+    if (event.is<sf::Event::MouseButtonReleased>())
+    {
+        mHeld.reset();
+        return std::nullopt;
+    }
 
     if (const auto* mb = event.getIf<sf::Event::MouseButtonPressed>())
     {
         const sf::Vector2f p(mb->position);
-        if (!panel.contains(p))
+        if (!mBounds.contains(p))
         {
-            mEditing.reset();  // clicking away drops what was being typed
+            if (mEditing) FinishEdit();  // clicking away keeps what was typed, pending
             return std::nullopt;
         }
         consumed = true;
         if (mb->button != sf::Mouse::Button::Left) return std::nullopt;
-        for (const auto& button : mButtons)
+        for (std::size_t i = 0; i < mButtons.size(); ++i)
         {
-            if (!button.bounds.contains(p)) continue;
-            if (!button.command.empty())
+            const Button& b = mButtons[i];
+            if (!b.look.enabled || !b.look.bounds.contains(p)) continue;
+            if (mEditing && !(b.kind == Kind::Edit && b.field == *mEditing) && b.kind != Kind::Send)
+                FinishEdit();
+            if (b.kind == Kind::Step)
             {
-                mEditing.reset();
-                return button.command;
+                mHeld = i;
+                mHeldFor = 0.f;
             }
-            if (button.field)
-            {
-                mEditing = button.field;
-                mEditText.clear();
-            }
-            return std::nullopt;
+            return Press(b);
         }
         return std::nullopt;
     }
@@ -272,11 +405,11 @@ std::optional<std::string> ClearancePanel::HandleEvent(const sf::Event& event, b
     if (const auto* ws = event.getIf<sf::Event::MouseWheelScrolled>())
     {
         const sf::Vector2f p(ws->position);
-        if (!panel.contains(p)) return std::nullopt;
+        if (!mBounds.contains(p)) return std::nullopt;
         consumed = true;
         if (ws->delta == 0.f) return std::nullopt;
         for (const auto& [bounds, field] : mRows)
-            if (bounds.contains(p)) return StepCommand(field, ws->delta > 0.f ? 1 : -1);
+            if (bounds.contains(p)) Step(field, ws->delta > 0.f ? 1 : -1);
         return std::nullopt;
     }
 
@@ -291,8 +424,8 @@ std::optional<std::string> ClearancePanel::HandleEvent(const sf::Event& event, b
         consumed = true;
         switch (kp->code)
         {
-            case Key::Enter:
-                return FinishEdit();
+            case Key::Enter:  // the value, and everything else pending
+                return TakePending();
             case Key::Escape:
                 mEditing.reset();
                 break;
@@ -301,11 +434,11 @@ std::optional<std::string> ClearancePanel::HandleEvent(const sf::Event& event, b
                 break;
             case Key::Tab:  // on to the next value
             {
-                const auto next = static_cast<Field>((static_cast<int>(*mEditing) + 1) % 3);
-                auto command = FinishEdit();
+                const auto next = static_cast<Field>((Index(*mEditing) + 1) % 3);
+                FinishEdit();
                 mEditing = next;
                 mEditText.clear();
-                return command;
+                break;
             }
             default:
                 break;
@@ -315,16 +448,34 @@ std::optional<std::string> ClearancePanel::HandleEvent(const sf::Event& event, b
     if (const auto* te = event.getIf<sf::Event::TextEntered>())
     {
         consumed = true;
-        if (te->unicode >= '0' && te->unicode <= '9' && mEditText.size() < 3)
+        if (te->unicode >= '0' && te->unicode <= '9' && mEditText.size() < 5)
             mEditText += static_cast<char>(te->unicode);
     }
     return std::nullopt;
 }
 
+void ClearancePanel::Update(float dt)
+{
+    if (!mHeld) return;
+    if (*mHeld >= mButtons.size() || !sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) ||
+        !mButtons[*mHeld].look.bounds.contains(mMouse))
+    {
+        mHeld.reset();
+        return;
+    }
+    mHeldFor += dt;
+    const Button& b = mButtons[*mHeld];
+    while (mHeldFor > kRepeatDelaySec + kRepeatSec)
+    {
+        Step(b.field, b.dir);
+        mHeldFor -= kRepeatSec;
+    }
+}
+
 void ClearancePanel::draw(sf::RenderTarget& target, sf::RenderStates states) const
 {
-    if (!mVisible) return;
-    target.draw(mBackground, states);
-    for (const auto& b : mBoxes) target.draw(b, states);
     for (const auto& t : mTexts) target.draw(t, states);
+    for (const auto& b : mButtons)
+        ui::DrawButton(target, states, b.look, mMouse,
+                       b.kind == Kind::Step || b.kind == Kind::Edit ? 14 : 12);
 }

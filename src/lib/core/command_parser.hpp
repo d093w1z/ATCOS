@@ -30,10 +30,20 @@ struct ParseResult
     std::string error;                     // non-empty on parse error
 };
 
+// Several instructions for one aircraft: "1234 FL 40 HDG 120 ILS 27"
+struct ParseAllResult
+{
+    std::vector<ParsedCommand> commands;  // in the order given; empty on error
+    std::string error;
+};
+
 class CommandParser
 {
    public:
+    // One instruction: "<squawk> <verb> [argument]"
     [[nodiscard]] static ParseResult Parse(std::string_view input);
+    // One or more: "<squawk> <verb> [argument] <verb> [argument] ..."
+    [[nodiscard]] static ParseAllResult ParseAll(std::string_view input);
 
    private:
     static std::optional<CommandType> ParseVerb(const std::string& upperToken);
