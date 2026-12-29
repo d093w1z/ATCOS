@@ -40,8 +40,16 @@ class WatchControl
     {
         return mWantsMenu;
     }
+    // G: play a game with this traffic. TakeSource hands the feed or recording over
+    [[nodiscard]] bool WantsGame() const
+    {
+        return mWantsGame;
+    }
+    [[nodiscard]] std::unique_ptr<TrafficSource> TakeSource();
 
     [[nodiscard]] static std::string Label(const TrafficTrack& track);
+    // The inspect panel for a clicked aircraft: everything its last report says
+    [[nodiscard]] static std::string Details(const TrafficTrack& track, double clock);
 
    private:
     std::unique_ptr<TrafficSource> mSource;
@@ -49,6 +57,8 @@ class WatchControl
     std::ofstream mRecord;
     std::string mRecordPath;  // empty when not recording
     bool mWantsMenu = false;
+    bool mWantsGame = false;
+    bool mPaused = false;     // replay only
     std::string mNotice;      // last recording message, shown in the status line
 
     ScreenTransform mTransform;
@@ -62,8 +72,14 @@ class WatchControl
     std::shared_ptr<AirspaceShape> mAirspaceShape;
     std::shared_ptr<sf::Text> mStatus;           // top-left: place, clock, count, feed state
     std::shared_ptr<sf::Text> mAttributionText;  // bottom-left: data source (licence terms)
+    std::optional<std::string> mSelected;        // icao24 of the inspected aircraft
+    std::shared_ptr<sf::RectangleShape> mInspectBg;
+    std::shared_ptr<sf::Text> mInspectText;  // top-right: the selected aircraft's details
+    bool mHelpVisible = false;               // F1
+    std::shared_ptr<sf::RectangleShape> mHelpBg;
+    std::shared_ptr<sf::Text> mHelpText;
 
     void RebuildScope();  // static layers, after a zoom
-    void LayOutHud();     // status line and data credit, after a resize
+    void LayOutHud();     // status line, data credit and help, after a resize
     [[nodiscard]] std::string StatusLine(std::size_t aircraft, bool& healthy) const;
 };

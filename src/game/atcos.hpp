@@ -38,6 +38,8 @@ class ATCOSApp
     std::unique_ptr<StartMenu> mMenu;
     std::shared_ptr<RadarControl> mRadar;
     std::shared_ptr<WatchControl> mWatch;
+    std::optional<AirportRecord> mWatchAirport;  // the airport watch mode is centred on
+    bool mSwallowChar = false;                   // the G that started a game isn't typed into it
     std::shared_ptr<RenderEngine> mRenderEngine;
 
    public:
@@ -51,6 +53,9 @@ class ATCOSApp
    private:
     // Throws std::runtime_error, with the reason, if it can't be started
     void Start(const Launch& launch);
+    void StartGame(const std::optional<AirportRecord>& airport, float timeScale,
+                   std::unique_ptr<TrafficSource> source);
+    void PlayWatchedTraffic();  // G in watch mode
     void ShowMenu();
     void StartFromMenu(StartMenu::Item item);
     void SetTitle(const std::string& where, const std::string& mode);

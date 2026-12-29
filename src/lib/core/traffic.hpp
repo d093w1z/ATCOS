@@ -71,6 +71,8 @@ class ReplaySource
     // Reports with time in (previous call's t, t]; times are relative to the first report
     [[nodiscard]] std::vector<TrafficReport> Advance(double t);
     void Rewind() { mNext = 0; }
+    // The next Advance returns the reports after `t`
+    void SeekTo(double t);
 
     [[nodiscard]] double Duration() const;
     [[nodiscard]] const std::string& Name() const { return mName; }

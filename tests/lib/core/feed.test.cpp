@@ -158,6 +158,36 @@ TEST(TrafficSource, ReplayAdvancesAtSpeedAndLoops)
     EXPECT_DOUBLE_EQ(source.Clock(), 0.0);
 }
 
+TEST(TrafficSource, ReplaySeeksAndChangesSpeed)
+{
+    std::istringstream file(
+        "# ref EGLL 51.47 -0.46\n"
+        "100.0 aaa000 - - 51.4 -0.5 4000 210.0 270.0 0\n"
+        "130.0 aaa000 - - 51.4 -0.6 4000 210.0 270.0 0\n"
+        "160.0 aaa000 - - 51.4 -0.7 4000 210.0 270.0 0\n");
+    TrafficSource source(*ReplaySource::Load(file), 1.f);
+    bool restarted = false;
+    EXPECT_EQ(source.Poll(1.f, restarted).size(), 1u);  // the t = 0 report
+
+    // Forward to 45 s: the next poll restarts the tracks with the report from 30 s (within
+    // the extrapolation time), not the one from 0 s
+    source.Seek(45.0);
+    auto reports = source.Poll(0.f, restarted);
+    EXPECT_TRUE(restarted);
+    ASSERT_EQ(reports.size(), 1u);
+    EXPECT_DOUBLE_EQ(reports[0].time, 30.0);
+
+    // Back past the start is clamped to 0, and the speed applies from the next poll
+    source.Seek(-30.0);
+    source.SetSpeed(4.f);
+    reports = source.Poll(1.f, restarted);
+    EXPECT_TRUE(restarted);
+    EXPECT_DOUBLE_EQ(source.Clock(), 4.0);
+    EXPECT_EQ(reports.size(), 1u);
+    (void) source.Poll(0.f, restarted);
+    EXPECT_FALSE(restarted);
+}
+
 namespace
 {
 const char* kOpenSkyBody = R"({"time": 1798133924, "states": [

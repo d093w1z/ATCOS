@@ -103,6 +103,14 @@ std::vector<TrafficReport> ReplaySource::Advance(double t)
     return out;
 }
 
+void ReplaySource::SeekTo(double t)
+{
+    const auto it =
+        std::upper_bound(mReports.begin(), mReports.end(), t,
+                         [](double time, const TrafficReport& r) { return time < r.time; });
+    mNext = static_cast<std::size_t>(it - mReports.begin());
+}
+
 double ReplaySource::Duration() const
 {
     return mReports.empty() ? 0.0 : mReports.back().time;
