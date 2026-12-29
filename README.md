@@ -14,10 +14,15 @@ mouse or typed ATC commands while keeping everyone separated.
 - **Flight model.** Speed-dependent turn rate (bank-angle limited, capped at standard
   rate), smooth climb/descent and speed changes, and per-type performance for B777,
   B737, A320, ATR72 and C172.
+- **Start menu.** Play at the built-in airport or any real one, watch or play recorded
+  or live traffic, and set the game speed. It remembers the last choice.
 - **Flight plans.** Every aircraft is either an arrival (`ARR` in its data block) or
   an overflight with an exit clearance (`>BRA120` = leave over BRAVO at FL120).
   Overflights enter at a different level than their exit level, so every aircraft
-  needs work from the controller.
+  needs work from the controller. Generated aircraft fly for made-up airlines
+  (`NRV412`); real traffic keeps its real callsigns.
+- **Pacing.** New aircraft arrive on the game clock, every 3 game minutes at first and
+  faster as the score rises.
 - **ATC command line.** `HDG`, `SPD`, `FL`, `DCT <fix>`, `ILS <rwy>` and `HND`, with
   validation and feedback for each.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
@@ -35,7 +40,8 @@ mouse or typed ATC commands while keeping everyone separated.
   really went while you were vectoring it.
 - **Real traffic.** Live ADS-B traffic around any point on the same scope, polled from
   a public API on a worker thread, or a recorded session of Heathrow arrivals and
-  departures played back with the same projection and display.
+  departures played back with the same projection and display. Click an aircraft for
+  its details; pause, speed up or seek a recording; press `G` to play the traffic.
 
 ## Building
 
