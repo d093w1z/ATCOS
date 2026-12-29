@@ -99,4 +99,14 @@ TEST(Ils, TooHighGoesAround)
     EXPECT_FALSE(a.IsOnILS());
     EXPECT_GE(a.GetTargetFlightLevel(), 30U);
     EXPECT_FLOAT_EQ(a.GetTargetHeading(), 270.f);
+    EXPECT_EQ(a.TakeGoAround(), "too high");
+    EXPECT_EQ(a.TakeGoAround(), std::nullopt);  // reported once
+}
+
+TEST(Ils, GlideslopeLevelFallsTowardTheRunway)
+{
+    auto a = MakeAc(12.8f, 0.f, 270.f, 40U);
+    EXPECT_EQ(a.GlideslopeFL(), std::nullopt);  // not cleared yet
+    ASSERT_TRUE(a.ArmILS(Ils("27")));
+    EXPECT_NEAR(*a.GlideslopeFL(), 12.f * kGlideslopeFLPerNM, 0.1f);  // 12 NM to go
 }

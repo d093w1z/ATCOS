@@ -26,6 +26,7 @@ struct GameEvent
         OffClearanceExit,  // left safely, but not as cleared
         MissedArrival,     // an arrival left the sector: strike
         ConflictStrike,    // separation lost for too long: strike
+        GoAround,          // missed its ILS approach; still the player's to land
     };
     Kind kind;
     std::vector<SquawkCode> aircraft;  // the aircraft involved

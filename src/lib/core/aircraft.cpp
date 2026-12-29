@@ -230,6 +230,9 @@ void Aircraft::UpdateILS()
     if (off.distToGo < 0.f)
     {
         // Passed the threshold without landing: go around
+        mGoAround = mApproachMode == ApproachMode::Intercepting ? "not on the localiser"
+                    : mState.flightLevel > kTouchdownMaxFL      ? "too high"
+                                                                : "off the centreline";
         CancelILS();
         SetTargetHeading(ils.localiserHeadingDeg);
         SetTargetFlightLevel(std::max(GetTargetFlightLevel(), kMissedApproachFL));
@@ -334,6 +337,17 @@ bool Aircraft::IsOnILS() const
 bool Aircraft::IsLanded() const
 {
     return mApproachMode == ApproachMode::Landed;
+}
+
+std::optional<float> Aircraft::GlideslopeFL() const
+{
+    if (!mILSTarget) return std::nullopt;
+    return OffsetFromCourse(mState.position, *mILSTarget).distToGo * mILSTarget->glideslopeFLPerNM;
+}
+
+std::optional<std::string> Aircraft::TakeGoAround()
+{
+    return std::exchange(mGoAround, std::nullopt);
 }
 
 Aircraft::ApproachMode Aircraft::GetApproachMode() const

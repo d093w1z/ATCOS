@@ -118,6 +118,10 @@ class Aircraft
     [[nodiscard]] bool IsOnILS() const;
     [[nodiscard]] bool IsLanded() const;
     [[nodiscard]] ApproachMode GetApproachMode() const;
+    // On the ILS: the glideslope's level at the aircraft's distance from the runway
+    [[nodiscard]] std::optional<float> GlideslopeFL() const;
+    // Why the aircraft went around since the last call ("too high"), once
+    [[nodiscard]] std::optional<std::string> TakeGoAround();
 
     // Radio callsign, e.g. "BAW123" (real traffic); empty for generated aircraft
     void SetCallsign(std::string callsign) { mCallsign = std::move(callsign); }
@@ -154,6 +158,7 @@ class Aircraft
     ApproachMode mApproachMode = ApproachMode::None;
     std::optional<ILSTarget> mILSTarget;
     std::optional<Vec2> mWaypoint;
+    std::optional<std::string> mGoAround;  // reason, until taken
     FlightPlan mPlan;
     std::string mCallsign;
 

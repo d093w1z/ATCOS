@@ -385,6 +385,28 @@ TEST(Simulation, LandingScoresThree)
     EXPECT_EQ(sim.GetSession().stats.landed, 1);
 }
 
+TEST(Simulation, IlsTooHighWarnsThenGoesAround)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"),
+                    WithPlan(MakeAc(13.3f, 0.f, 270.f, 100U, 140.f), Arrival()));
+    const auto reply = sim.Execute("1234 ILS 27");
+    EXPECT_TRUE(reply.ok);
+    EXPECT_NE(reply.text.find("HIGH: glideslope here is FL040"), std::string::npos);
+
+    bool wentAround = false;
+    for (int i = 0; i < 400 && !wentAround; ++i)
+    {
+        sim.Update(1.f);
+        for (const auto& e : sim.ConsumeEvents())
+            wentAround |= e.kind == GameEvent::Kind::GoAround &&
+                          e.text.find("1234 went around, too high") == 0;
+    }
+    EXPECT_TRUE(wentAround);
+    EXPECT_NE(sim.Find(SquawkCode("1234")), nullptr);  // still there to try again
+    EXPECT_FALSE(sim.GetSession().strikes > 0);
+}
+
 TEST(Simulation, IlsRejectedOutsideCone)
 {
     Simulation sim(kSector, 1);
