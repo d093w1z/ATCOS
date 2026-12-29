@@ -88,9 +88,9 @@ TEST(Seed, SimulationTakesSeededAircraftByCallsign)
     ASSERT_TRUE(squawk);
     EXPECT_EQ(sim.Find(*squawk)->GetSquawkCode(), squawk->GetString());
 
-    EXPECT_EQ(sim.Execute("baw123 HDG 250"), "HDG BAW123 -> 250");
+    EXPECT_EQ(sim.Execute("baw123 HDG 250").text, "HDG BAW123 -> 250");
     EXPECT_FLOAT_EQ(sim.Find(*squawk)->GetTargetHeading(), 250.f);
-    EXPECT_EQ(sim.Execute(squawk->GetString() + " FL 40"), "FL BAW123 -> FL40");
+    EXPECT_EQ(sim.Execute(squawk->GetString() + " FL 40").text, "FL BAW123 -> FL40");
 
     // A second aircraft on top of the first is not clear of traffic
     EXPECT_FALSE(sim.AddSeeded(*ac));

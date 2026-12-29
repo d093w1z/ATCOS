@@ -142,7 +142,7 @@ std::string Simulation::DisplayName(const SquawkCode& squawk, const Aircraft& ai
     return aircraft.GetCallsign().empty() ? squawk.GetString() : aircraft.GetCallsign();
 }
 
-std::string Simulation::Execute(std::string_view commandText)
+Simulation::CommandResult Simulation::Execute(std::string_view commandText)
 {
     // A callsign in place of the squawk: substitute the squawk and parse as usual
     std::string text(commandText);
@@ -158,14 +158,14 @@ std::string Simulation::Execute(std::string_view commandText)
                 text.replace(start, first.size(), squawk.GetString());
     }
     auto result = CommandParser::Parse(text);
-    if (!result.command) return result.error;
+    if (!result.command) return {false, result.error};
     return Execute(*result.command);
 }
 
-std::string Simulation::Execute(const ParsedCommand& cmd)
+Simulation::CommandResult Simulation::Execute(const ParsedCommand& cmd)
 {
     auto it = mAircraft.find(cmd.target);
-    if (it == mAircraft.end()) return "No aircraft: " + cmd.target.GetString();
+    if (it == mAircraft.end()) return {false, "No aircraft: " + cmd.target.GetString()};
     const std::string sqwk = DisplayName(cmd.target, it->second);
     Aircraft& ac = it->second;
 
@@ -173,51 +173,52 @@ std::string Simulation::Execute(const ParsedCommand& cmd)
     {
         case CommandType::Heading:
             ac.AssignHeading(cmd.value);
-            return "HDG " + sqwk + " -> " + HeadingText(cmd.value);
+            return {true, "HDG " + sqwk + " -> " + HeadingText(cmd.value)};
 
         case CommandType::Speed:
             ac.SetTargetSpeed(cmd.value);
-            return "SPD " + sqwk + " -> " + HeadingText(cmd.value) + "kt";
+            return {true, "SPD " + sqwk + " -> " + HeadingText(cmd.value) + "kt"};
 
         case CommandType::FlightLevel:
             ac.SetTargetFlightLevel(static_cast<unsigned int>(cmd.value));
-            return "FL " + sqwk + " -> FL" + HeadingText(cmd.value);
+            return {true, "FL " + sqwk + " -> FL" + HeadingText(cmd.value)};
 
         case CommandType::Dct: {
             const Waypoint* wp = mAirspace.FindFix(cmd.strValue);
-            if (!wp) return "Unknown waypoint '" + cmd.strValue + "'";
+            if (!wp) return {false, "Unknown waypoint '" + cmd.strValue + "'"};
             ac.SetWaypoint({wp->x, wp->y});
-            return "DCT " + sqwk + " -> " + cmd.strValue;
+            return {true, "DCT " + sqwk + " -> " + cmd.strValue};
         }
 
         case CommandType::Ils: {
             const Runway* rwy = mAirspace.FindRunway(cmd.strValue);
-            if (!rwy) return "Unknown runway: " + cmd.strValue;
+            if (!rwy) return {false, "Unknown runway: " + cmd.strValue};
             if (!rwy->active)
-                return "Unable ILS: runway " + cmd.strValue + " not in use, active " +
-                       mAirspace.ActiveRunways();
+                return {false, "Unable ILS: runway " + cmd.strValue + " not in use, active " +
+                                   mAirspace.ActiveRunways()};
             if (!ac.GetFlightPlan().IsArrival())
-                return "Unable ILS: " + sqwk + " is an overflight, exit via " +
-                       ac.GetFlightPlan().exitFix;
+                return {false, "Unable ILS: " + sqwk + " is an overflight, exit via " +
+                                   ac.GetFlightPlan().exitFix};
             if (!ac.ArmILS({rwy->headingDeg, rwy->thresholdX, rwy->thresholdY,
                             kGlideslopeFLPerNM}))
-                return "Unable ILS " + cmd.strValue + ": " + sqwk + " not inside the approach cone";
-            return "ILS RWY" + cmd.strValue + " " + sqwk;
+                return {false, "Unable ILS " + cmd.strValue + ": " + sqwk +
+                                   " not inside the approach cone"};
+            return {true, "ILS RWY" + cmd.strValue + " " + sqwk};
         }
 
         case CommandType::Handoff: {
             if (ac.GetFlightPlan().IsArrival())
-                return "Unable HND: " + sqwk + " is an arrival, clear it for the ILS";
+                return {false, "Unable HND: " + sqwk + " is an arrival, clear it for the ILS"};
             if (mSector.EdgeDistance(ac.GetPosition()) > kHandoffZoneNM)
-                return "Unable HND: " + sqwk + " not near the sector boundary";
+                return {false, "Unable HND: " + sqwk + " not near the sector boundary"};
             ScoreExit(cmd.target, ac);
             mAircraft.erase(it);
             mConflicting.erase(cmd.target);
             mProximate.erase(cmd.target);
-            return "HND " + sqwk + " -> CTR  " + mEvents.back();
+            return {true, "HND " + sqwk + " -> CTR  " + mEvents.back()};
         }
     }
-    return {};
+    return {false, "Unknown command"};
 }
 
 SquawkCode Simulation::NextFreeSquawk()

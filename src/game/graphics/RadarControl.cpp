@@ -34,7 +34,6 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
                          std::unique_ptr<TrafficSource> seed)
 {
     mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
-    LayOutHud();
 
     // Aerodrome in the middle of the window at the default scale; the sector is the
     // world area the window shows at that scale
@@ -65,15 +64,24 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
         mAttributionText->setFillColor({90, 120, 110});
         ATCOS_INFO("Traffic from {} ({})", mSeed->Name(), mSeed->IsLive() ? "live" : "replay");
     }
+    LayOutHud();
     RebuildScope();
     Reset();
+}
+
+void RadarControl::ShowError(const std::string& message)
+{
+    static constexpr float kShowSec = 12.f;
+    mCommandInput->SetFeedback(message, CommandInput::Tone::Error, kShowSec);
 }
 
 void RadarControl::LayOutHud()
 {
     mCommandInput->Initialize({0.f, mWindowSize.y - 28.f}, mWindowSize.x);
     mGameOverlay->Initialize(mWindowSize);
-    mAttributionText->setPosition({8.f, mWindowSize.y - 44.f});
+    // Data credit: right end of the command bar
+    const float creditWidth = mAttributionText->getLocalBounds().size.x;
+    mAttributionText->setPosition({mWindowSize.x - creditWidth - 8.f, mWindowSize.y - 21.f});
 }
 
 void RadarControl::Resize(sf::Vector2u windowSize)
@@ -174,7 +182,11 @@ void RadarControl::Update(float dt)
         mCommandInput->SetFeedback(event);
     }
     if (auto cmd = mCommandInput->ConsumePendingCommand())
-        mCommandInput->SetFeedback(mSim.Execute(*cmd));
+    {
+        const auto result = mSim.Execute(*cmd);
+        mCommandInput->SetFeedback(result.text,
+                                   result.ok ? CommandInput::Tone::Ok : CommandInput::Tone::Error);
+    }
 
     // Rebuild the drawable list each frame, back to front
     SyncShapes();
@@ -298,7 +310,9 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     // Block all game-play input during game over (R and F1 handled above)
     if (IsGameOver()) return;
 
-    mCommandInput->HandleEvent(event);
+    // Arrow keys edit the command line while it has text (or nothing is selected to
+    // steer); otherwise UpdateHeldKeys steers the selected aircraft with them
+    mCommandInput->HandleEvent(event, mCommandInput->HasText() || !Selected());
 
     // Mouse wheel: zoom about the cursor
     if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>())
@@ -363,7 +377,7 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 void RadarControl::UpdateHeldKeys(float dt)
 {
     Aircraft* ac = Selected();
-    if (!ac || IsGameOver()) return;
+    if (!ac || IsGameOver() || mCommandInput->HasText()) return;
 
     // Held arrows: heading at standard rate, speed at 50 kt per second
     static constexpr float kHeadingRateDegPerSec = 45.f;

@@ -137,10 +137,11 @@ TEST(AirportDb, GameAtARealAirport)
     arrival.kind = FlightPlan::Kind::Arrival;
     ac.SetFlightPlan(arrival);
     sim.AddAircraft("7777", ac);
-    EXPECT_EQ(sim.Execute("7777 ILS 27L"), "ILS RWY27L 7777");
-    EXPECT_EQ(sim.Execute("7777 ILS 09R"), "Unable ILS: runway 09R not in use, active 27R 27L");
-    EXPECT_NE(sim.Execute("7777 DCT ALPHA").find("Unknown waypoint"), std::string::npos);
-    EXPECT_EQ(sim.Execute("7777 DCT BNN"), "DCT 7777 -> BNN");
+    EXPECT_EQ(sim.Execute("7777 ILS 27L").text, "ILS RWY27L 7777");
+    EXPECT_EQ(sim.Execute("7777 ILS 09R").text,
+              "Unable ILS: runway 09R not in use, active 27R 27L");
+    EXPECT_NE(sim.Execute("7777 DCT ALPHA").text.find("Unknown waypoint"), std::string::npos);
+    EXPECT_EQ(sim.Execute("7777 DCT BNN").text, "DCT 7777 -> BNN");
 }
 
 TEST(AirportDb, BundledDatabaseHasMajorAirports)

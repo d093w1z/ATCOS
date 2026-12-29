@@ -32,6 +32,8 @@ class RadarControl
                std::unique_ptr<TrafficSource> seed = nullptr);
     // The window was resized: lay out the HUD again and refit the scope
     void Resize(sf::Vector2u windowSize);
+    // A problem the player should know about, shown in red above the command line
+    void ShowError(const std::string& message);
 
     void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);

@@ -27,6 +27,7 @@ class GameOverlay : public sf::Drawable
     sf::Vector2f mWindowSize;
     float mAlertFlashTimer = 0.f;
     bool mAlertVisible = false;
+    bool mTimerVisible = false;
     bool mShowGameOver = false;
     bool mHelpVisible = true;  // shown at game start
     bool mInitialized = false;
