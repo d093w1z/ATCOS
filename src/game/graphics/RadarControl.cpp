@@ -243,6 +243,7 @@ void RadarControl::Update(float dt)
     if (mSelected && !Selected()) Deselect();  // landed, exited or handed off
 
     mCommandInput->Update(dt);
+    mPanel->Update(dt);
     for (const auto& event : mSim.ConsumeEvents())
     {
         ATCOS_INFO("{}", event.text);
@@ -268,7 +269,10 @@ void RadarControl::Update(float dt)
     mRenderEngine->AddDrawables(mEventCues);
     if (const Aircraft* selected = Selected())
     {
-        DrawPredictivePath(*selected);
+        // Where it will go with what is set up in the panel
+        Aircraft preview = *selected;
+        mPanel->Preview(preview, mSim.GetAirspace());
+        DrawPredictivePath(preview);
         if (mDragging)
         {
             (*mHeadingDragLine)[0] = {mTransform.ToScreen(selected->GetPosition()),
@@ -484,12 +488,14 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         return;
     }
 
-    // Escape with nothing typed deselects, or with nothing selected pauses (with text, the
-    // command line clears it)
+    // Escape with nothing typed drops the pending clearance, then deselects, then pauses
+    // (with text, the command line clears it)
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
         kp && kp->code == sf::Keyboard::Key::Escape && !mCommandInput->HasText())
     {
-        if (Selected())
+        if (mPanel->HasPending())
+            mPanel->ClearPending();
+        else if (Selected())
             Deselect();
         else
             mPaused = true;
