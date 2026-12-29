@@ -1,4 +1,5 @@
 #pragma once
+#include <SFML/Graphics/Rect.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <algorithm>
 
@@ -34,22 +35,31 @@ struct ScreenTransform
         origin += anchor - moved;
     }
 
-    // Show all of `area` (world NM) in a window of `size` px, centred
+    // Show all of `area` (world NM) in the part `view` of the window, centred
+    void Fit(const Rect& area, sf::FloatRect view)
+    {
+        pxPerNM = std::clamp(
+            std::min(view.size.x / (area.maxX - area.minX), view.size.y / (area.maxY - area.minY)),
+            kMinPxPerNM, kMaxPxPerNM);
+        origin = {0.f, 0.f};
+        origin = view.getCenter() -
+                 ToScreen({(area.minX + area.maxX) / 2.f, (area.minY + area.maxY) / 2.f});
+    }
     void Fit(const Rect& area, sf::Vector2f size)
     {
-        pxPerNM =
-            std::clamp(std::min(size.x / (area.maxX - area.minX), size.y / (area.maxY - area.minY)),
-                       kMinPxPerNM, kMaxPxPerNM);
-        origin = {0.f, 0.f};
-        origin =
-            size / 2.f - ToScreen({(area.minX + area.maxX) / 2.f, (area.minY + area.maxY) / 2.f});
+        Fit(area, sf::FloatRect({0.f, 0.f}, size));
     }
 
-    // The window changed size: keep the world point at the centre in the centre, and
-    // scale so the area that was in view still is (by the smaller of the two ratios)
+    // The view changed: keep the world point at its centre in the centre, and scale so the
+    // area that was in view still is (by the smaller of the two ratios)
+    void Resize(sf::FloatRect oldView, sf::FloatRect newView)
+    {
+        origin += newView.getCenter() - oldView.getCenter();
+        ZoomAt(newView.getCenter(),
+               std::min(newView.size.x / oldView.size.x, newView.size.y / oldView.size.y));
+    }
     void Resize(sf::Vector2f oldSize, sf::Vector2f newSize)
     {
-        origin += (newSize - oldSize) / 2.f;
-        ZoomAt(newSize / 2.f, std::min(newSize.x / oldSize.x, newSize.y / oldSize.y));
+        Resize(sf::FloatRect({0.f, 0.f}, oldSize), sf::FloatRect({0.f, 0.f}, newSize));
     }
 };

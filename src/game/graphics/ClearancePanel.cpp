@@ -10,10 +10,9 @@
 
 namespace
 {
-constexpr float kWidthPx = 232.f;
-constexpr float kPadPx = 8.f;
-constexpr float kRowPx = 22.f;
-constexpr float kButtonPx = 18.f;
+constexpr float kPadPx = 12.f;
+constexpr float kRowPx = 28.f;
+constexpr float kButtonPx = 24.f;
 constexpr float kStep = 10.f;  // -/+ and the wheel: 10°, 10 kt, 1000 ft
 constexpr const char* kVerbs[] = {"HDG", "SPD", "FL"};
 
@@ -27,9 +26,7 @@ std::string Three(float value)
 
 ClearancePanel::ClearancePanel()
 {
-    mBackground.setFillColor(theme::kPanel);
-    mBackground.setOutlineColor(theme::Alpha(theme::kBorder, 200));
-    mBackground.setOutlineThickness(1.f);
+    mBackground.setFillColor(sf::Color::Transparent);
 }
 
 void ClearancePanel::AddText(const std::string& text, sf::Vector2f pos, sf::Color color,
@@ -63,7 +60,7 @@ float ClearancePanel::AddButton(const std::string& label, sf::Vector2f pos, floa
 }
 
 void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
-                          const Airspace& airspace, sf::Vector2f windowSize, float bottom)
+                          const Airspace& airspace, sf::Vector2f topLeft, float width)
 {
     if (name != mName) mEditing.reset();  // another aircraft: drop what was being typed
     mName = name;
@@ -75,17 +72,14 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
 
     // Lay out from the panel's top left, then move it all into place
     const float pad = theme::Px(kPadPx);
-    const float width = theme::Px(kWidthPx);
     const float row = theme::Px(kRowPx);
-    const sf::Vector2f origin{windowSize.x - width - theme::Px(6.f),
-                              0.f};  // y set once the height is known
-    float y = pad;
+    float y = 0.f;
 
     // Who it is, what it has to do, and what it is doing now
     const FlightPlan& plan = aircraft.GetFlightPlan();
     const auto& perf = aircraft.GetPerf();
-    AddText(name, {pad, y}, theme::kSelected, 13);
-    AddText(std::string(perf.icaoCode) + " " + perf.wtcLabel, {pad + theme::Px(80.f), y + 1.f},
+    AddText(name, {pad, y}, theme::kSelected, 16);
+    AddText(std::string(perf.icaoCode) + " " + perf.wtcLabel, {pad + theme::Px(100.f), y + 3.f},
             theme::kTextMuted);
     y += row;
     std::string task = plan.IsArrival() ? "ARR  land on the ILS"
@@ -111,10 +105,12 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
     y += row;
 
     // Heading, speed, level: now | - cleared +
-    const float colNow = pad + theme::Px(36.f);
-    const float colMinus = pad + theme::Px(96.f);
-    const float colValue = colMinus + theme::Px(26.f);
-    const float colPlus = colValue + theme::Px(58.f);
+    const float button = theme::Px(30.f);
+    const float valueW = theme::Px(64.f);
+    const float colNow = pad + theme::Px(40.f);
+    const float colPlus = width - pad - button;
+    const float colValue = colPlus - theme::Px(4.f) - valueW;
+    const float colMinus = colValue - theme::Px(4.f) - button;
     AddText("now", {colNow, y}, theme::kTextMuted, 10);
     AddText("cleared", {colValue + theme::Px(4.f), y}, theme::kTextMuted, 10);
     y += theme::Px(16.f);
@@ -131,16 +127,16 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
     {
         const auto field = static_cast<Field>(i);
         mRows.push_back({{{0.f, y - theme::Px(2.f)}, {width, row}}, field});
-        AddText(kVerbs[i], {pad, y + theme::Px(1.f)}, theme::kTextMuted);
-        AddText(now[i], {colNow, y + theme::Px(1.f)}, theme::kText);
-        AddButton("-", {colMinus, y}, theme::Px(22.f), {{}, StepCommand(field, -1), field});
+        AddText(kVerbs[i], {pad, y + theme::Px(4.f)}, theme::kTextMuted, 13);
+        AddText(now[i], {colNow, y + theme::Px(4.f)}, theme::kText, 13);
+        AddButton("-", {colMinus, y}, button, {{}, StepCommand(field, -1), field});
         const bool editing = mEditing == field;
         std::string value = i == 0 ? Three(std::fmod(mValues[0] + 359.5f, 360.f) + 0.5f)
                                    : i == 1 ? std::to_string(static_cast<int>(mValues[1]))
                                             : Three(mValues[2]);
-        AddButton(editing ? mEditText + "_" : value, {colValue, y}, theme::Px(52.f),
-                  {{}, {}, field}, editing);
-        AddButton("+", {colPlus, y}, theme::Px(22.f), {{}, StepCommand(field, 1), field});
+        AddButton(editing ? mEditText + "_" : value, {colValue, y}, valueW, {{}, {}, field},
+                  editing);
+        AddButton("+", {colPlus, y}, button, {{}, StepCommand(field, 1), field});
         y += row;
     }
 
@@ -148,12 +144,12 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
     const auto buttonRow = [&](const std::string& label, const std::vector<std::string>& names,
                                const std::string& verb, const std::string& current)
     {
-        AddText(label, {pad, y + theme::Px(1.f)}, theme::kTextMuted);
+        AddText(label, {pad, y + theme::Px(4.f)}, theme::kTextMuted);
         float x = colNow;
         for (const auto& n : names)
         {
             sf::Text probe(UiFont(), n, theme::TextPx(12));
-            const float w = probe.getLocalBounds().size.x + theme::Px(12.f);
+            const float w = probe.getLocalBounds().size.x + theme::Px(16.f);
             if (x + w > width - pad && x > colNow)
             {
                 x = colNow;
@@ -180,10 +176,10 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
         buttonRow("", {"HAND OFF"}, "", "");
     }
     AddText("click a value to type, wheel steps", {pad, y}, theme::kTextMuted, 10);
-    y += theme::Px(14.f) + pad;
+    y += theme::Px(14.f);
 
-    // Into place: bottom right, clear of the command line
-    const sf::Vector2f offset{origin.x, windowSize.y - bottom - y - theme::Px(6.f)};
+    // Into place
+    const sf::Vector2f offset = topLeft;
     mBackground.setPosition(offset);
     mBackground.setSize({width, y});
     for (auto& t : mTexts) t.move(offset);
@@ -197,10 +193,22 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
                                    : theme::Alpha(theme::kPanel, 0));
 }
 
-void ClearancePanel::Hide()
+void ClearancePanel::SyncEmpty(sf::Vector2f topLeft, float width)
 {
-    mVisible = false;
     mEditing.reset();
+    mName.clear();
+    mVisible = true;
+    mTexts.clear();
+    mBoxes.clear();
+    mButtons.clear();
+    mRows.clear();
+    const float pad = theme::Px(kPadPx);
+    AddText("No aircraft selected", topLeft + sf::Vector2f{pad, 0.f}, theme::kTextMuted, 13);
+    AddText("Click one on the scope,\nor press Tab", topLeft + sf::Vector2f{pad, theme::Px(22.f)},
+            theme::kTextMuted, 11);
+    const float height = theme::Px(56.f);
+    mBackground.setPosition(topLeft);
+    mBackground.setSize({width, height});
 }
 
 std::string ClearancePanel::StepCommand(Field field, int dir) const

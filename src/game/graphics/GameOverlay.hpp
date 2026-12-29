@@ -8,8 +8,9 @@ class GameOverlay : public sf::Drawable
 {
    public:
     GameOverlay();
-    void Initialize(sf::Vector2f windowSize);
-    void Update(const GameSession& session, bool hasConflict, float timeScale, float dt);
+    // Lay out over `area`, the part of the window that shows the scope
+    void Initialize(sf::FloatRect area);
+    void Update(const GameSession& session, bool hasConflict, float dt);
     void ToggleHelp();
     // Fill the help with this game's fixes and runways
     void SetHelp(const Airspace& airspace);
@@ -29,10 +30,6 @@ class GameOverlay : public sf::Drawable
     }
 
    private:
-    sf::Text mScoreText;
-    sf::Text mStrikeText;
-    sf::Text mStatsText;  // landed / exits, after the score
-    sf::Text mClockText;  // game clock and time scale, before the strikes
     sf::Text mAlertText;
     sf::Text mGameOverText;   // title
     sf::Text mGameOverStats;  // what happened this game
@@ -42,16 +39,14 @@ class GameOverlay : public sf::Drawable
     sf::Text mPausedText;
     sf::RectangleShape mPausedBg;
 
-    sf::RectangleShape mTopBar;           // dark header bar
     sf::RectangleShape mHelpBg;
     sf::RectangleShape mConflictTimerBg;  // grey track
     sf::RectangleShape mConflictTimerFill;// red fill bar
 
-    sf::Vector2f mWindowSize;
+    sf::FloatRect mArea;  // the scope
     float mAlertFlashTimer = 0.f;
     bool mAlertVisible = false;
     bool mTimerVisible = false;
-    bool mStatsFit = true;
     bool mPaused = false;
     int mPreviousBest = 0;
     bool mBestBeaten = false;

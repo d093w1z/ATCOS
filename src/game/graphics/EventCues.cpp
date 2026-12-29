@@ -53,7 +53,7 @@ void EventCues::Clear()
     mPopups.clear();
 }
 
-void EventCues::Update(float dt, const ScreenTransform& transform, sf::Vector2f windowSize)
+void EventCues::Update(float dt, const ScreenTransform& transform, sf::FloatRect area)
 {
     for (Cue& cue : mCues) cue.age += dt;
     mCues.erase(std::remove_if(mCues.begin(), mCues.end(),
@@ -65,15 +65,16 @@ void EventCues::Update(float dt, const ScreenTransform& transform, sf::Vector2f 
 
     // Exits happen just past the screen edge: keep the cue where it can be seen
     const float kMarginPx = theme::Px(24.f);
-    const float kTopPx = theme::Px(40.f);
-    const float kBottomPx = theme::Px(60.f);
+    const float kTopPx = theme::Px(24.f);
+    const float kBottomPx = theme::Px(24.f);
     mRings.clear();
     mPopups.clear();
     for (const Cue& cue : mCues)
     {
         sf::Vector2f p = transform.ToScreen(cue.position);
-        p.x = std::clamp(p.x, kMarginPx, windowSize.x - kMarginPx);
-        p.y = std::clamp(p.y, kTopPx, windowSize.y - kBottomPx);
+        p.x =
+            std::clamp(p.x, area.position.x + kMarginPx, area.position.x + area.size.x - kMarginPx);
+        p.y = std::clamp(p.y, area.position.y + kTopPx, area.position.y + area.size.y - kBottomPx);
         if (cue.strike)
         {
             // Two rings, the second a little behind the first
@@ -108,14 +109,15 @@ void EventCues::Update(float dt, const ScreenTransform& transform, sf::Vector2f 
     }
 
     // Banner: centred in the upper part of the scope, clear of the conflict alert
-    const float kBannerY = theme::Px(76.f);
+    const float kBannerY = theme::Px(56.f);
+    const float centreX = area.position.x + area.size.x / 2.f;
     mBanner.setCharacterSize(theme::TextPx(14));
     const sf::FloatRect bb = mBanner.getLocalBounds();
     mBanner.setOrigin({bb.position.x + bb.size.x / 2.f, bb.position.y});
-    mBanner.setPosition({windowSize.x / 2.f, kBannerY});
+    mBanner.setPosition({centreX, kBannerY});
     mBannerBg.setSize({bb.size.x + theme::Px(24.f), bb.size.y + theme::Px(14.f)});
     mBannerBg.setOrigin({mBannerBg.getSize().x / 2.f, theme::Px(7.f)});
-    mBannerBg.setPosition({windowSize.x / 2.f, kBannerY});
+    mBannerBg.setPosition({centreX, kBannerY});
     const float fade = std::min(mBannerTime / 0.5f, 1.f);
     mBanner.setFillColor(theme::Alpha(theme::kAlertText, Alpha(fade)));
     mBannerBg.setFillColor(

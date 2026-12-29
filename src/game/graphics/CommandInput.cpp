@@ -6,11 +6,12 @@
 #include <SFML/Window/Keyboard.hpp>
 #include <algorithm>
 #include <cstdint>
+#include <sstream>
 #include <utility>
 
 namespace
 {
-constexpr std::size_t kMaxLogLines = 4;
+constexpr std::size_t kMaxLogLines = 10;
 constexpr float kLogRowPx = 17.f;
 constexpr float kFadeSec = 0.5f;
 }  // namespace
@@ -29,6 +30,7 @@ void CommandInput::Initialize(sf::Vector2f position, float width)
     mText.setPosition({position.x + theme::Px(6.f), position.y + theme::Px(5.f)});
     mText.setString("> _");
     mBarPos = position;
+    mWidth = width;
 }
 
 void CommandInput::HandleEvent(const std::optional<sf::Event>& event, bool arrowKeys)
@@ -102,11 +104,6 @@ void CommandInput::Update(float dt)
                mLog.end());
 }
 
-float CommandInput::LogHeight() const
-{
-    return static_cast<float>(mLog.size()) * theme::Px(kLogRowPx);
-}
-
 void CommandInput::SetTarget(const std::string& name)
 {
     const std::string prefill = name.empty() ? "" : name + " ";
@@ -139,7 +136,35 @@ std::optional<std::string> CommandInput::ConsumePendingCommand()
 
 void CommandInput::Post(const std::string& msg, Tone tone, float duration)
 {
-    sf::Text text(UiFont(), msg, theme::TextPx(12));
+    // Wrap at spaces to the bar's width (the font is monospaced)
+    const sf::Text probe(UiFont(), "MMMMMMMMMM", theme::TextPx(12));
+    const auto perLine = static_cast<std::size_t>(
+        std::max(8.f, (mWidth - theme::Px(12.f)) / (probe.getLocalBounds().size.x / 10.f) - 1.f));
+    std::string wrapped;
+    std::size_t lineLen = 0;
+    std::istringstream words(msg);
+    for (std::string word; words >> word;)
+    {
+        while (word.size() > perLine)  // a word longer than a line: break it
+        {
+            wrapped += (lineLen ? "\n" : "") + word.substr(0, perLine);
+            word.erase(0, perLine);
+            lineLen = perLine;
+        }
+        if (lineLen && lineLen + 1 + word.size() > perLine)
+        {
+            wrapped += '\n';
+            lineLen = 0;
+        }
+        else if (lineLen)
+        {
+            wrapped += ' ';
+            ++lineLen;
+        }
+        wrapped += word;
+        lineLen += word.size();
+    }
+    sf::Text text(UiFont(), wrapped, theme::TextPx(12));
     text.setFillColor(tone == Tone::Error ? theme::kAlertText
                       : tone == Tone::Ok  ? theme::kGood
                                           : theme::kText);
@@ -163,23 +188,23 @@ void CommandInput::draw(sf::RenderTarget& target, sf::RenderStates states) const
     caret.setFillColor(text.getFillColor());
     target.draw(caret, states);
 
-    // Log rows above the bar, newest lowest, each on a dark strip as wide as its text
+    // Messages above the bar, newest lowest, as many as fit below the log's top
     const float rowPx = theme::Px(kLogRowPx);
-    float y = mBarPos.y;
+    float y = mBarPos.y - theme::Px(4.f);
     for (auto it = mLog.rbegin(); it != mLog.rend(); ++it)
     {
-        y -= rowPx;
+        const std::string str = it->text.getString().toAnsiString();
+        const auto lines = static_cast<float>(1 + std::count(str.begin(), str.end(), '\n'));
+        y -= rowPx * lines + theme::Px(3.f);
+        if (y < mLogTop) break;
         const float alpha = std::min(it->timeLeft / kFadeSec, 1.f);
         sf::Text row = it->text;
         row.setCharacterSize(theme::TextPx(12));  // the UI scale may have changed
-        sf::RectangleShape bg({row.getLocalBounds().size.x + theme::Px(14.f), rowPx});
-        bg.setPosition({mBarPos.x, y});
-        bg.setFillColor(theme::Alpha(theme::kPanel, static_cast<std::uint8_t>(210.f * alpha)));
+        row.setLineSpacing(rowPx / row.getFont().getLineSpacing(row.getCharacterSize()));
         sf::Color c = row.getFillColor();
         c.a = static_cast<std::uint8_t>(255.f * alpha);
         row.setFillColor(c);
-        row.setPosition({mBarPos.x + theme::Px(6.f), y + theme::Px(1.f)});
-        target.draw(bg, states);
+        row.setPosition({mBarPos.x + theme::Px(8.f), y});
         target.draw(row, states);
     }
 }

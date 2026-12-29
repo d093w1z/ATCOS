@@ -11,6 +11,7 @@
 #include "CommandInput.hpp"
 #include "EventCues.hpp"
 #include "GameOverlay.hpp"
+#include "GameSidebar.hpp"
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
 #include "ScopeNavigation.hpp"
@@ -87,6 +88,8 @@ class RadarControl
     std::shared_ptr<sf::Text> mAttributionText;
     std::shared_ptr<EventCues> mEventCues;
     std::shared_ptr<ClearancePanel> mPanel;  // the selected aircraft's clearances
+    std::shared_ptr<GameSidebar> mSidebar;   // status, buttons, panel and log on the left
+    sf::FloatRect mScope;                    // the rest of the window: the radar
 
     [[nodiscard]] Aircraft* Selected();
     void Select(const SquawkCode& squawk);  // and put its name in the command line
