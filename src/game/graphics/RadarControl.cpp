@@ -178,8 +178,9 @@ void RadarControl::Update(float dt)
     mCommandInput->Update(dt);
     for (const auto& event : mSim.ConsumeEvents())
     {
-        ATCOS_INFO("{}", event);
-        mCommandInput->SetFeedback(event);
+        ATCOS_INFO("{}", event.text);
+        mCommandInput->SetFeedback(
+            event.text, event.IsStrike() ? CommandInput::Tone::Error : CommandInput::Tone::Info);
     }
     if (auto cmd = mCommandInput->ConsumePendingCommand())
     {
