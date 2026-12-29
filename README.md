@@ -15,15 +15,20 @@ mouse or typed ATC commands while keeping everyone separated.
   rate), smooth climb/descent and speed changes, and per-type performance for B777,
   B737, A320, ATR72 and C172.
 - **Start menu.** Play at the built-in airport or any real one, watch or play recorded
-  or live traffic, and set the game speed. It remembers the last choice.
+  or live traffic, and set the game speed and mode. It remembers the last choice.
+- **Two modes.** Endless (the default): no game over; an incident costs 5 points and a
+  go-around 1, and as the score drops the traffic eases off. Challenge: three strikes
+  and the game is over.
+- **Saved games.** The game saves every minute and when you leave it; `Continue` on the
+  start menu carries on where you were (games with real traffic aren't saved).
 - **Flight plans.** Every aircraft is either an arrival (`ARR` in its data block) or
   an overflight with an exit clearance (`>BRA120` = leave over BRAVO at FL120).
   Overflights enter at a different level than their exit level, so every aircraft
   needs work from the controller. Generated aircraft fly for made-up airlines
   (`NRV412`); real traffic keeps its real callsigns.
-- **Pacing.** New aircraft arrive on the game clock, every 3 game minutes at first and
-  faster as the score rises.
-- **Sidebar.** Score, strikes, game clock and speed (with `-`/`+`), traffic counts, Pause /
+- **Pacing.** New aircraft arrive on the game clock, every 3 game minutes at first,
+  faster as the score rises and slower as it falls.
+- **Sidebar.** Score, strikes (Endless: incidents), game clock and speed (with `-`/`+`), traffic counts, Pause /
   Help / Menu buttons, the selected aircraft's clearances and the message log sit in a
   column on the left, so nothing covers the scope.
 - **Set up a clearance, then send it.** The selected aircraft's panel shows what it is
@@ -44,7 +49,7 @@ mouse or typed ATC commands while keeping everyone separated.
   runway, climbs to FL030 and waits to be cleared again. Arrivals enter near the
   glideslope for their distance out.
 - **Separation monitoring.** 3 nm / 1000 ft minima. Aircraft in conflict turn red with a
-  filled blip and `CNF` in the data block; close ones turn amber with a double outline. A conflict that lasts 5 s is a strike, and 3 strikes end the game.
+  filled blip and `CNF` in the data block; close ones turn amber with a double outline. A conflict that lasts 5 s is an incident.
 - **Radar display.** Two-line data blocks (callsign, clearance, level with
   climb/descent trend, speed); the selected aircraft's adds type, wake category and
   heading, and a 20-minute predicted path. 2-minute speed vectors and history trails.
@@ -75,7 +80,8 @@ cd bin && ./ATCOS            # run from bin/ so config and assets are found
 
 With no options ATCOS opens a start menu: play at the built-in airport or at any real
 airport (type its ICAO code), watch or play a recording, or watch or play live traffic,
-and set the game speed. It remembers the last choice in `bin/StartMenu.toml`. The
+and set the game speed and mode (Endless or Challenge). `Continue` carries on with the
+saved game. It remembers the last choice in `bin/StartMenu.toml`. The
 command-line options below skip the menu; `--game` alone plays the game as configured.
 
 ![The start menu](docs/menu.png)
@@ -143,13 +149,17 @@ Scoring:
 | Arrival landed on the ILS | +3 |
 | Overflight leaves over its exit fix at its exit level (±500 ft) | +2 |
 | Overflight leaves off its clearance | 0 |
-| Arrival leaves the sector | strike |
-| Loss of separation lasting 5 s | strike |
+| Go-around | Endless: -1 |
+| Arrival leaves the sector (incident) | Endless: -5, Challenge: strike |
+| Loss of separation lasting 5 s (incident) | Endless: -5, Challenge: strike |
 
 A new aircraft arrives every 3 minutes of game time at first, and more often as the score
-rises: 5 s sooner per point, down to every 90 s, with at most 8 on the scope. The time
-scale speeds the traffic up with everything else. Three strikes end the game. The game-over screen sums up the game (`R` plays again, `Esc`
-goes back to the menu); the best score at each airport is kept in `bin/best-scores.txt`.
+rises: 5 s sooner per point, down to every 90 s (and in Endless, below zero points, up
+to every 4 minutes), with at most 8 on the scope. The time scale speeds the traffic up
+with everything else. Pausing shows the game's stats in the corner of the scope. In
+Challenge, three strikes end the game; the game-over screen sums it up (`R` plays again,
+`Esc` goes back to the menu) and the best score at each airport is kept in
+`bin/best-scores.txt`. The game in progress is saved to `bin/saved-game.txt`.
 
 ## Real traffic
 
@@ -228,7 +238,7 @@ src/
 │   ├── aircraft_type   performance table and turn-rate model
 │   ├── command_parser  text command → ParsedCommand
 │   ├── conflict_detector  pairwise separation check
-│   ├── game_session    score, strikes, spawn timer
+│   ├── game_session    mode, score, strikes, spawn timer
 │   ├── airspace        fixes, runways, ILS: the built-in aerodrome or a real airport
 │                       from the database, with generated gates
 │   ├── geometry        world-frame vectors and heading math
