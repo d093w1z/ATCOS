@@ -32,7 +32,7 @@ class GameOverlay : public sf::Drawable
    private:
     sf::Text mAlertText;
     sf::Text mGameOverText;   // title
-    sf::Text mGameOverStats;  // what happened this game
+    sf::Text mGameOverStats;  // what happened this game: at game over, and while paused
     sf::RectangleShape mGameOverBg;
     sf::Text mHelpText;
     sf::Text mConflictTimerLabel;
@@ -51,6 +51,7 @@ class GameOverlay : public sf::Drawable
     int mPreviousBest = 0;
     bool mBestBeaten = false;
     bool mShowGameOver = false;
+    bool mShowStats = false;   // game over, or paused
     bool mHelpVisible = true;  // shown at game start
     bool mInitialized = false;
 

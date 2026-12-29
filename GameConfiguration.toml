@@ -15,6 +15,9 @@ TimeScale = 15
 # gates from nearby navaids. Any ICAO code in assets/airports.txt, e.g. "EGLL", "KJFK", "VABB".
 # Empty = the built-in ATCOS aerodrome.
 Airport = ""
+# Endless: no game over, an incident costs 5 points and the traffic eases off after
+# mistakes. Challenge: three strikes and the game is over.
+Mode = "Endless"
 
 [Live]
 # Real traffic for ./ATCOS --live. Providers: "adsb.lol" (ODbL) or "adsb.fi"

@@ -487,6 +487,37 @@ TEST(Simulation, SustainedConflictCostsStrikesAndEndsGame)
     EXPECT_EQ(sim.GetSession().state, GameState::GameOver);
 }
 
+TEST(Simulation, EndlessCostsPointsInsteadOfStrikes)
+{
+    Simulation sim(kSector, 1);
+    sim.SetMode(GameMode::Endless);
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(0.f, 2.f, 0.f, 100U, 0.f));
+    sim.AddAircraft(SquawkCode("2000"), MakeAc(0.7f, 2.f, 0.f, 100U, 0.f));
+
+    Advance(sim, 4 * GameSession::ConflictStrikeThreshold + 0.5f);
+    EXPECT_EQ(sim.GetSession().state, GameState::Playing);
+    EXPECT_EQ(sim.GetSession().strikes, 0);
+    EXPECT_EQ(sim.GetSession().stats.conflictStrikes, 4);
+    EXPECT_EQ(sim.GetSession().score, 4 * GameSession::IncidentPoints);
+    EXPECT_EQ(sim.ConsumeEvents()[0].text, "Separation lost: 1000 / 2000: -5");
+    // Mistakes slow the traffic down
+    EXPECT_GT(sim.GetSession().SpawnInterval(), GameSession::kFirstSpawnInterval);
+
+    sim.Reset();
+    EXPECT_EQ(sim.GetSession().mode, GameMode::Endless);  // a new game keeps the mode
+}
+
+TEST(GameSession, EndlessGoAroundsCostAPoint)
+{
+    GameSession session;
+    session.RegisterGoAround();
+    EXPECT_EQ(session.score, 0);  // Challenge: counted, no points off
+    session.mode = GameMode::Endless;
+    session.RegisterGoAround();
+    EXPECT_EQ(session.score, GameSession::GoAroundPoints);
+    EXPECT_EQ(session.stats.goArounds, 2);
+}
+
 TEST(Simulation, GameClockRunsAtTheTimeScaleAndResets)
 {
     Simulation sim(kSector, 1);

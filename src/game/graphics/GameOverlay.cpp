@@ -64,9 +64,9 @@ std::string BuildHelp(const Airspace& airspace)
     h += "  ILS: armed anywhere ahead, joins in the cone\n";
     h += "    at or below the glideslope (the centreline\n";
     h += "    shows it); too high and it goes around\n";
-    h += "  Arrival leaving the sector = strike\n";
-    h += "  Separation 3nm / 1000ft; 5s loss = strike\n";
-    h += "  3 strikes = GAME OVER\n\n";
+    h += "  Incident: an arrival leaving the sector, or\n";
+    h += "    separation (3nm / 1000ft) lost for 5 s\n";
+    h += "  Endless: -5 each. Challenge: 3 = GAME OVER\n\n";
     h += "  F1: Help (pauses)  F2/Esc: Pause\n";
     h += "  PgUp/PgDn: Game speed  Esc twice: Menu";
     return h;
@@ -125,11 +125,9 @@ void GameOverlay::Initialize(sf::FloatRect area)
 
     // Game over text
     mGameOverText.setCharacterSize(theme::TextPx(22));
-    mGameOverText.setFillColor(theme::kAlertText);
     mGameOverStats.setCharacterSize(theme::TextPx(13));
     mGameOverStats.setFillColor(theme::kText);
     mGameOverBg.setFillColor(theme::Alpha(theme::kPanel, 235));
-    mGameOverBg.setOutlineColor(theme::Alpha(theme::kAlert, 180));
     mGameOverBg.setOutlineThickness(1.f);
 
     // Help text
@@ -215,48 +213,51 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
         mConflictTimerLabel.setPosition({barX + barW + theme::Px(4.f), barY - theme::Px(1.f)});
     }
 
-    // Game over screen
-    mShowGameOver = (session.state == GameState::GameOver);
-    if (mShowGameOver)
-    {
-        // Title, then what happened this game, in a box in the middle
-        const auto& st = session.stats;
-        const int secs = static_cast<int>(session.simSeconds);
-        const auto line = [](const std::string& label, const std::string& value)
-        {
-            return label + std::string(label.size() < 20 ? 20 - label.size() : 1, ' ') + value +
-                   "\n";
-        };
-        std::ostringstream time;
-        time << secs / 3600 << ':' << std::setw(2) << std::setfill('0') << secs / 60 % 60 << ':'
-             << std::setw(2) << secs % 60;
-        const std::string best =
-            mBestBeaten ? "  NEW BEST" : "  (best " + std::to_string(mPreviousBest) + ")";
-        mGameOverStats.setString(line("Score", std::to_string(session.score) + best) + "\n" +
-                                 line("Landed", std::to_string(st.landed)) +
-                                 line("Clean exits", std::to_string(st.cleanExits)) +
-                                 line("Off clearance", std::to_string(st.offClearanceExits)) +
-                                 line("Missed arrivals", std::to_string(st.missedArrivals)) +
-                                 line("Separation lost", std::to_string(st.conflictStrikes)) +
-                                 line("Time controlled", time.str()) +
-                                 "\nR  new game    Esc  menu");
+    // Game over: what happened this game, in a box in the middle. Paused: the same, in the
+    // corner, so the traffic can still be read to plan the next moves
+    mShowGameOver = session.state == GameState::GameOver;
+    mShowStats = mShowGameOver || (mPaused && !mHelpVisible);
+    if (!mShowStats) return;
+    const auto& st = session.stats;
+    const int secs = static_cast<int>(session.simSeconds);
+    const auto line = [](const std::string& label, const std::string& value)
+    { return label + std::string(label.size() < 20 ? 20 - label.size() : 1, ' ') + value + "\n"; };
+    std::ostringstream time;
+    time << secs / 3600 << ':' << std::setw(2) << std::setfill('0') << secs / 60 % 60 << ':'
+         << std::setw(2) << secs % 60;
+    const std::string best = !mShowGameOver ? ""
+                             : mBestBeaten  ? "  NEW BEST"
+                                            : "  (best " + std::to_string(mPreviousBest) + ")";
+    mGameOverStats.setString(line("Score", std::to_string(session.score) + best) + "\n" +
+                             line("Landed", std::to_string(st.landed)) +
+                             line("Clean exits", std::to_string(st.cleanExits)) +
+                             line("Off clearance", std::to_string(st.offClearanceExits)) +
+                             line("Go-arounds", std::to_string(st.goArounds)) +
+                             line("Missed arrivals", std::to_string(st.missedArrivals)) +
+                             line("Separation lost", std::to_string(st.conflictStrikes)) +
+                             line("Time controlled", time.str()) +
+                             (mShowGameOver ? "\nR  new game    Esc  menu" : ""));
 
-        mGameOverText.setString("GAME OVER");
-        const sf::FloatRect tb = mGameOverText.getLocalBounds();
-        const sf::FloatRect sb = mGameOverStats.getLocalBounds();
-        const float kPadPx = theme::Px(20.f);
-        const float kGapPx = theme::Px(14.f);
-        const sf::Vector2f box{std::max(tb.size.x, sb.size.x) + 2 * kPadPx,
-                               tb.size.y + kGapPx + sb.size.y + 2 * kPadPx};
-        const sf::Vector2f boxPos = mArea.position + (mArea.size - box) / 2.f;
-        mGameOverBg.setSize(box);
-        mGameOverBg.setPosition(boxPos);
-        mGameOverText.setPosition({boxPos.x + (box.x - tb.size.x) / 2.f - tb.position.x,
-                                   boxPos.y + kPadPx - tb.position.y});
-        mGameOverStats.setPosition({boxPos.x + kPadPx - sb.position.x,
-                                    boxPos.y + kPadPx + tb.size.y + kGapPx - sb.position.y});
-        mHelpVisible = false;
-    }
+    mGameOverText.setString(mShowGameOver ? "GAME OVER" : "THIS GAME");
+    mGameOverText.setFillColor(mShowGameOver ? theme::kAlertText : theme::kWarning);
+    mGameOverBg.setOutlineColor(theme::Alpha(mShowGameOver ? theme::kAlert : theme::kWarning, 180));
+    const sf::FloatRect tb = mGameOverText.getLocalBounds();
+    const sf::FloatRect sb = mGameOverStats.getLocalBounds();
+    const float kPadPx = theme::Px(20.f);
+    const float kGapPx = theme::Px(14.f);
+    const sf::Vector2f box{std::max(tb.size.x, sb.size.x) + 2 * kPadPx,
+                           tb.size.y + kGapPx + sb.size.y + 2 * kPadPx};
+    const float margin = theme::Px(12.f);
+    const sf::Vector2f boxPos =
+        mShowGameOver ? mArea.position + (mArea.size - box) / 2.f
+                      : mArea.position + mArea.size - box - sf::Vector2f{margin, margin};
+    mGameOverBg.setSize(box);
+    mGameOverBg.setPosition(boxPos);
+    mGameOverText.setPosition(
+        {boxPos.x + (box.x - tb.size.x) / 2.f - tb.position.x, boxPos.y + kPadPx - tb.position.y});
+    mGameOverStats.setPosition({boxPos.x + kPadPx - sb.position.x,
+                                boxPos.y + kPadPx + tb.size.y + kGapPx - sb.position.y});
+    if (mShowGameOver) mHelpVisible = false;
 }
 
 void GameOverlay::ToggleHelp()
@@ -290,6 +291,9 @@ void GameOverlay::draw(sf::RenderTarget& target, sf::RenderStates states) const
         overlay.setPosition(mArea.position);
         overlay.setFillColor(theme::Alpha(sf::Color::Black, 170));
         target.draw(overlay, states);
+    }
+    if (mShowStats)
+    {
         target.draw(mGameOverBg, states);
         target.draw(mGameOverText, states);
         target.draw(mGameOverStats, states);

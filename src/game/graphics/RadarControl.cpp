@@ -7,7 +7,9 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <utility>
 
 #include "Theme.hpp"
@@ -33,6 +35,61 @@ RadarControl::RadarControl()
     mDragLabel->setFillColor(theme::kSelected);
     mDragLabel->setOutlineColor(theme::kPanel);
     ATCOS_INFO("Radar Initialized!");
+}
+
+RadarControl::~RadarControl()
+{
+    Save();
+}
+
+void RadarControl::SaveTo(std::string path)
+{
+    if (!mSeed) mSavePath = std::move(path);
+}
+
+void RadarControl::Save()
+{
+    mSinceSave = 0.f;
+    if (mSavePath.empty()) return;
+    std::error_code ec;
+    if (IsGameOver())
+    {
+        std::filesystem::remove(mSavePath, ec);  // nothing to carry on with
+        return;
+    }
+    std::ofstream out(mSavePath);
+    out << "airport " << (mAirport.empty() ? "-" : mAirport) << "\n";
+    mSim.Save(out);
+    if (!out) ATCOS_WARN("Cannot save the game to {}", mSavePath);
+}
+
+std::optional<std::string> RadarControl::SavedAirport(std::istream& saved)
+{
+    std::string key;
+    std::string airport;
+    if (!(saved >> key >> airport) || key != "airport") return std::nullopt;
+    return airport == "-" ? "" : airport;
+}
+
+bool RadarControl::Resume(std::istream& saved)
+{
+    std::string airportLine;
+    std::getline(saved, airportLine);
+    if (!mSim.Load(saved))
+    {
+        mSavePath.clear();  // keep the file: don't save this new game over it
+        return false;
+    }
+    // Saved in a window of another size, maybe: show its whole sector.
+    // ponytail: a real airport's gates are made for this window's sector, so they can
+    // differ a little from the saved game's; save the gates too if that matters.
+    mTransform.Fit(mSim.GetSector(), mScope);
+    RebuildScope();
+    mShapes.clear();
+    Deselect();
+    ATCOS_INFO("Resumed a saved game: {} aircraft, score {}", mSim.GetAircraft().size(),
+               mSim.GetSession().score);
+    return true;
 }
 
 void RadarControl::AddRenderEngine(std::shared_ptr<RenderEngine> re)
@@ -63,6 +120,7 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
                    airport->name, airspace.runways.size(), airspace.fixes.size());
     }
     mSim = Simulation(sector, std::random_device{}(), std::move(airspace));
+    mAirport = airport ? airport->icao : "";
     mSim.SetTimeScale(timeScale);
 
     mSeed = std::move(seed);
@@ -241,6 +299,10 @@ void RadarControl::Update(float dt)
         if (mSeed) UpdateSeed(dt);
     }
     if (mSelected && !Selected()) Deselect();  // landed, exited or handed off
+
+    static constexpr float kSaveEverySec = 60.f;
+    mSinceSave += dt;
+    if (mSinceSave >= kSaveEverySec || (IsGameOver() && !mScoreRecorded)) Save();
 
     mCommandInput->Update(dt);
     mPanel->Update(dt);

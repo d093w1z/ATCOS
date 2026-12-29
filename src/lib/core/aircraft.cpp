@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -462,4 +464,64 @@ void Aircraft::SetTargetFlightLevel(unsigned int fl)
 unsigned int Aircraft::GetTargetFlightLevel() const
 {
     return static_cast<unsigned int>(std::round(mTargetState.flightLevel));
+}
+namespace
+{
+// Empty strings as "-": the save format is space-separated words
+std::string Word(const std::string& s)
+{
+    return s.empty() ? "-" : s;
+}
+std::string Unword(const std::string& s)
+{
+    return s == "-" ? "" : s;
+}
+}  // namespace
+
+void Aircraft::Save(std::ostream& out) const
+{
+    const auto precision = out.precision(std::numeric_limits<float>::max_digits10);
+    const Vec2 wp = mWaypoint.value_or(Vec2{});
+    const ILSTarget ils = mILSTarget.value_or(ILSTarget{});
+    out << static_cast<int>(mType) << ' ' << static_cast<int>(mApproachMode) << ' '
+        << mState.position.x << ' ' << mState.position.y << ' ' << mState.heading << ' '
+        << mState.speed << ' ' << mState.flightLevel << ' ' << mTargetState.heading << ' '
+        << mTargetState.speed << ' ' << mTargetState.flightLevel << ' '
+        << static_cast<int>(mPlan.kind) << ' ' << mPlan.exitFL << ' ' << mPlan.exitFixPos.x << ' '
+        << mPlan.exitFixPos.y << ' ' << mPlan.passedExitFix << ' ' << mWaypoint.has_value() << ' '
+        << wp.x << ' ' << wp.y << ' ' << mILSTarget.has_value() << ' ' << ils.localiserHeadingDeg
+        << ' ' << ils.thresholdX << ' ' << ils.thresholdY << ' ' << ils.glideslopeFLPerNM << ' '
+        << Word(mCallsign) << ' ' << Word(mPlan.exitFix);
+    out.precision(precision);
+}
+
+std::optional<Aircraft> Aircraft::Load(std::istream& in)
+{
+    Aircraft a;
+    int type = 0;
+    int mode = 0;
+    int kind = 0;
+    bool hasWp = false;
+    bool hasIls = false;
+    Vec2 wp;
+    ILSTarget ils{};
+    std::string callsign;
+    std::string exitFix;
+    in >> type >> mode >> a.mState.position.x >> a.mState.position.y >> a.mState.heading >>
+        a.mState.speed >> a.mState.flightLevel >> a.mTargetState.heading >> a.mTargetState.speed >>
+        a.mTargetState.flightLevel >> kind >> a.mPlan.exitFL >> a.mPlan.exitFixPos.x >>
+        a.mPlan.exitFixPos.y >> a.mPlan.passedExitFix >> hasWp >> wp.x >> wp.y >> hasIls >>
+        ils.localiserHeadingDeg >> ils.thresholdX >> ils.thresholdY >> ils.glideslopeFLPerNM >>
+        callsign >> exitFix;
+    const bool known = type >= 0 && type < static_cast<int>(kAircraftTypeCount) && mode >= 0 &&
+                       mode <= static_cast<int>(ApproachMode::Landed) && (kind == 0 || kind == 1);
+    if (!in || !known) return std::nullopt;
+    a.mType = static_cast<AircraftType>(type);
+    a.mApproachMode = static_cast<ApproachMode>(mode);
+    a.mPlan.kind = static_cast<FlightPlan::Kind>(kind);
+    if (hasWp) a.mWaypoint = wp;
+    if (hasIls) a.mILSTarget = ils;
+    a.mCallsign = Unword(callsign);
+    a.mPlan.exitFix = Unword(exitFix);
+    return a;
 }

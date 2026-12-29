@@ -15,6 +15,7 @@ class StartMenu : public sf::Drawable
    public:
     enum class Item
     {
+        Continue,
         Play,
         PlayAirport,
         WatchRecording,
@@ -22,6 +23,7 @@ class StartMenu : public sf::Drawable
         WatchLive,
         PlayLive,
         GameSpeed,
+        Mode,
         Quit
     };
     struct Options
@@ -31,11 +33,13 @@ class StartMenu : public sf::Drawable
         std::string liveCentre;  // where the live feed looks, e.g. "EGLL"
         // The airport's name, or nullopt if the code isn't in the database
         std::function<std::optional<std::string>(const std::string& icao)> airportName;
+        // Where the saved game is ("ATCOS aerodrome", "VAPO"); nullopt = no saved game
+        std::optional<std::string> savedGame;
     };
 
     StartMenu(Settings::_Menu state, Options options, sf::Vector2u windowSize);
     void Resize(sf::Vector2u windowSize);
-    // The item started (Enter or a click); not GameSpeed, which only changes a value
+    // The item started (Enter or a click); not GameSpeed or Mode, which only change a value
     std::optional<Item> HandleEvent(const sf::Event& event, const sf::RenderWindow& window);
     // Why the last choice couldn't start, shown under the items until the next key
     void ShowError(const std::string& message);

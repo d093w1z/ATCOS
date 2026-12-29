@@ -34,6 +34,7 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
 
     mSettings.Game.TimeScale = tbl["Game"]["TimeScale"].value_or(mSettings.Game.TimeScale);
     mSettings.Game.Airport = tbl["Game"]["Airport"].value_or(mSettings.Game.Airport);
+    mSettings.Game.Mode = tbl["Game"]["Mode"].value_or(mSettings.Game.Mode);
 
     auto& live = mSettings.Live;
     live.Provider = tbl["Live"]["Provider"].value_or(live.Provider);
@@ -53,6 +54,7 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
     menu.Recording = tbl["Menu"]["Recording"].value_or(menu.Recording);
     menu.Provider = tbl["Menu"]["Provider"].value_or(menu.Provider);
     menu.TimeScale = tbl["Menu"]["TimeScale"].value_or(menu.TimeScale);
+    menu.Mode = tbl["Menu"]["Mode"].value_or(menu.Mode);
 }
 
 void AppConfig::SaveMenu(const std::filesystem::path& filePath) const
@@ -62,7 +64,8 @@ void AppConfig::SaveMenu(const std::filesystem::path& filePath) const
                                                {"Airport", menu.Airport},
                                                {"Recording", menu.Recording},
                                                {"Provider", menu.Provider},
-                                               {"TimeScale", menu.TimeScale}}}};
+                                               {"TimeScale", menu.TimeScale},
+                                               {"Mode", menu.Mode}}}};
     std::ofstream file(filePath);
     file << "# The start menu's last choice, written by ATCOS. Delete it to forget.\n"
          << tbl << "\n";

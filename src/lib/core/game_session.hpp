@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <string>
 
 enum class GameState
 {
@@ -7,9 +8,18 @@ enum class GameState
     GameOver
 };
 
+// Challenge: three strikes and the game is over. Endless: no game over; an incident costs
+// points instead, and so the traffic eases off after mistakes
+enum class GameMode
+{
+    Challenge,
+    Endless
+};
+
 class GameSession
 {
    public:
+    GameMode mode = GameMode::Challenge;
     static constexpr float ConflictStrikeThreshold = 5.f;
     static constexpr int MaxStrikes = 3;
 
@@ -28,17 +38,20 @@ class GameSession
         int offClearanceExits = 0;  // left safely, but not as cleared
         int missedArrivals = 0;     // strikes: arrivals that left the sector
         int conflictStrikes = 0;    // strikes: separation lost for too long
+        int goArounds = 0;
     } stats;
 
     // Game seconds between spawns: 3 minutes at first, 5 s less for each point scored,
-    // down to 90 s. On the game clock, so the time scale speeds the traffic up with it
+    // down to 90 s (and, below zero points in Endless, up to 4 minutes). On the game
+    // clock, so the time scale speeds the traffic up with it
     static constexpr float kFirstSpawnInterval = 180.f;
     static constexpr float kFastestSpawnInterval = 90.f;
+    static constexpr float kSlowestSpawnInterval = 240.f;
     static constexpr float kSpawnRampPerPoint = 5.f;
     [[nodiscard]] float SpawnInterval() const
     {
-        return std::max(kFastestSpawnInterval,
-                        kFirstSpawnInterval - kSpawnRampPerPoint * static_cast<float>(score));
+        return std::clamp(kFirstSpawnInterval - kSpawnRampPerPoint * static_cast<float>(score),
+                          kFastestSpawnInterval, kSlowestSpawnInterval);
     }
 
     // dt is wall seconds (the conflict strike timer). Returns true when a sustained
@@ -47,10 +60,16 @@ class GameSession
     static constexpr int LandingPoints = 3;     // arrival landed on the ILS
     static constexpr int CleanExitPoints = 2;   // overflight left over its exit fix at its level
     static constexpr int ExitPoints = 0;        // left safely but off its clearance
+    static constexpr int IncidentPoints = -5;   // Endless: in place of a strike
+    static constexpr int GoAroundPoints = -1;   // Endless
+
+    // What an incident costs, for messages: "strike" or "-5"
+    [[nodiscard]] std::string Penalty() const;
 
     void RegisterLanding();
     void RegisterExit(bool metClearance);
     void RegisterMissedArrival();  // a strike: an arrival lost from the sector
+    void RegisterGoAround();
     void Reset();
 
    private:

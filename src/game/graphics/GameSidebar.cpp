@@ -78,13 +78,18 @@ void GameSidebar::Update(const Status& status)
     text(ui::Fit(status.airport, chars(inner, 11)), {pad, y}, theme::kTextMuted, 11);
     y += theme::Px(22.f);
 
-    // Score, and the strikes as three boxes that fill red
+    // Score, and the strikes as three boxes that fill red (Endless: incidents so far)
     text("SCORE", {pad, y}, theme::kTextMuted, 10);
-    text("STRIKES", {half, y}, theme::kTextMuted, 10);
+    const bool endless = session.mode == GameMode::Endless;
+    text(endless ? "INCIDENTS" : "STRIKES", {half, y}, theme::kTextMuted, 10);
     y += theme::Px(14.f);
     text(std::to_string(session.score), {pad, y}, theme::kGood, 26);
+    const int incidents = session.stats.conflictStrikes + session.stats.missedArrivals;
+    if (endless)
+        text(std::to_string(incidents), {half, y}, incidents ? theme::kAlert : theme::kTextMuted,
+             26);
     const float pip = theme::Px(16.f);
-    for (int i = 0; i < GameSession::MaxStrikes; ++i)
+    for (int i = 0; i < GameSession::MaxStrikes && !endless; ++i)
     {
         sf::RectangleShape box({pip, pip});
         box.setPosition({half + static_cast<float>(i) * (pip + theme::Px(6.f)), y + theme::Px(8.f)});
