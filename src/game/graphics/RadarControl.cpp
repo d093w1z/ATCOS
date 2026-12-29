@@ -438,6 +438,19 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         return;
     }
 
+    // Shift+Up / Shift+Down with nothing typed: climb / descend 1000 ft
+    if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
+        kp && kp->shift &&
+        (kp->code == sf::Keyboard::Key::Up || kp->code == sf::Keyboard::Key::Down) &&
+        !mCommandInput->HasText() && Selected())
+    {
+        const int fl = static_cast<int>(Selected()->GetTargetFlightLevel());
+        const int next =
+            kp->code == sf::Keyboard::Key::Up ? fl / 10 * 10 + 10 : (fl + 9) / 10 * 10 - 10;
+        Issue("FL " + std::to_string(next));
+        return;
+    }
+
     // Arrow keys edit the command line while it has text (or nothing is selected to
     // steer); otherwise UpdateHeldKeys steers the selected aircraft with them
     mCommandInput->HandleEvent(event, mCommandInput->HasText() || !Selected());
@@ -536,8 +549,10 @@ void RadarControl::UpdateHeldKeys(float dt)
     if (turn != 0.f)
         ac->AssignHeading(ac->GetTargetHeading() + turn * kHeadingRateDegPerSec * dt);
 
+    // Shift+Up / Shift+Down change the level instead (HandleInputs)
+    const bool shift = isKeyPressed(Key::LShift) || isKeyPressed(Key::RShift);
     const float accel =
-        (isKeyPressed(Key::Up) ? 1.f : 0.f) - (isKeyPressed(Key::Down) ? 1.f : 0.f);
+        shift ? 0.f : (isKeyPressed(Key::Up) ? 1.f : 0.f) - (isKeyPressed(Key::Down) ? 1.f : 0.f);
     if (accel != 0.f)
         ac->SetTargetSpeed(ac->GetTargetSpeed() + accel * kSpeedRateKtPerSec * dt);
 }
@@ -560,6 +575,15 @@ void RadarControl::RecordScore()
     std::ofstream out(kScoresFile);
     WriteBestScores(out, best);
     if (!out) ATCOS_WARN("Cannot save the best score to {}", kScoresFile);
+}
+
+void RadarControl::Issue(const std::string& command)
+{
+    const Aircraft* ac = Selected();
+    if (!ac) return;
+    const auto result = mSim.Execute(Simulation::DisplayName(*mSelected, *ac) + " " + command);
+    mCommandInput->Post(result.text,
+                        result.ok ? CommandInput::Tone::Ok : CommandInput::Tone::Error);
 }
 
 void RadarControl::StepSpeed(int dir)

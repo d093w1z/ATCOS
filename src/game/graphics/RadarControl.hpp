@@ -91,7 +91,9 @@ class RadarControl
     void CycleSelection(int step);          // +1 next, -1 previous, in squawk order
     void Complete();                        // Tab while typing: the verb, fix or runway
     void Deselect();
-    void StepSpeed(int dir);  // PgUp / PgDn: next / previous game speed
+    void StepSpeed(int dir);
+    // Carry out a command for the selected aircraft ("FL 120") and show the reply
+    void Issue(const std::string& command);  // PgUp / PgDn: next / previous game speed
     void SyncShapes();
     [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open
     bool mPaused = false;

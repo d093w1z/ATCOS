@@ -36,6 +36,7 @@ std::string BuildHelp(const Airspace& airspace)
     h += row("  Drag from aircraft", 23, "Set heading");
     h += row("  Right-click", 23, "Point to heading");
     h += row("  Arrows (hold)", 23, "Turn / speed");
+    h += row("  Shift+Up / Down", 23, "Climb / descend 1000 ft");
     h += row("  Mouse wheel", 23, "Zoom");
     h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
     h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
