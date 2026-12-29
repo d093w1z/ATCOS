@@ -5,8 +5,9 @@
 #include <string>
 #include <vector>
 
-// The command line at the bottom of the game screen, with a short log of replies and
-// events stacked above it (newest lowest), so what is being typed always stays visible
+// The command line at the bottom of the sidebar, with a log of replies and events
+// stacked above it (newest lowest, wrapped to the width), so what is being typed always
+// stays visible
 class CommandInput : public sf::Drawable
 {
    public:
@@ -39,6 +40,12 @@ class CommandInput : public sf::Drawable
     [[nodiscard]] std::optional<std::string> ConsumePendingCommand();
     // Add a line to the log; it fades out after `duration` seconds
     void Post(const std::string& msg, Tone tone = Tone::Info, float duration = 6.f);
+    // The log fills the space between `y` and the bar; older messages that don't fit
+    // are not shown
+    void SetLogTop(float y)
+    {
+        mLogTop = y;
+    }
     // Height of the log above the bar right now (px), for keeping other things clear
     [[nodiscard]] float LogHeight() const;
     void ClearBuffer();
@@ -59,6 +66,8 @@ class CommandInput : public sf::Drawable
     };
     std::deque<Message> mLog;  // oldest first
     sf::Vector2f mBarPos;
+    float mWidth = 0.f;
+    float mLogTop = 0.f;
 
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };
