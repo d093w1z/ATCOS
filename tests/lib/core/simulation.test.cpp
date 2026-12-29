@@ -193,7 +193,39 @@ TEST(Simulation, SpeedsAndLevelsStayWithinTheType)
     EXPECT_EQ(ac.GetTargetFlightLevel(), perf.maxFL);
     EXPECT_NE(sim.Execute("1234 FL 0").text.find("(min)"), std::string::npos);
     EXPECT_EQ(ac.GetTargetFlightLevel(), kMinAssignedFL);
-    EXPECT_EQ(sim.Execute("1234 FL 120").text, "FL 1234 -> FL120");
+    EXPECT_EQ(sim.Execute("1234 FL 120").text, "1234, climb FL120");
+}
+
+TEST(Simulation, SeveralInstructionsGetOneReadback)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 2.f, 0.f, 100U));
+    const auto reply = sim.Execute("1234 FL 40 HDG 120 SPD 200");
+    EXPECT_TRUE(reply.ok);
+    EXPECT_EQ(reply.text, "1234, descend 4000 ft, turn right heading 120, increase speed 200 kt");
+    const Aircraft& ac = *sim.Find(SquawkCode("1234"));
+    EXPECT_EQ(ac.GetTargetFlightLevel(), 40U);
+    EXPECT_FLOAT_EQ(ac.GetTargetHeading(), 120.f);
+    EXPECT_FLOAT_EQ(ac.GetTargetSpeed(), 200.f);
+    EXPECT_EQ(sim.Execute("1234 HDG 300").text, "1234, turn left heading 300");
+}
+
+TEST(Simulation, RefusedInstructionsFollowTheReadback)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 2.f, 0.f, 100U));
+    const auto reply = sim.Execute("1234 FL 50 DCT NOWHERE");
+    EXPECT_FALSE(reply.ok);
+    EXPECT_EQ(reply.text, "1234, descend 5000 ft. Unknown waypoint 'NOWHERE'");
+    EXPECT_EQ(sim.Find(SquawkCode("1234"))->GetTargetFlightLevel(), 50U);  // the rest stands
+}
+
+TEST(Simulation, LevelsBelowTheTransitionAreInFeet)
+{
+    EXPECT_EQ(LevelName(40.f), "4000 ft");
+    EXPECT_EQ(LevelName(95.f), "9500 ft");
+    EXPECT_EQ(LevelName(100.f), "FL100");
+    EXPECT_EQ(LevelName(85.f + 300.f), "FL385");
 }
 
 TEST(Simulation, HeadingCancelsDirectTo)
@@ -203,7 +235,7 @@ TEST(Simulation, HeadingCancelsDirectTo)
     sim.Execute("1234 DCT ALPHA").text;
     ASSERT_TRUE(sim.Find(SquawkCode("1234"))->GetWaypoint().has_value());
 
-    EXPECT_EQ(sim.Execute("1234 HDG 090").text, "HDG 1234 -> 90");
+    EXPECT_EQ(sim.Execute("1234 HDG 090").text, "1234, turn right heading 090");
     const Aircraft* ac = sim.Find(SquawkCode("1234"));
     EXPECT_FALSE(ac->GetWaypoint().has_value());
     EXPECT_FLOAT_EQ(ac->GetTargetHeading(), 90.f);
@@ -253,7 +285,7 @@ TEST(Simulation, HandoffNearBoundaryScores)
 {
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), MakeAc(17.3f, 2.f, 90.f, 100U));
-    EXPECT_EQ(sim.Execute("1234 HND").text.rfind("HND 1234 -> CTR", 0), 0U);
+    EXPECT_EQ(sim.Execute("1234 HND").text, "1234, contact centre, good day");
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
 }
@@ -378,7 +410,7 @@ TEST(Simulation, LandingScoresThree)
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"),
                     WithPlan(MakeAc(13.3f, 0.f, 270.f, 30U, 140.f), Arrival()));
-    EXPECT_EQ(sim.Execute("1234 ILS 27").text, "ILS RWY27 1234");
+    EXPECT_EQ(sim.Execute("1234 ILS 27").text, "1234, cleared ILS 27");
     Advance(sim, 40.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::LandingPoints);
@@ -392,7 +424,7 @@ TEST(Simulation, IlsTooHighWarnsThenGoesAround)
                     WithPlan(MakeAc(13.3f, 0.f, 270.f, 100U, 140.f), Arrival()));
     const auto reply = sim.Execute("1234 ILS 27");
     EXPECT_TRUE(reply.ok);
-    EXPECT_NE(reply.text.find("HIGH: glideslope here is FL040"), std::string::npos);
+    EXPECT_NE(reply.text.find("HIGH: glideslope here is 4000 ft"), std::string::npos);
 
     bool wentAround = false;
     for (int i = 0; i < 400 && !wentAround; ++i)

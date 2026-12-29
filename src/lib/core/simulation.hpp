@@ -42,6 +42,9 @@ struct GameEvent
 
 // The lowest level a controller can assign (FL030: 3000 ft)
 inline constexpr unsigned int kMinAssignedFL = 30U;
+// Below this flight level, levels are said in feet ("4000 ft"), above it as "FL120"
+inline constexpr unsigned int kTransitionFL = 100U;
+[[nodiscard]] std::string LevelName(float fl);
 
 class Simulation
 {
@@ -72,8 +75,10 @@ class Simulation
     // Advance one frame of dt wall-clock seconds. Frozen once the game is over.
     void Update(float dt);
 
-    // Parse and execute a typed command: whether it was carried out, and the feedback
-    // line for the player. The first word is a squawk code or a callsign.
+    // Parse and carry out a typed clearance, one or more instructions for one aircraft
+    // ("NRV412 FL 40 HDG 120 ILS 27"); the first word is a squawk code or a callsign.
+    // `ok`: all of it was carried out. `text`: the readback ("NRV412, descend 4000 ft,
+    // turn right heading 120, cleared ILS 27"), then anything that was refused.
     struct CommandResult
     {
         bool ok;
@@ -81,6 +86,7 @@ class Simulation
     };
     CommandResult Execute(std::string_view commandText);
     CommandResult Execute(const ParsedCommand& cmd);
+    CommandResult Execute(const std::vector<ParsedCommand>& commands);
 
     // Spawn one aircraft at a random sector entry, clear of existing traffic.
     // Returns false at the aircraft cap or when no clear entry was found.
@@ -111,6 +117,8 @@ class Simulation
     [[nodiscard]] std::vector<GameEvent> ConsumeEvents();
 
    private:
+    // One instruction: the readback phrase ("climb FL120"), or why it was refused
+    CommandResult Apply(const ParsedCommand& cmd);
     Rect mSector;
     Airspace mAirspace;
     float mTimeScale = kDefaultTimeScale;
