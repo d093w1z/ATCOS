@@ -177,6 +177,25 @@ TEST(Simulation, ExecuteSaysWhetherItWorked)
     EXPECT_FALSE(sim.Execute("7777 HDG 090").ok);      // no such aircraft
 }
 
+TEST(Simulation, SpeedsAndLevelsStayWithinTheType)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 2.f, 0.f, 100U));
+    const Aircraft& ac = *sim.Find(SquawkCode("1234"));
+    const auto& perf = ac.GetPerf();
+
+    EXPECT_NE(sim.Execute("1234 SPD 900").text.find("(max)"), std::string::npos);
+    EXPECT_EQ(ac.GetTargetSpeed(), perf.maxSpeedKt);
+    EXPECT_NE(sim.Execute("1234 SPD 10").text.find("(min)"), std::string::npos);
+    EXPECT_EQ(ac.GetTargetSpeed(), perf.minSpeedKt);
+
+    EXPECT_NE(sim.Execute("1234 FL 999").text.find("(max)"), std::string::npos);
+    EXPECT_EQ(ac.GetTargetFlightLevel(), perf.maxFL);
+    EXPECT_NE(sim.Execute("1234 FL 0").text.find("(min)"), std::string::npos);
+    EXPECT_EQ(ac.GetTargetFlightLevel(), kMinAssignedFL);
+    EXPECT_EQ(sim.Execute("1234 FL 120").text, "FL 1234 -> FL120");
+}
+
 TEST(Simulation, HeadingCancelsDirectTo)
 {
     Simulation sim(kSector, 1);

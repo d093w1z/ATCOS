@@ -39,6 +39,9 @@ struct GameEvent
     }
 };
 
+// The lowest level a controller can assign (FL030: 3000 ft)
+inline constexpr unsigned int kMinAssignedFL = 30U;
+
 class Simulation
 {
    public:
