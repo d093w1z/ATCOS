@@ -104,6 +104,9 @@ class ClearancePanel : public sf::Drawable
     [[nodiscard]] float Value(Field field) const;      // pending, else cleared
     [[nodiscard]] std::string PendingCommand() const;  // "FL 40 HDG 120"
     void AddText(const std::string& text, sf::Vector2f pos, sf::Color color, unsigned px);
+    // One line under the ILS buttons: would it join, is it too high; greys out runways it
+    // is past. Moves y down.
+    void AddIlsStatus(const Aircraft& aircraft, const Airspace& airspace, float x, float& y);
     void FinishEdit();
     [[nodiscard]] std::optional<std::string> Press(const Button& button);
 

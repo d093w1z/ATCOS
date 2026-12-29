@@ -237,6 +237,7 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft, bool full)
     const ApproachMode mode = aircraft.GetApproachMode();
     if (!full)
     {
+        if (mode == ApproachMode::Armed) ss << " ARM";
         if (mode == ApproachMode::Intercepting || mode == ApproachMode::OnGlideslope) ss << " ILS";
         return ss.str();
     }
@@ -259,6 +260,7 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft, bool full)
     {
         ss << "HDG " << std::setw(3) << std::setfill('0') << hdg;
         if (hdg != thdg) ss << "->" << std::setw(3) << std::setfill('0') << thdg;
+        if (mode == ApproachMode::Armed) ss << " [ARM]";
     }
 
     return ss.str();
