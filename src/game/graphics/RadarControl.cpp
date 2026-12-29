@@ -583,7 +583,11 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         if (mb->button == sf::Mouse::Button::Right)
         {
             if (Aircraft* ac = Selected())
+            {
+                // Pointing is direct: it sends at once, with anything else set up
                 mPanel->SetHeading(BearingDeg(ac->GetPosition(), mTransform.ToWorld(clickPos)));
+                if (const auto command = mPanel->TakePending()) Issue(*command);
+            }
         }
     }
 
@@ -599,7 +603,11 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             mDragging = false;
             if (Aircraft* ac = Selected())
                 if (const auto heading = DragHeading(*ac))
+                {
+                    // Like pointing: the drag sends at once, with anything else set up
                     mPanel->SetHeading(static_cast<float>(*heading));
+                    if (const auto command = mPanel->TakePending()) Issue(*command);
+                }
         }
     }
 }
