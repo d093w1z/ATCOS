@@ -23,6 +23,9 @@ mouse or typed ATC commands while keeping everyone separated.
   (`NRV412`); real traffic keeps its real callsigns.
 - **Pacing.** New aircraft arrive on the game clock, every 3 game minutes at first and
   faster as the score rises.
+- **Sidebar.** Score, strikes, game clock and speed (with `-`/`+`), traffic counts, Pause /
+  Help / Menu buttons, the selected aircraft's clearances and the message log sit in a
+  column on the left, so nothing covers the scope.
 - **Three ways to give clearances.** Type them (`HDG`, `SPD`, `FL`, `DCT <fix>`,
   `ILS <rwy>`, `HND`); steer with the mouse and keys; or use the clearance panel of the
   selected aircraft: `-`/`+` buttons, the mouse wheel, or click a value and type it, plus
@@ -98,7 +101,7 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | Drag from aircraft / right-click | Turn to that heading |
 | Arrow keys | Adjust heading / speed of the selected aircraft (while the command line is empty) |
 | `Shift`+Up / Down | Climb / descend the selected aircraft 1000 ft |
-| Clearance panel (bottom right) | `-`/`+` or the wheel step heading, speed and level; click a value to type it (Enter sets it, Tab goes to the next, Esc cancels) |
+| Clearance panel (sidebar) | `-`/`+` or the wheel step heading, speed and level; click a value to type it (Enter sets it, Tab goes to the next, Esc cancels) |
 | `Tab` (while typing) | Complete the verb, fix or runway; lists the choices when several fit |
 | Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |
 | Mouse wheel | Zoom around the cursor |
