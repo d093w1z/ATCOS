@@ -54,7 +54,6 @@ void Simulation::Reset()
     mEvents.clear();
     if (mAutoSpawn)
         for (int i = 0; i < kInitialAircraft; ++i) SpawnAircraft();
-    mSession.spawnTimer = 0.f;  // next spawn one full interval from now
 }
 
 void Simulation::Update(float dt)
@@ -63,12 +62,13 @@ void Simulation::Update(float dt)
 
     const float simDt = dt * mTimeScale;
     mSession.simSeconds += simDt;
+    mSession.spawnTimer += simDt;
     for (auto& [squawk, aircraft] : mAircraft) aircraft.Update(simDt);
 
     UpdateSeparation();
     RemoveLandedAndExited();
 
-    if (mSession.spawnTimer >= GameSession::SpawnInterval)
+    if (mSession.spawnTimer >= mSession.SpawnInterval())
     {
         if (mAutoSpawn) SpawnAircraft();
         mSession.spawnTimer = 0.f;

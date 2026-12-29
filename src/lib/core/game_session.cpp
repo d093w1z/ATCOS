@@ -4,8 +4,6 @@ bool GameSession::Update(float dt, bool hasActiveConflict)
 {
     if (state == GameState::GameOver) return false;
 
-    spawnTimer += dt;
-
     if (hasActiveConflict)
     {
         conflictTimer += dt;
@@ -56,5 +54,5 @@ void GameSession::Reset()
     conflictTimer = 0.f;
     simSeconds = 0.f;
     stats = {};
-    spawnTimer = SpawnInterval;  // fire a spawn immediately after reset
+    spawnTimer = 0.f;
 }

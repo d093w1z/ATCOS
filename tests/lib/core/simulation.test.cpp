@@ -61,6 +61,29 @@ TEST(Simulation, ResetSpawnsOpeningTraffic)
     EXPECT_EQ(sim.GetSession().score, 0);
 }
 
+TEST(Simulation, SpawnsFollowTheGameClock)
+{
+    Simulation sim(kSector, 1);
+    sim.Reset();
+    sim.SetTimeScale(60.f);
+    const std::size_t opening = sim.GetAircraft().size();
+    sim.Update(1.f);  // 60 game seconds
+    sim.Update(1.f);  // 120
+    EXPECT_EQ(sim.GetAircraft().size(), opening);
+    sim.Update(1.f);  // 180: the first interval
+    EXPECT_EQ(sim.GetAircraft().size(), opening + 1);
+}
+
+TEST(GameSession, SpawnsComeFasterAsTheScoreRises)
+{
+    GameSession session;
+    EXPECT_FLOAT_EQ(session.SpawnInterval(), GameSession::kFirstSpawnInterval);
+    session.score = 10;
+    EXPECT_FLOAT_EQ(session.SpawnInterval(), 130.f);
+    session.score = 100;
+    EXPECT_FLOAT_EQ(session.SpawnInterval(), GameSession::kFastestSpawnInterval);
+}
+
 TEST(Simulation, SameSeedSameTraffic)
 {
     Simulation a(kSector, 42), b(kSector, 42);

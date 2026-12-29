@@ -114,7 +114,9 @@ Scoring:
 | Arrival leaves the sector | strike |
 | Loss of separation lasting 5 s | strike |
 
-Three strikes end the game. The game-over screen sums up the game (`R` plays again, `Esc`
+A new aircraft arrives every 3 minutes of game time at first, and more often as the score
+rises: 5 s sooner per point, down to every 90 s, with at most 8 on the scope. The time
+scale speeds the traffic up with everything else. Three strikes end the game. The game-over screen sums up the game (`R` plays again, `Esc`
 goes back to the menu); the best score at each airport is kept in `bin/best-scores.txt`.
 
 ## Real traffic
