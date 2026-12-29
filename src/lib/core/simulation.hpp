@@ -45,6 +45,9 @@ inline constexpr unsigned int kMinAssignedFL = 30U;
 // Below this flight level, levels are said in feet ("4000 ft"), above it as "FL120"
 inline constexpr unsigned int kTransitionFL = 100U;
 [[nodiscard]] std::string LevelName(float fl);
+// Entry level for an arrival this far from the aerodrome: the glideslope's level there,
+// plus `extraThousands` thousand feet, kept within FL040-FL100
+[[nodiscard]] unsigned int ArrivalLevel(float distanceNM, unsigned int extraThousands);
 
 class Simulation
 {

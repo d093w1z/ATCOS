@@ -385,6 +385,16 @@ bool Simulation::IsClearOfTraffic(Vec2 pos, unsigned int fl) const
     });
 }
 
+unsigned int ArrivalLevel(float distanceNM, unsigned int extraThousands)
+{
+    static constexpr float kLowest = 4.f;  // thousands of feet
+    static constexpr float kHighest = 10.f;
+    const float onSlope = std::round(distanceNM * kGlideslopeFLPerNM / 10.f);
+    return static_cast<unsigned int>(
+               std::clamp(onSlope + static_cast<float>(extraThousands), kLowest, kHighest)) *
+           10U;
+}
+
 bool Simulation::SpawnAircraft()
 {
     if (mAircraft.size() >= kMaxAircraft) return false;
@@ -400,8 +410,10 @@ bool Simulation::SpawnAircraft()
     std::bernoulli_distribution arrivalDist(kArrivalShare);
     // Without gates there is nowhere for an overflight to go
     const bool arrival = arrivalDist(mRng) || mAirspace.fixes.empty();
-    // Arrivals enter low, overflights higher (FL x10)
-    std::uniform_int_distribution<unsigned int> flDist(arrival ? 5U : 8U, arrival ? 10U : 15U);
+    // Overflights cruise at FL80-150. Arrivals enter on or a little above the glideslope
+    // for their distance out, so a direct descent can still make it (FL40-100).
+    std::uniform_int_distribution<unsigned int> flDist(8U, 15U);
+    std::uniform_int_distribution<unsigned int> aboveGlideslope(0U, 2U);
 
     // Entry point on a random edge. Retry until clear of traffic; give up for this cycle
     // if the entry gates are too busy.
@@ -426,7 +438,8 @@ bool Simulation::SpawnAircraft()
                 entry = {s.minX - kEntryMarginNM, edgePosY(mRng)};
                 break;
         }
-        fl = flDist(mRng) * 10U;
+        fl = arrival ? ArrivalLevel(Distance(entry, {kAirportX, kAirportY}), aboveGlideslope(mRng))
+                     : flDist(mRng) * 10U;
         clear = IsClearOfTraffic(entry, fl);
     }
     if (!clear)

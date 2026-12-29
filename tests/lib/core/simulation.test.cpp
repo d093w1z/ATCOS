@@ -119,6 +119,14 @@ TEST(Simulation, SameSeedSameTraffic)
     }
 }
 
+TEST(Simulation, ArrivalsEnterNearTheGlideslope)
+{
+    EXPECT_EQ(ArrivalLevel(20.f, 0U), 60U);  // 3.18 x 20 = 63.6 -> 6000 ft
+    EXPECT_EQ(ArrivalLevel(20.f, 2U), 80U);
+    EXPECT_EQ(ArrivalLevel(5.f, 0U), 40U);    // never below 4000 ft
+    EXPECT_EQ(ArrivalLevel(40.f, 2U), 100U);  // nor above FL100
+}
+
 TEST(Simulation, SpawnRespectsAircraftCap)
 {
     Simulation sim(kSector, 7);
