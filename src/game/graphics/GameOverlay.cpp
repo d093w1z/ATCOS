@@ -64,9 +64,9 @@ std::string BuildHelp(const Airspace& airspace)
     h += "  ILS: armed anywhere ahead, joins in the cone\n";
     h += "    at or below the glideslope (the centreline\n";
     h += "    shows it); too high and it goes around\n";
-    h += "  Arrival leaving the sector = strike\n";
-    h += "  Separation 3nm / 1000ft; 5s loss = strike\n";
-    h += "  3 strikes = GAME OVER\n\n";
+    h += "  Incident: an arrival leaving the sector, or\n";
+    h += "    separation (3nm / 1000ft) lost for 5 s\n";
+    h += "  Endless: -5 each. Challenge: 3 = GAME OVER\n\n";
     h += "  F1: Help (pauses)  F2/Esc: Pause\n";
     h += "  PgUp/PgDn: Game speed  Esc twice: Menu";
     return h;
