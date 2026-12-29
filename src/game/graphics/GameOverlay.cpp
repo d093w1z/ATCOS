@@ -61,9 +61,9 @@ std::string BuildHelp(const Airspace& airspace)
     std::string leave = "leave over " + fix + " at FL120";
     leave += std::string(leave.size() < 27 ? 27 - leave.size() : 1, ' ') + "+2";
     h += row("  " + exit, 13, leave);
-    h += "  ILS from at or below the glideslope:\n";
-    h += "    about 300 ft per NM to go: 4000 ft at 13 NM\n";
-    h += "    too high and it goes around\n";
+    h += "  ILS: armed anywhere ahead, joins in the cone\n";
+    h += "    at or below the glideslope (the centreline\n";
+    h += "    shows it); too high and it goes around\n";
     h += "  Arrival leaving the sector = strike\n";
     h += "  Separation 3nm / 1000ft; 5s loss = strike\n";
     h += "  3 strikes = GAME OVER\n\n";

@@ -47,6 +47,17 @@ std::size_t Index(ClearancePanel::Field field)
 {
     return static_cast<std::size_t>(field);
 }
+
+Aircraft::ILSTarget IlsTarget(const Runway& rwy)
+{
+    return {rwy.headingDeg, rwy.thresholdX, rwy.thresholdY, kGlideslopeFLPerNM};
+}
+
+// A heading replaces a direct-to, but goes with an ILS clearance: fly it to join
+bool IsDct(const std::optional<std::string>& route)
+{
+    return route && route->rfind("DCT ", 0) == 0;
+}
 }  // namespace
 
 float ClearancePanel::Value(Field field) const
@@ -63,7 +74,7 @@ void ClearancePanel::Step(Field field, int dir)
     if (field == Field::Heading)
     {
         next = std::fmod(next + 360.f, 360.f);
-        mPending.route.reset();  // a heading replaces direct-to and the ILS
+        if (IsDct(mPending.route)) mPending.route.reset();
     }
     else
     {
@@ -75,7 +86,7 @@ void ClearancePanel::Step(Field field, int dir)
 void ClearancePanel::SetHeading(float deg)
 {
     mPending.value[Index(Field::Heading)] = std::fmod(std::round(deg) + 360.f, 360.f);
-    mPending.route.reset();
+    if (IsDct(mPending.route)) mPending.route.reset();
 }
 
 bool ClearancePanel::HasPending() const
@@ -127,9 +138,63 @@ void ClearancePanel::Preview(Aircraft& aircraft, const Airspace& airspace) const
     }
     else if (const Runway* rwy = airspace.FindRunway(name))
     {
-        (void) aircraft.ArmILS(
-            {rwy->headingDeg, rwy->thresholdX, rwy->thresholdY, kGlideslopeFLPerNM});
+        (void) aircraft.ArmILS(IlsTarget(*rwy));
     }
+}
+
+void ClearancePanel::AddIlsStatus(const Aircraft& aircraft, const Airspace& airspace, float x,
+                                  float& y)
+{
+    const auto past = [&](const Runway& rwy)
+    { return aircraft.CheckIls(IlsTarget(rwy)).join == Aircraft::IlsJoin::Never; };
+    for (const auto& rwy : airspace.runways)  // grey out the runways it is past
+        for (auto& b : mButtons)
+            if (b.command == "ILS " + rwy.id && past(rwy)) b.look.enabled = false;
+
+    // Then say what an ILS clearance would do: for the pending runway, else the first
+    // active one it can still use, else the first active one
+    const Runway* shown = nullptr;
+    for (const auto& rwy : airspace.runways)
+    {
+        if (!rwy.active) continue;
+        if (mPending.route == "ILS " + rwy.id)
+        {
+            shown = &rwy;
+            break;
+        }
+        if (!shown || (past(*shown) && !past(rwy))) shown = &rwy;
+    }
+    if (!shown) return;
+
+    // Judged on the heading it will have been cleared to
+    Aircraft cleared = aircraft;
+    cleared.SetHeading(Value(Field::Heading));
+    const auto [join, glideslope] = cleared.CheckIls(IlsTarget(*shown));
+    static constexpr float kHighMarginFL = 5.f;  // as the readback's HIGH warning
+    std::string text = shown->id + ": ";
+    sf::Color color = theme::kGood;
+    if (join == Aircraft::IlsJoin::Never)
+    {
+        text += "past the runway";
+        color = theme::kTextMuted;
+    }
+    else if (join == Aircraft::IlsJoin::Later)
+    {
+        text += "joins the localiser ahead";
+        color = theme::kText;
+    }
+    else if (Value(Field::Level) > glideslope + kHighMarginFL)
+    {
+        text += "HIGH, descend to " + LevelName(std::max(static_cast<float>(kMinAssignedFL),
+                                                         std::floor(glideslope / 10.f) * 10.f));
+        color = theme::kWarning;
+    }
+    else
+    {
+        text += "ready to join";
+    }
+    AddText(text, {x, y - theme::Px(4.f)}, color, 11);
+    y += theme::Px(16.f);
 }
 
 void ClearancePanel::AddText(const std::string& text, sf::Vector2f pos, sf::Color color,
@@ -173,8 +238,18 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
     std::string mode;
     if (aircraft.IsOnILS())
     {
-        mode = aircraft.GetApproachMode() == Aircraft::ApproachMode::OnGlideslope ? "on glideslope"
-                                                                                  : "ILS armed";
+        switch (aircraft.GetApproachMode())
+        {
+            case Aircraft::ApproachMode::Armed:
+                mode = "ILS armed";
+                break;
+            case Aircraft::ApproachMode::OnGlideslope:
+                mode = "on glideslope";
+                break;
+            default:
+                mode = "joining ILS";
+                break;
+        }
     }
     else if (const auto& wp = aircraft.GetWaypoint())
     {
@@ -263,6 +338,7 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
         for (const auto& rwy : airspace.runways)
             if (rwy.active) runways.push_back(rwy.id);
         buttonRow("ILS", runways, "ILS", Kind::Route);
+        if (!aircraft.IsOnILS()) AddIlsStatus(aircraft, airspace, topLeft.x + pad, y);
     }
     else
     {
@@ -350,7 +426,7 @@ std::optional<std::string> ClearancePanel::Press(const Button& button)
             else
             {
                 mPending.route = button.command;
-                mPending.value[Index(Field::Heading)].reset();
+                if (IsDct(mPending.route)) mPending.value[Index(Field::Heading)].reset();
             }
             return std::nullopt;
         case Kind::Send:

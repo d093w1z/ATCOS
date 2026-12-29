@@ -119,6 +119,14 @@ TEST(Simulation, SameSeedSameTraffic)
     }
 }
 
+TEST(Simulation, ArrivalsEnterNearTheGlideslope)
+{
+    EXPECT_EQ(ArrivalLevel(20.f, 0U), 60U);  // 3.18 x 20 = 63.6 -> 6000 ft
+    EXPECT_EQ(ArrivalLevel(20.f, 2U), 80U);
+    EXPECT_EQ(ArrivalLevel(5.f, 0U), 40U);    // never below 4000 ft
+    EXPECT_EQ(ArrivalLevel(40.f, 2U), 100U);  // nor above FL100
+}
+
 TEST(Simulation, SpawnRespectsAircraftCap)
 {
     Simulation sim(kSector, 7);
@@ -377,6 +385,15 @@ TEST(Simulation, OverflightCannotBeClearedForIls)
     EXPECT_FALSE(sim.Find(SquawkCode("1234"))->IsOnILS());
 }
 
+TEST(Simulation, IlsArmedOutsideTheCone)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(10.f, 8.f, 180.f, 30U), Arrival()));
+    EXPECT_EQ(sim.Execute("1234 ILS 27").text,
+              "1234, cleared ILS 27 (armed, joins the localiser ahead)");
+    EXPECT_TRUE(sim.Find(SquawkCode("1234"))->IsOnILS());
+}
+
 TEST(Simulation, SpawnedFlightPlansAreActionable)
 {
     for (unsigned int seed = 0; seed < 30; ++seed)
@@ -439,12 +456,11 @@ TEST(Simulation, IlsTooHighWarnsThenGoesAround)
     EXPECT_FALSE(sim.GetSession().strikes > 0);
 }
 
-TEST(Simulation, IlsRejectedOutsideCone)
+TEST(Simulation, IlsRejectedPastTheRunway)
 {
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(0.f, 12.f, 270.f, 30U), Arrival()));
-    EXPECT_NE(sim.Execute("1234 ILS 27").text.find("not inside the approach cone"),
-              std::string::npos);
+    EXPECT_NE(sim.Execute("1234 ILS 27").text.find("is past the runway"), std::string::npos);
     EXPECT_FALSE(sim.Find(SquawkCode("1234"))->IsOnILS());
 }
 
