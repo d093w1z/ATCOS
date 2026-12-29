@@ -4,6 +4,7 @@
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -381,6 +382,11 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             mPaused = !mPaused;
             return;
         }
+        if (kp->code == sf::Keyboard::Key::PageUp || kp->code == sf::Keyboard::Key::PageDown)
+        {
+            StepSpeed(kp->code == sf::Keyboard::Key::PageUp ? 1 : -1);
+            return;
+        }
         // R restarts only on the game-over screen; during play it is ordinary text
         if (kp->code == sf::Keyboard::Key::R && IsGameOver())
         {
@@ -540,6 +546,26 @@ void RadarControl::RecordScore()
     std::ofstream out(kScoresFile);
     WriteBestScores(out, best);
     if (!out) ATCOS_WARN("Cannot save the best score to {}", kScoresFile);
+}
+
+void RadarControl::StepSpeed(int dir)
+{
+    // Live traffic runs in real time: its game speed is fixed
+    if (mSeed && mSeed->Duration() <= 0.0) return;
+    constexpr std::array kSpeeds{1.f, 2.f, 5.f, 10.f, 15.f, 20.f, 30.f};
+    const float now = mSim.GetTimeScale();
+    float next = now;
+    if (dir > 0)
+    {
+        if (auto it = std::upper_bound(kSpeeds.begin(), kSpeeds.end(), now); it != kSpeeds.end())
+            next = *it;
+    }
+    else if (auto it = std::lower_bound(kSpeeds.begin(), kSpeeds.end(), now); it != kSpeeds.begin())
+    {
+        next = *std::prev(it);
+    }
+    mSim.SetTimeScale(next);
+    if (mSeed) mSeed->SetSpeed(next);  // a replay keeps the same clock as the game
 }
 
 bool RadarControl::IsPaused() const
