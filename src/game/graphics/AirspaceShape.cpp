@@ -1,4 +1,7 @@
 #include "AirspaceShape.hpp"
+#include <algorithm>
+#include <array>
+#include <vector>
 
 #include <cmath>
 
@@ -114,7 +117,6 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
     // Each runway: two edge lines (once per strip: the two landing directions of a strip
     // have reciprocal headings, so exactly one is below 180), a bar across each threshold,
     // and the designator beyond the threshold on the side the approach comes from
-    static constexpr float kLabelOffsetPx = 12.f;
     for (const auto& rwy : airspace.runways)
     {
         const sf::Vector2f th = t.ToScreen({rwy.thresholdX, rwy.thresholdY});
@@ -129,15 +131,9 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
         AppendLine(mRunway, th - across * theme::Px(kThresholdBarPx),
                    th + across * theme::Px(kThresholdBarPx), kThresholdColor, kThresholdColor);
 
-        // Active runways' designators stand out: those are the ones to clear for the ILS
-        sf::Text label = MakeLabel(
-            rwy.id, {},
-            rwy.active && ilsCones ? theme::kMapLabelActive : theme::Alpha(theme::kMapLabel, 190));
-        label.setOrigin(label.getLocalBounds().getCenter());
-        label.setPosition(th + ScreenDir(rwy.headingDeg + 180.f) * theme::Px(kLabelOffsetPx));
-        mLabels.push_back(label);
         if (ilsCones && rwy.active) AppendIlsCone(mIlsCones, t, rwy);
     }
+    PlaceRunwayLabels(t, airspace, ilsCones);
 
     // Aerodrome reference point: small diamond
     const sf::Vector2f arp = t.ToScreen(kAirport);
@@ -159,6 +155,52 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
                    kWaypointColor, kWaypointColor);
         mLabels.push_back(MakeLabel(
             wp.name, {p.x + theme::Px(kFixArmPx + 2.f), p.y - theme::Px(6.f)}, theme::kMapLabel));
+    }
+}
+
+void AirspaceShape::PlaceRunwayLabels(const ScreenTransform& t, const Airspace& airspace,
+                                      bool ilsCones)
+{
+    // Each designator goes beyond its threshold, on the side the approach comes from. At a
+    // busy airport they would pile up, so: L and R step out to their own side, a label
+    // that still collides tries further out, and one with no free spot is left out until
+    // the scope is zoomed in. Active runways (the ones to clear for the ILS) go first.
+    static constexpr std::array kOffsetsPx{12.f, 22.f, 32.f};
+    static constexpr float kSideStepPx = 7.f;
+    std::vector<const Runway*> order;
+    for (const auto& rwy : airspace.runways) order.push_back(&rwy);
+    std::stable_partition(order.begin(), order.end(), [](const Runway* r) { return r->active; });
+
+    std::vector<sf::FloatRect> placed;
+    for (const Runway* rwy : order)
+    {
+        // Active runways' designators stand out: those are the ones to clear for the ILS
+        sf::Text label = MakeLabel(
+            rwy->id, {},
+            rwy->active && ilsCones ? theme::kMapLabelActive : theme::Alpha(theme::kMapLabel, 190));
+        label.setOrigin(label.getLocalBounds().getCenter());
+        const sf::Vector2f th = t.ToScreen({rwy->thresholdX, rwy->thresholdY});
+        const sf::Vector2f back = ScreenDir(rwy->headingDeg + 180.f);
+        // Looking along the landing direction, L is on the left (heading - 90)
+        const char suffix = rwy->id.empty() ? ' ' : rwy->id.back();
+        const float side = suffix == 'L' ? -1.f : suffix == 'R' ? 1.f : 0.f;
+        const sf::Vector2f step =
+            ScreenDir(rwy->headingDeg + 90.f) * (side * theme::Px(kSideStepPx));
+        for (const float offset : kOffsetsPx)
+        {
+            label.setPosition(th + back * theme::Px(offset) + step);
+            // With a small margin: glyph boxes are tight, and touching labels read as one
+            const float margin = theme::Px(2.f);
+            sf::FloatRect bounds = label.getGlobalBounds();
+            bounds.position -= {margin, margin};
+            bounds.size += {2 * margin, 2 * margin};
+            const bool clear = std::none_of(placed.begin(), placed.end(), [&](const auto& r)
+                                            { return r.findIntersection(bounds).has_value(); });
+            if (!clear) continue;
+            placed.push_back(bounds);
+            mLabels.push_back(label);
+            break;
+        }
     }
 }
 
