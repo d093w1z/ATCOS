@@ -121,6 +121,12 @@ class Simulation
     [[nodiscard]] Rect GetSector() const;
     [[nodiscard]] const Airspace& GetAirspace() const { return mAirspace; }
 
+    // Saved games: the traffic, score, clocks and random state, as text. Not the airspace
+    // (the caller saves which airport) or the time scale. Load returns false, and changes
+    // nothing, if the text isn't a saved game.
+    void Save(std::ostream& out) const;
+    [[nodiscard]] bool Load(std::istream& in);
+
     // Outcomes since the last call (landings, exits, strikes)
     [[nodiscard]] std::vector<GameEvent> ConsumeEvents();
 

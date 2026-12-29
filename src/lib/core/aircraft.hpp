@@ -150,6 +150,11 @@ class Aircraft
     // Why the aircraft went around since the last call ("too high"), once
     [[nodiscard]] std::optional<std::string> TakeGoAround();
 
+    // Saved games: everything but the squawk on one line of words (no newline), and back.
+    // Load gives nullopt if the line doesn't hold an aircraft.
+    void Save(std::ostream& out) const;
+    [[nodiscard]] static std::optional<Aircraft> Load(std::istream& in);
+
     // Radio callsign, e.g. "BAW123" (real traffic); empty for generated aircraft
     void SetCallsign(std::string callsign) { mCallsign = std::move(callsign); }
     [[nodiscard]] const std::string& GetCallsign() const { return mCallsign; }

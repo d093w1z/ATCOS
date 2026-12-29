@@ -5,6 +5,10 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <istream>
+#include <limits>
+#include <ostream>
+#include <sstream>
 #include <utility>
 #include <vector>
 
@@ -558,4 +562,94 @@ Rect Simulation::GetSector() const
 std::vector<GameEvent> Simulation::ConsumeEvents()
 {
     return std::exchange(mEvents, {});
+}
+
+namespace
+{
+constexpr const char* kSaveHeader = "ATCOS-SAVE 1";
+}  // namespace
+
+void Simulation::Save(std::ostream& out) const
+{
+    const auto precision = out.precision(std::numeric_limits<float>::max_digits10);
+    const GameSession& g = mSession;
+    out << kSaveHeader << "\n"
+        << "sector " << mSector.minX << ' ' << mSector.maxX << ' ' << mSector.minY << ' '
+        << mSector.maxY << "\n"
+        << "session " << static_cast<int>(g.mode) << ' ' << g.score << ' ' << g.strikes << ' '
+        << g.spawnTimer << ' ' << g.simSeconds << ' ' << g.stats.landed << ' ' << g.stats.cleanExits
+        << ' ' << g.stats.offClearanceExits << ' ' << g.stats.missedArrivals << ' '
+        << g.stats.conflictStrikes << ' ' << g.stats.goArounds << "\n"
+        << "next " << mNextSquawk << "\n"
+        << "rng " << mRng << "\n";
+    for (const auto& [squawk, aircraft] : mAircraft)
+    {
+        out << "aircraft " << squawk << ' ';
+        aircraft.Save(out);
+        out << "\n";
+    }
+    out.precision(precision);
+}
+
+bool Simulation::Load(std::istream& in)
+{
+    std::string line;
+    if (!std::getline(in, line) || line != kSaveHeader) return false;
+    Rect sector;
+    GameSession session;
+    unsigned int nextSquawk = 0;
+    std::mt19937 rng;
+    std::map<SquawkCode, Aircraft> aircraft;
+    bool sawSession = false;
+    while (std::getline(in, line))
+    {
+        std::istringstream words(line);
+        std::string key;
+        words >> key;
+        if (key == "sector")
+        {
+            words >> sector.minX >> sector.maxX >> sector.minY >> sector.maxY;
+        }
+        else if (key == "session")
+        {
+            int mode = 0;
+            auto& st = session.stats;
+            words >> mode >> session.score >> session.strikes >> session.spawnTimer >>
+                session.simSeconds >> st.landed >> st.cleanExits >> st.offClearanceExits >>
+                st.missedArrivals >> st.conflictStrikes >> st.goArounds;
+            if (mode != 0 && mode != 1) return false;
+            session.mode = static_cast<GameMode>(mode);
+            sawSession = true;
+        }
+        else if (key == "next")
+        {
+            words >> nextSquawk;
+        }
+        else if (key == "rng")
+        {
+            words >> rng;
+        }
+        else if (key == "aircraft")
+        {
+            SquawkCode squawk;
+            words >> squawk;
+            auto ac = Aircraft::Load(words);
+            if (!words || !ac) return false;
+            ac->SetSquawkCode(squawk.GetString());
+            aircraft.emplace(squawk, std::move(*ac));
+            continue;
+        }
+        if (!words) return false;  // a line cut short
+    }
+    // A game that was over isn't saved, but a file could say so
+    if (!sawSession || session.strikes >= GameSession::MaxStrikes) return false;
+
+    mSector = sector;
+    mSession = session;
+    mNextSquawk = nextSquawk;
+    mRng = rng;
+    mAircraft = std::move(aircraft);
+    mEvents.clear();
+    UpdateSeparation();
+    return true;
 }
