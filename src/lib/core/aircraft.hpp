@@ -79,7 +79,16 @@ struct FlightPlan
 class Aircraft
 {
    public:
-    enum class ApproachMode { None, Intercepting, OnGlideslope, Landed };
+    // Armed: cleared for the ILS, flying its heading (or direct-to) until it reaches the
+    // capture cone; then Intercepting the localiser, then OnGlideslope down to Landed
+    enum class ApproachMode
+    {
+        None,
+        Armed,
+        Intercepting,
+        OnGlideslope,
+        Landed
+    };
 
     struct ILSTarget
     {
@@ -103,7 +112,8 @@ class Aircraft
     [[nodiscard]] AircraftType GetType() const;
     [[nodiscard]] const AircraftPerformance& GetPerf() const;
 
-    // Controller instruction: fly this heading, cancelling any direct-to or ILS clearance
+    // Controller instruction: fly this heading, cancelling any direct-to, and an ILS
+    // clearance unless it is only armed (a heading to join the localiser keeps it)
     void AssignHeading(float deg);
 
     // Direct-to: steer toward a point until within arrival radius. Cancels ILS.
@@ -111,9 +121,26 @@ class Aircraft
     void ClearWaypoint();
     [[nodiscard]] const std::optional<Vec2>& GetWaypoint() const;
 
-    // ILS approach. Returns false (and changes nothing) unless the aircraft is inside the
-    // capture cone and heading roughly toward the runway. Cancels direct-to.
+    // ILS approach: accepted anywhere ahead of the runway (false, and nothing changes,
+    // when the aircraft is past it). Inside the capture cone and heading roughly toward the
+    // runway it starts intercepting at once; otherwise it is armed and keeps its heading
+    // (or direct-to) until it gets there.
     [[nodiscard]] bool ArmILS(const ILSTarget& ils);
+    // Whether a clearance for `ils` would be taken now: Now (inside the cone, heading
+    // for it), Later (armed until it gets there), Never (past the runway); and the
+    // glideslope's level at the aircraft's distance
+    enum class IlsJoin
+    {
+        Now,
+        Later,
+        Never
+    };
+    struct IlsCheck
+    {
+        IlsJoin join;
+        float glideslopeFL;
+    };
+    [[nodiscard]] IlsCheck CheckIls(const ILSTarget& ils) const;
     void CancelILS();
     [[nodiscard]] bool IsOnILS() const;
     [[nodiscard]] bool IsLanded() const;
@@ -163,6 +190,7 @@ class Aircraft
     std::string mCallsign;
 
     void UpdateWaypoint();
+    void Capture();  // armed -> intercepting
     void UpdateExitFix();
     void UpdateILS();
 };

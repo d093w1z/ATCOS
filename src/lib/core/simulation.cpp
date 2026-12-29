@@ -315,12 +315,13 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
                                    ac.GetFlightPlan().exitFix};
             if (!ac.ArmILS({rwy->headingDeg, rwy->thresholdX, rwy->thresholdY,
                             kGlideslopeFLPerNM}))
-                return {false, "Unable ILS " + cmd.strValue + ": " + sqwk +
-                                   " not inside the approach cone"};
+                return {false, "Unable ILS " + cmd.strValue + ": " + sqwk + " is past the runway"};
             {
+                std::string reply = "cleared ILS " + cmd.strValue;
+                if (ac.GetApproachMode() == Aircraft::ApproachMode::Armed)
+                    return {true, reply + " (armed, joins the localiser ahead)"};
                 // Above the glideslope it descends at its usual rate, which may not be enough
                 static constexpr float kHighMarginFL = 5.f;
-                std::string reply = "cleared ILS " + cmd.strValue;
                 const float glideslope = ac.GlideslopeFL().value_or(0.f);
                 if (static_cast<float>(ac.GetFlightLevel()) > glideslope + kHighMarginFL)
                     reply += " (HIGH: glideslope here is " + LevelName(glideslope) +

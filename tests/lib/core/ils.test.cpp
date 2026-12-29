@@ -56,22 +56,53 @@ TEST(Ils, ArmRejectedPastThreshold)
     EXPECT_FALSE(a.IsOnILS());
 }
 
-TEST(Ils, ArmRejectedOutsideCone)
+TEST(Ils, ArmedOutsideConeGoesAroundIfItNeverJoins)
 {
     auto a = MakeAc(7.5f, -6.7f, 270.f, 40U);  // 6.7 NM out, 6.7 NM off course
-    EXPECT_FALSE(a.ArmILS(Ils("27")));
+    ASSERT_TRUE(a.ArmILS(Ils("27")));
+    EXPECT_EQ(a.GetApproachMode(), Aircraft::ApproachMode::Armed);
+    Fly(a, 600.f);  // flies its heading parallel to the runway, past it
+    EXPECT_FALSE(a.IsOnILS());
+    EXPECT_EQ(a.TakeGoAround(), "never joined the localiser");
 }
 
-TEST(Ils, ArmRejectedBeyondRange)
+TEST(Ils, ArmedOnAnInterceptHeadingJoinsAndLands)
 {
-    auto a = MakeAc(0.8f + kIlsCaptureRangeNM + 0.7f, 0.f, 270.f, 40U);
-    EXPECT_FALSE(a.ArmILS(Ils("27")));
+    auto a = MakeAc(13.f, -6.f, 315.f, 40U);  // south-east, heading for the centreline
+    ASSERT_TRUE(a.ArmILS(Ils("27")));
+    EXPECT_EQ(a.GetApproachMode(), Aircraft::ApproachMode::Armed);
+    Fly(a, 900.f);
+    EXPECT_TRUE(a.IsLanded());
 }
 
-TEST(Ils, ArmRejectedHeadingAway)
+TEST(Ils, ArmedBeyondRangeJoinsLater)
 {
-    auto a = MakeAc(7.5f, 0.f, 90.f, 40U);
-    EXPECT_FALSE(a.ArmILS(Ils("27")));
+    auto a = MakeAc(0.8f + kIlsCaptureRangeNM + 3.f, 0.f, 270.f, 40U);
+    ASSERT_TRUE(a.ArmILS(Ils("27")));
+    EXPECT_EQ(a.GetApproachMode(), Aircraft::ApproachMode::Armed);
+    Fly(a, 900.f);
+    EXPECT_TRUE(a.IsLanded());
+}
+
+TEST(Ils, HeadingKeepsTheArmedIls)
+{
+    auto a = MakeAc(7.5f, 0.f, 90.f, 30U);  // on the centreline, flying away
+    ASSERT_TRUE(a.ArmILS(Ils("27")));
+    a.Update(10.f);
+    EXPECT_EQ(a.GetApproachMode(), Aircraft::ApproachMode::Armed);
+    a.AssignHeading(270.f);
+    EXPECT_TRUE(a.IsOnILS());
+    Fly(a, 900.f);
+    EXPECT_TRUE(a.IsLanded());
+}
+
+TEST(Ils, CheckSaysWhenItWouldJoin)
+{
+    EXPECT_EQ(MakeAc(11.5f, -0.7f, 270.f, 40U).CheckIls(Ils("27")).join, Aircraft::IlsJoin::Now);
+    EXPECT_EQ(MakeAc(7.5f, -6.7f, 270.f, 40U).CheckIls(Ils("27")).join, Aircraft::IlsJoin::Later);
+    EXPECT_EQ(MakeAc(-8.5f, 0.f, 270.f, 40U).CheckIls(Ils("27")).join, Aircraft::IlsJoin::Never);
+    EXPECT_NEAR(MakeAc(12.8f, 0.f, 270.f, 40U).CheckIls(Ils("27")).glideslopeFL,
+                12.f * kGlideslopeFLPerNM, 0.1f);
 }
 
 TEST(Ils, InterceptsFromOffsetAndLands)

@@ -207,6 +207,21 @@ CourseOffset OffsetFromCourse(Vec2 pos, const Aircraft::ILSTarget& ils)
 }
 }  // namespace
 
+namespace
+{
+// Closer than this to the threshold (or past it) the ILS can't be cleared any more
+constexpr float kMinDistToGoNM = 2.f;
+
+// Inside the capture cone and heading broadly toward the runway
+bool CanCapture(const CourseOffset& off, const Aircraft::ILSTarget& ils, float heading)
+{
+    static constexpr float kMaxInterceptAngleDeg = 90.f;
+    return off.distToGo >= kMinDistToGoNM && off.distToGo <= ils.captureRangeNM &&
+           std::fabs(off.cross) <= off.distToGo * std::tan(ils.captureHalfAngleDeg * kDegToRad) &&
+           HeadingDiff(heading, ils.localiserHeadingDeg) <= kMaxInterceptAngleDeg;
+}
+}  // namespace
+
 void Aircraft::UpdateILS()
 {
     // Localiser tracking: intercept angle proportional to lateral offset
@@ -230,12 +245,20 @@ void Aircraft::UpdateILS()
     if (off.distToGo < 0.f)
     {
         // Passed the threshold without landing: go around
-        mGoAround = mApproachMode == ApproachMode::Intercepting ? "not on the localiser"
-                    : mState.flightLevel > kTouchdownMaxFL      ? "too high"
-                                                                : "off the centreline";
+        mGoAround = mApproachMode == ApproachMode::Armed          ? "never joined the localiser"
+                    : mApproachMode == ApproachMode::Intercepting ? "not on the localiser"
+                    : mState.flightLevel > kTouchdownMaxFL        ? "too high"
+                                                                  : "off the centreline";
         CancelILS();
         SetTargetHeading(ils.localiserHeadingDeg);
         SetTargetFlightLevel(std::max(GetTargetFlightLevel(), kMissedApproachFL));
+        return;
+    }
+
+    // Armed: keep flying as cleared until the capture cone
+    if (mApproachMode == ApproachMode::Armed)
+    {
+        if (CanCapture(off, ils, mState.heading)) Capture();
         return;
     }
 
@@ -279,31 +302,37 @@ const AircraftPerformance& Aircraft::GetPerf() const
     return GetPerformance(mType);
 }
 
+Aircraft::IlsCheck Aircraft::CheckIls(const ILSTarget& ils) const
+{
+    const CourseOffset off = OffsetFromCourse(mState.position, ils);
+    const IlsJoin join = off.distToGo < kMinDistToGoNM          ? IlsJoin::Never
+                         : CanCapture(off, ils, mState.heading) ? IlsJoin::Now
+                                                                : IlsJoin::Later;
+    return {join, std::max(0.f, off.distToGo) * ils.glideslopeFLPerNM};
+}
+
 bool Aircraft::ArmILS(const ILSTarget& ils)
 {
-    // Must be heading broadly toward the runway, inside the capture cone
-    static constexpr float kMaxInterceptAngleDeg = 90.f;
-    static constexpr float kMinDistToGoNM = 2.f;
-
     const CourseOffset off = OffsetFromCourse(mState.position, ils);
-    if (off.distToGo < kMinDistToGoNM || off.distToGo > ils.captureRangeNM) return false;
-    if (fabsf(off.cross) > off.distToGo * std::tan(ils.captureHalfAngleDeg * kDegToRad))
-        return false;
-    if (HeadingDiff(mState.heading, ils.localiserHeadingDeg) > kMaxInterceptAngleDeg)
-        return false;
-
-    mWaypoint.reset();
+    if (off.distToGo < kMinDistToGoNM) return false;
     mILSTarget = ils;
+    mApproachMode = ApproachMode::Armed;
+    if (CanCapture(off, ils, mState.heading)) Capture();
+    return true;
+}
+
+void Aircraft::Capture()
+{
+    mWaypoint.reset();
     mApproachMode = ApproachMode::Intercepting;
     // Reduce to approach speed for this aircraft type
     SetTargetSpeed(GetPerf().approachSpeedKt);
-    return true;
 }
 
 void Aircraft::AssignHeading(float deg)
 {
     ClearWaypoint();
-    CancelILS();
+    if (mApproachMode != ApproachMode::Armed) CancelILS();
     SetTargetHeading(deg);
 }
 
