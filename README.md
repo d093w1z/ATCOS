@@ -26,14 +26,17 @@ mouse or typed ATC commands while keeping everyone separated.
 - **Sidebar.** Score, strikes, game clock and speed (with `-`/`+`), traffic counts, Pause /
   Help / Menu buttons, the selected aircraft's clearances and the message log sit in a
   column on the left, so nothing covers the scope.
-- **Three ways to give clearances.** Type them (`HDG`, `SPD`, `FL`, `DCT <fix>`,
-  `ILS <rwy>`, `HND`); steer with the mouse and keys; or use the clearance panel of the
-  selected aircraft: `-`/`+` buttons, the mouse wheel, or click a value and type it, plus
-  buttons for fixes, runways and the hand-off. All three send the same commands, held to
-  what the aircraft type can fly, and each gets a reply.
+- **Set up a clearance, then send it.** The selected aircraft's panel shows what it is
+  doing now next to the new values. `-`/`+` (held: repeats), the mouse wheel, a typed
+  value, the arrow keys, dragging from the aircraft and the DCT / ILS buttons all change
+  the new clearance, and its predicted path shows where it would go. `SEND` (Enter) gives
+  it as one command, `CANCEL` (Esc) drops it. Or type it: `NRV412 FL 40 HDG 120 ILS 27`
+  works too. Either way the reply is a plain readback ("NRV412, descend 4000 ft, turn
+  right heading 120, cleared ILS 27"), held to what the aircraft type can fly. Levels
+  below FL100 are in feet.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
   touchdown detection, and a go-around if the aircraft overshoots. Clear it from at or
-  below the glideslope (about FL040 at 13 NM): from higher up it cannot descend fast
+  below the glideslope (about 4000 ft at 13 NM): from higher up it cannot descend fast
   enough, the clearance reply says so, and it goes around at the runway, climbs to
   FL030 and waits to be cleared again.
 - **Separation monitoring.** 3 nm / 1000 ft minima. Aircraft in conflict turn red with a
@@ -98,10 +101,11 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 |---|---|
 | Click aircraft or its data block | Select |
 | `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
-| Drag from aircraft / right-click | Turn to that heading |
-| Arrow keys | Adjust heading / speed of the selected aircraft (while the command line is empty) |
-| `Shift`+Up / Down | Climb / descend the selected aircraft 1000 ft |
-| Clearance panel (sidebar) | `-`/`+` or the wheel step heading, speed and level; click a value to type it (Enter sets it, Tab goes to the next, Esc cancels) |
+| Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT / ILS buttons; `SEND` / `CANCEL` |
+| Drag from aircraft / right-click | New heading toward that point |
+| Left / Right, Up / Down | New heading -/+ 5°, speed -/+ 10 kt (with nothing typed) |
+| `Shift`+Up / Down | New level -/+ 1000 ft |
+| `Enter` / `Esc` (nothing typed) | Send the new clearance / drop it |
 | `Tab` (while typing) | Complete the verb, fix or runway; lists the choices when several fit |
 | Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |
 | Mouse wheel | Zoom around the cursor |
@@ -109,7 +113,7 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | `Home` | Back to the whole sector (with nothing typed) |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
-| `Esc` | Pause (with nothing typed or selected); on the pause screen, back to the menu |
+| `Esc` | Steps back: help, typed text, new clearance, selection, then pause; on the pause screen, back to the menu |
 | `PgUp` / `PgDn` | Faster / slower game (1x to 30x; fixed with live traffic) |
 | `R` (game over) | Restart |
 
@@ -121,10 +125,11 @@ aircraft types the callsign for you:
 ```
 NRV412 HDG 270    turn to heading 270
 NRV412 SPD 220    set speed to 220 kt
-NRV412 FL 80      climb/descend to FL080
+NRV412 FL 80      climb/descend to 8000 ft (FL 120: FL120)
 NRV412 DCT ALPHA  fly direct to fix ALPHA (the fixes are labelled on the scope)
 NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, inside the cone)
 NRV412 HND        hand off to the next sector (overflights, near the boundary)
+NRV412 FL 40 HDG 120 ILS 27   several at once, read back as one
 ```
 
 Scoring:
