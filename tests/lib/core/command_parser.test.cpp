@@ -230,3 +230,25 @@ TEST(CommandCompletion, CompletesVerbsFixesAndRunways)
     EXPECT_EQ(CompleteCommand("1234 HDG 2", fixes, runways).line, "1234 HDG 2");
     EXPECT_EQ(CompleteCommand("", fixes, runways).line, "");
 }
+
+TEST(CommandParser, ParseAllReadsSeveralInstructions)
+{
+    const auto r = CommandParser::ParseAll("1234 fl 40 HDG 120 ils 27r hnd");
+    ASSERT_TRUE(r.error.empty()) << r.error;
+    ASSERT_EQ(r.commands.size(), 4U);
+    EXPECT_EQ(r.commands[0].type, CommandType::FlightLevel);
+    EXPECT_FLOAT_EQ(r.commands[0].value, 40.f);
+    EXPECT_EQ(r.commands[1].type, CommandType::Heading);
+    EXPECT_EQ(r.commands[2].type, CommandType::Ils);
+    EXPECT_EQ(r.commands[2].strValue, "27R");
+    EXPECT_EQ(r.commands[3].type, CommandType::Handoff);
+}
+
+TEST(CommandParser, ParseAllStopsAtTheFirstError)
+{
+    EXPECT_EQ(CommandParser::ParseAll("1234 FL 40 HDG").error, "Missing value");
+    EXPECT_NE(CommandParser::ParseAll("1234 FL 40 XYZ 1").error.find("Unknown command"),
+              std::string::npos);
+    EXPECT_FALSE(CommandParser::ParseAll("1234").error.empty());
+    EXPECT_TRUE(CommandParser::ParseAll("1234 FL 40 XYZ 1").commands.empty());
+}

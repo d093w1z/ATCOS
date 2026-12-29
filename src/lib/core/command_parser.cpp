@@ -90,6 +90,28 @@ ParseResult CommandParser::Parse(std::string_view input)
     return {ParsedCommand{squawk, *verb, value, {}}, {}};
 }
 
+ParseAllResult CommandParser::ParseAll(std::string_view input)
+{
+    std::istringstream stream{std::string(input)};
+    std::vector<std::string> words;
+    for (std::string w; stream >> w;) words.push_back(w);
+    if (words.size() < 2) return {{}, Parse(input).error};  // its message for these cases
+
+    // Each clause is a verb and, except for HND, its argument: parse them one at a time
+    ParseAllResult result;
+    for (std::size_t i = 1; i < words.size();)
+    {
+        std::string clause = words[0] + " " + words[i];
+        const bool takesArgument = ToUpper(words[i]) != "HND";
+        if (takesArgument && i + 1 < words.size()) clause += " " + words[i + 1];
+        auto one = Parse(clause);
+        if (!one.command) return {{}, one.error};
+        result.commands.push_back(*one.command);
+        i += takesArgument ? 2 : 1;
+    }
+    return result;
+}
+
 Completion CompleteCommand(std::string_view line, const std::vector<std::string>& fixes,
                            const std::vector<std::string>& runways)
 {
