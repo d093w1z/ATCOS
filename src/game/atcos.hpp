@@ -21,7 +21,8 @@ class ATCOSApp
 
    public:
     // args: [--watch [replay-file] [--speed N] | --live [--record file]] [--game]
-    explicit ATCOSApp(const std::vector<std::string>& args);
+    // `exe` is argv[0]; `args` the rest of the command line
+    ATCOSApp(const std::string& exe, const std::vector<std::string>& args);
     ~ATCOSApp();
 
     void RunLoop();
