@@ -35,10 +35,14 @@ mouse or typed ATC commands while keeping everyone separated.
   right heading 120, cleared ILS 27"), held to what the aircraft type can fly. Levels
   below FL100 are in feet.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
-  touchdown detection, and a go-around if the aircraft overshoots. Clear it from at or
-  below the glideslope (about 4000 ft at 13 NM): from higher up it cannot descend fast
-  enough, the clearance reply says so, and it goes around at the runway, climbs to
-  FL030 and waits to be cleared again.
+  touchdown detection, and a go-around if the aircraft overshoots. Clear it anywhere
+  ahead of the runway: outside the approach cone the clearance is armed and the aircraft
+  keeps its heading until it meets the localiser, so give it a heading that crosses it.
+  Clear it from at or below the glideslope: the extended centreline has a tick every
+  2 NM and the glideslope's height every 4 NM (about 300 ft per NM). From higher up it
+  cannot descend fast enough, the panel and the reply say so, and it goes around at the
+  runway, climbs to FL030 and waits to be cleared again. Arrivals enter near the
+  glideslope for their distance out.
 - **Separation monitoring.** 3 nm / 1000 ft minima. Aircraft in conflict turn red with a
   filled blip and `CNF` in the data block; close ones turn amber with a double outline. A conflict that lasts 5 s is a strike, and 3 strikes end the game.
 - **Radar display.** Two-line data blocks (callsign, clearance, level with
@@ -127,7 +131,7 @@ NRV412 HDG 270    turn to heading 270
 NRV412 SPD 220    set speed to 220 kt
 NRV412 FL 80      climb/descend to 8000 ft (FL 120: FL120)
 NRV412 DCT ALPHA  fly direct to fix ALPHA (the fixes are labelled on the scope)
-NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, inside the cone)
+NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, ahead of the runway)
 NRV412 HND        hand off to the next sector (overflights, near the boundary)
 NRV412 FL 40 HDG 120 ILS 27   several at once, read back as one
 ```
