@@ -502,21 +502,38 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         return;
     }
 
-    // Shift+Up / Shift+Down with nothing typed: climb / descend 1000 ft
+    // Enter with nothing typed sends what the panel has set up
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
-        kp && kp->shift &&
-        (kp->code == sf::Keyboard::Key::Up || kp->code == sf::Keyboard::Key::Down) &&
-        !mCommandInput->HasText() && Selected())
+        kp && kp->code == sf::Keyboard::Key::Enter && !mCommandInput->HasText() &&
+        mPanel->HasPending())
     {
-        const int fl = static_cast<int>(Selected()->GetTargetFlightLevel());
-        const int next =
-            kp->code == sf::Keyboard::Key::Up ? fl / 10 * 10 + 10 : (fl + 9) / 10 * 10 - 10;
-        Issue("FL " + std::to_string(next));
+        if (const auto command = mPanel->TakePending()) Issue(*command);
         return;
     }
 
-    // Arrow keys edit the command line while it has text (or nothing is selected to
-    // steer); otherwise UpdateHeldKeys steers the selected aircraft with them
+    // Arrows with nothing typed set up a clearance for the selected aircraft: Left/Right
+    // heading, Up/Down speed, Shift+Up/Down level (held: the key repeats)
+    if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
+        kp && !mCommandInput->HasText() && Selected())
+    {
+        using Key = sf::Keyboard::Key;
+        using Field = ClearancePanel::Field;
+        switch (kp->code)
+        {
+            case Key::Left:
+            case Key::Right:
+                mPanel->Step(Field::Heading, kp->code == Key::Right ? 1 : -1);
+                return;
+            case Key::Up:
+            case Key::Down:
+                mPanel->Step(kp->shift ? Field::Level : Field::Speed, kp->code == Key::Up ? 1 : -1);
+                return;
+            default:
+                break;
+        }
+    }
+
+    // Arrow keys edit the command line while it has text (or nothing is selected)
     mCommandInput->HandleEvent(event, mCommandInput->HasText() || !Selected());
 
     // Zoom and pan; Home (with nothing typed) shows the whole sector again
@@ -566,7 +583,7 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         if (mb->button == sf::Mouse::Button::Right)
         {
             if (Aircraft* ac = Selected())
-                ac->AssignHeading(BearingDeg(ac->GetPosition(), mTransform.ToWorld(clickPos)));
+                mPanel->SetHeading(BearingDeg(ac->GetPosition(), mTransform.ToWorld(clickPos)));
         }
     }
 
@@ -581,7 +598,8 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         {
             mDragging = false;
             if (Aircraft* ac = Selected())
-                if (const auto heading = DragHeading(*ac)) ac->AssignHeading(*heading);
+                if (const auto heading = DragHeading(*ac))
+                    mPanel->SetHeading(static_cast<float>(*heading));
         }
     }
 }
@@ -595,30 +613,6 @@ std::optional<int> RadarControl::DragHeading(const Aircraft& aircraft) const
         return std::nullopt;
     const float bearing = BearingDeg(aircraft.GetPosition(), mTransform.ToWorld(mDragScreenPos));
     return static_cast<int>(std::lround(bearing)) % 360;
-}
-
-void RadarControl::UpdateHeldKeys(float dt)
-{
-    Aircraft* ac = Selected();
-    if (!ac || IsGameOver() || mCommandInput->HasText() || mPanel->IsEditing()) return;
-
-    // Held arrows: heading at standard rate, speed at 50 kt per second
-    static constexpr float kHeadingRateDegPerSec = 45.f;
-    static constexpr float kSpeedRateKtPerSec = 50.f;
-    using sf::Keyboard::isKeyPressed;
-    using Key = sf::Keyboard::Key;
-
-    const float turn =
-        (isKeyPressed(Key::Right) ? 1.f : 0.f) - (isKeyPressed(Key::Left) ? 1.f : 0.f);
-    if (turn != 0.f)
-        ac->AssignHeading(ac->GetTargetHeading() + turn * kHeadingRateDegPerSec * dt);
-
-    // Shift+Up / Shift+Down change the level instead (HandleInputs)
-    const bool shift = isKeyPressed(Key::LShift) || isKeyPressed(Key::RShift);
-    const float accel =
-        shift ? 0.f : (isKeyPressed(Key::Up) ? 1.f : 0.f) - (isKeyPressed(Key::Down) ? 1.f : 0.f);
-    if (accel != 0.f)
-        ac->SetTargetSpeed(ac->GetTargetSpeed() + accel * kSpeedRateKtPerSec * dt);
 }
 
 void RadarControl::RecordScore()

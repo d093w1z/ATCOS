@@ -41,8 +41,6 @@ class RadarControl
 
     void Update(float dt);
     void HandleInputs(const std::optional<sf::Event>& event, const sf::RenderWindow& window);
-    // Continuous (held-key) controls; call once per frame while the window has focus
-    void UpdateHeldKeys(float dt);
 
     [[nodiscard]] bool IsGameOver() const;
     void Reset();

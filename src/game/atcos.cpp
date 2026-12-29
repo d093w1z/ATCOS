@@ -466,7 +466,6 @@ void ATCOSApp::RunLoop()
         }
         else
         {
-            if (mWindow.hasFocus()) mRadar->UpdateHeldKeys(dt);
             mRadar->Update(dt);
         }
         mRenderEngine->draw(mWindow);
