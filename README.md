@@ -98,6 +98,8 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | `Home` | Back to the whole sector (with nothing typed) |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
+| `Esc` | Pause (with nothing typed or selected); on the pause screen, back to the menu |
+| `PgUp` / `PgDn` | Faster / slower game (1x to 30x; fixed with live traffic) |
 | `R` (game over) | Restart |
 
 Type commands into the bar at the bottom and press Enter. Each command starts with
