@@ -51,9 +51,27 @@ void AppendDashedCircle(sf::VertexArray& va, const ScreenTransform& t, Vec2 cent
     }
 }
 
+sf::Text MakeLabel(const std::string& text, sf::Vector2f pos, sf::Color color)
+{
+    sf::Text label(UiFont());
+    label.setString(text);
+    label.setCharacterSize(theme::TextPx(10));
+    label.setFillColor(color);
+    label.setPosition(pos);
+    return label;
+}
+
+// World direction as a screen-space unit vector (screen y is down)
+sf::Vector2f ScreenDir(float headingDeg)
+{
+    const Vec2 v = HeadingVector(headingDeg);
+    return {v.x, -v.y};
+}
 // ILS cone opening from the threshold back along the reciprocal of the landing heading,
-// with a dashed localiser centreline
-void AppendIlsCone(sf::VertexArray& va, const ScreenTransform& t, const Runway& rwy)
+// and the extended centreline beyond it: a tick every 2 NM and, every 4 NM, the
+// glideslope's height there (to the nearest 100 ft)
+void AppendIlsCone(sf::VertexArray& va, std::vector<sf::Text>& labels, const ScreenTransform& t,
+                   const Runway& rwy)
 {
     const Vec2 threshold{rwy.thresholdX, rwy.thresholdY};
     const float reciprocal = rwy.headingDeg + 180.f;
@@ -75,33 +93,30 @@ void AppendIlsCone(sf::VertexArray& va, const ScreenTransform& t, const Runway& 
                    t.ToScreen(threshold + HeadingVector(h1) * range), dim, dim);
     }
 
-    constexpr int kDashes = 6;
+    static constexpr int kCentrelineNM = 20;
+    static constexpr int kTickEveryNM = 2;
+    static constexpr int kLabelEveryNM = 4;
+    static constexpr float kTickPx = 4.f;
     const sf::Color dash = Faded(kIlsColor, 0.8f);
-    for (int i = 0; i < kDashes; ++i)
+    const Vec2 out = HeadingVector(reciprocal);
+    const sf::Vector2f across = ScreenDir(rwy.headingDeg + 90.f);
+    for (int nm = 0; nm < kCentrelineNM; ++nm)
     {
-        const float d0 = range * static_cast<float>(2 * i) / (2 * kDashes);
-        const float d1 = range * static_cast<float>(2 * i + 1) / (2 * kDashes);
-        AppendLine(va, t.ToScreen(threshold + HeadingVector(reciprocal) * d0),
-                   t.ToScreen(threshold + HeadingVector(reciprocal) * d1), dash, dash);
+        const auto d = static_cast<float>(nm);
+        if (nm % 2 == 0)  // 1 NM dashes
+            AppendLine(va, t.ToScreen(threshold + out * d), t.ToScreen(threshold + out * (d + 1.f)),
+                       dash, dash);
+        if (nm == 0 || nm % kTickEveryNM != 0) continue;
+        const sf::Vector2f p = t.ToScreen(threshold + out * d);
+        AppendLine(va, p - across * theme::Px(kTickPx), p + across * theme::Px(kTickPx), dash,
+                   dash);
+        if (nm % kLabelEveryNM != 0) continue;
+        const int feet = static_cast<int>(std::lround(d * kGlideslopeFLPerNM)) * 100;
+        labels.push_back(MakeLabel(std::to_string(feet), p + across * theme::Px(kTickPx + 2.f),
+                                   Faded(theme::kIls, 0.7f)));
     }
 }
 
-sf::Text MakeLabel(const std::string& text, sf::Vector2f pos, sf::Color color)
-{
-    sf::Text label(UiFont());
-    label.setString(text);
-    label.setCharacterSize(theme::TextPx(10));
-    label.setFillColor(color);
-    label.setPosition(pos);
-    return label;
-}
-
-// World direction as a screen-space unit vector (screen y is down)
-sf::Vector2f ScreenDir(float headingDeg)
-{
-    const Vec2 v = HeadingVector(headingDeg);
-    return {v.x, -v.y};
-}
 }  // namespace
 
 void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bool ilsCones)
@@ -131,7 +146,7 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
         AppendLine(mRunway, th - across * theme::Px(kThresholdBarPx),
                    th + across * theme::Px(kThresholdBarPx), kThresholdColor, kThresholdColor);
 
-        if (ilsCones && rwy.active) AppendIlsCone(mIlsCones, t, rwy);
+        if (ilsCones && rwy.active) AppendIlsCone(mIlsCones, mLabels, t, rwy);
     }
     PlaceRunwayLabels(t, airspace, ilsCones);
 
