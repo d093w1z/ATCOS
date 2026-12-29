@@ -29,7 +29,10 @@ mouse or typed ATC commands while keeping everyone separated.
   buttons for fixes, runways and the hand-off. All three send the same commands, held to
   what the aircraft type can fly, and each gets a reply.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
-  touchdown detection, and a go-around if the aircraft overshoots.
+  touchdown detection, and a go-around if the aircraft overshoots. Clear it from at or
+  below the glideslope (about FL040 at 13 NM): from higher up it cannot descend fast
+  enough, the clearance reply says so, and it goes around at the runway, climbs to
+  FL030 and waits to be cleared again.
 - **Separation monitoring.** 3 nm / 1000 ft minima. Aircraft in conflict turn red with a
   filled blip and `CNF` in the data block; close ones turn amber with a double outline. A conflict that lasts 5 s is a strike, and 3 strikes end the game.
 - **Radar display.** Two-line data blocks (callsign, clearance, level with
