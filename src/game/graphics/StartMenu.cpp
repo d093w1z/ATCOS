@@ -271,7 +271,9 @@ void StartMenu::Layout()
     const float left = (mWindowSize.x - width) / 2.f;
     const float valueX = left + width * 0.45f;
 
-    float y = top;
+    // Centred vertically when the window has room to spare
+    const float content = headerH + rows * rowH + footerH;
+    float y = std::max(top, (mWindowSize.y - content) / 2.f);
     mTexts.push_back(MakeText("ATCOS", titlePx, theme::kGood, {left, y}));
     y += Px(static_cast<float>(titlePx) * 1.3f);
     mTexts.push_back(
