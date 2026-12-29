@@ -33,9 +33,11 @@ std::string BuildHelp(const Airspace& airspace)
     h += "  ----------------------------------------\n\n";
     h += row("  Click aircraft", 23, "Select (or its label)");
     h += row("  Tab / Shift+Tab", 23, "Next / previous aircraft");
+    h += row("  Drag from aircraft", 23, "Turn to that heading now");
+    h += row("  Right-click", 23, "Turn toward the cursor now");
     h += "\n  SET UP A CLEARANCE, then Enter sends it (Esc drops it):\n";
     h += row("  Sidebar panel", 23, "-/+, wheel, click a value, DCT/ILS");
-    h += row("  Drag from aircraft", 23, "Heading (or right-click)");
+
     h += row("  Left / Right", 23, "Heading -/+ 5");
     h += row("  Up / Down", 23, "Speed -/+ 10 kt");
     h += row("  Shift+Up / Down", 23, "Altitude -/+ 1000 ft");

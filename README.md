@@ -28,10 +28,10 @@ mouse or typed ATC commands while keeping everyone separated.
   column on the left, so nothing covers the scope.
 - **Set up a clearance, then send it.** The selected aircraft's panel shows what it is
   doing now next to the new values. `-`/`+` (held: repeats), the mouse wheel, a typed
-  value, the arrow keys, dragging from the aircraft and the DCT / ILS buttons all change
+  value, the arrow keys and the DCT / ILS buttons all change
   the new clearance, and its predicted path shows where it would go. `SEND` (Enter) gives
   it as one command, `CANCEL` (Esc) drops it. Or type it: `NRV412 FL 40 HDG 120 ILS 27`
-  works too. Either way the reply is a plain readback ("NRV412, descend 4000 ft, turn
+  works too. Dragging from an aircraft or right-clicking turns it at once. Either way the reply is a plain readback ("NRV412, descend 4000 ft, turn
   right heading 120, cleared ILS 27"), held to what the aircraft type can fly. Levels
   below FL100 are in feet.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
@@ -102,7 +102,7 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | Click aircraft or its data block | Select |
 | `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
 | Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT / ILS buttons; `SEND` / `CANCEL` |
-| Drag from aircraft / right-click | New heading toward that point |
+| Drag from aircraft / right-click | Turn toward that point at once (sends anything else set up too) |
 | Left / Right, Up / Down | New heading -/+ 5°, speed -/+ 10 kt (with nothing typed) |
 | `Shift`+Up / Down | New level -/+ 1000 ft |
 | `Enter` / `Esc` (nothing typed) | Send the new clearance / drop it |
