@@ -92,16 +92,17 @@ OurAirports CSVs with [`tools/make_airports.py`](tools/make_airports.py).
 | `R` (game over) | Restart |
 
 Type commands into the bar at the bottom and press Enter. Each command starts with
-the aircraft's 4-digit squawk code, or its callsign when it has one (`BAW123 HDG 270`).
-Selecting an aircraft types that part for you:
+the aircraft's callsign: made-up airlines such as `NRV412` in a generated game, the real
+ones (`BAW123`) with real traffic. Its 4-digit squawk code works too. Selecting an
+aircraft types the callsign for you:
 
 ```
-1234 HDG 270      turn to heading 270
-1234 SPD 220      set speed to 220 kt
-1234 FL 80        climb/descend to FL080
-1234 DCT ALPHA    fly direct to fix ALPHA (the fixes are labelled on the scope)
-1234 ILS 27       cleared ILS approach runway 27 (arrivals, inside the cone)
-1234 HND          hand off to the next sector (overflights, near the boundary)
+NRV412 HDG 270    turn to heading 270
+NRV412 SPD 220    set speed to 220 kt
+NRV412 FL 80      climb/descend to FL080
+NRV412 DCT ALPHA  fly direct to fix ALPHA (the fixes are labelled on the scope)
+NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, inside the cone)
+NRV412 HND        hand off to the next sector (overflights, near the boundary)
 ```
 
 Scoring:

@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <set>
+#include <string>
 
 #include "core/simulation.hpp"
 
@@ -82,6 +84,24 @@ TEST(GameSession, SpawnsComeFasterAsTheScoreRises)
     EXPECT_FLOAT_EQ(session.SpawnInterval(), 130.f);
     session.score = 100;
     EXPECT_FLOAT_EQ(session.SpawnInterval(), GameSession::kFastestSpawnInterval);
+}
+
+TEST(Simulation, SpawnedAircraftHaveTheirOwnCallsigns)
+{
+    Simulation sim(kSector, 3);
+    while (sim.SpawnAircraft())
+    {
+    }
+    std::set<std::string> callsigns;
+    for (const auto& [squawk, ac] : sim.GetAircraft())
+    {
+        EXPECT_EQ(Simulation::DisplayName(squawk, ac), ac.GetCallsign());
+        EXPECT_TRUE(callsigns.insert(ac.GetCallsign()).second) << ac.GetCallsign();
+    }
+    // Commands take the callsign
+    const auto& [squawk, ac] = *sim.GetAircraft().begin();
+    EXPECT_TRUE(sim.Execute(ac.GetCallsign() + " HDG 090").ok);
+    EXPECT_FLOAT_EQ(sim.GetAircraft().at(squawk).GetTargetHeading(), 90.f);
 }
 
 TEST(Simulation, SameSeedSameTraffic)

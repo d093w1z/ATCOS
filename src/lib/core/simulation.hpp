@@ -127,5 +127,7 @@ class Simulation
     // Score an aircraft leaving the sector (flew out or handed off) and report it
     void ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft);
     [[nodiscard]] SquawkCode NextFreeSquawk();
+    // A made-up airline prefix and flight number not already on the scope, e.g. NRV412
+    [[nodiscard]] std::string NewCallsign();
     [[nodiscard]] bool IsClearOfTraffic(Vec2 pos, unsigned int fl) const;
 };
