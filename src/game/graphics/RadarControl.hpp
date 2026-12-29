@@ -25,6 +25,7 @@ class RadarControl
 {
    public:
     RadarControl();
+    ~RadarControl();  // saves the game, if saving is on
 
     void AddRenderEngine(std::shared_ptr<RenderEngine> re);
     // Lay out the scope for the window and start a new game, at a real airport if given
@@ -34,6 +35,19 @@ class RadarControl
     void Start(sf::Vector2u windowSize, float timeScale,
                const std::optional<AirportRecord>& airport = std::nullopt,
                std::unique_ptr<TrafficSource> seed = nullptr);
+    // After Start; kept across restarts. Challenge unless set
+    void SetMode(GameMode mode)
+    {
+        mSim.SetMode(mode);
+    }
+    // Save the game to `path` every minute and when it closes, and delete the file when
+    // the game is over. Not for games with real traffic, which can't be resumed.
+    void SaveTo(std::string path);
+    // After Start: carry on with a game saved by SaveTo (the same airport). False, and
+    // the new game stays, if it can't be read.
+    [[nodiscard]] bool Resume(std::istream& saved);
+    // The airport a saved game was played at ("" = built-in), from its first line
+    [[nodiscard]] static std::optional<std::string> SavedAirport(std::istream& saved);
     // The window was resized: lay out the HUD again and refit the scope
     void Resize(sf::Vector2u windowSize);
     // A problem the player should know about, shown in red above the command line
@@ -107,4 +121,9 @@ class RadarControl
     void LayOutHud();     // command line, overlay, attribution: after a resize
     void DrawPredictivePath(const Aircraft& aircraft);
     void UpdateSeed(float dt);  // spawn from real traffic, rebuild ghosts
+
+    std::string mAirport;   // ICAO code, empty = built-in: for the saved game
+    std::string mSavePath;  // empty = not saving
+    float mSinceSave = 0.f;
+    void Save();
 };
