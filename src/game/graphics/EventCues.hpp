@@ -23,6 +23,7 @@ class EventCues : public sf::Drawable
         float age = 0.f;
         bool strike = false;
         int points = 0;
+        bool goAround = false;  // "GO AROUND" instead of the points
     };
     std::vector<Cue> mCues;
     sf::Text mBanner;
