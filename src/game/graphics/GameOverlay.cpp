@@ -37,7 +37,7 @@ std::string BuildHelp(const Airspace& airspace)
     h += row("  Right-click", 23, "Point to heading");
     h += row("  Arrows (hold)", 23, "Turn / speed");
     h += row("  Shift+Up / Down", 23, "Climb / descend 1000 ft");
-    h += row("  Panel (bottom right)", 23, "-/+, wheel, or click a value");
+    h += row("  Sidebar panel", 23, "-/+, wheel, or click a value");
     h += row("  Mouse wheel", 23, "Zoom");
     h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
     h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
@@ -72,43 +72,19 @@ static constexpr float kTimerBarWPx = 120.f;
 static constexpr float kTimerBarHPx = 8.f;
 
 GameOverlay::GameOverlay()
-    : mScoreText(UiFont()),
-      mStrikeText(UiFont()),
-      mStatsText(UiFont()),
-      mClockText(UiFont()),
-      mAlertText(UiFont()),
+    : mAlertText(UiFont()),
       mGameOverText(UiFont()),
       mGameOverStats(UiFont()),
       mHelpText(UiFont()),
       mConflictTimerLabel(UiFont()),
-      mPausedText(UiFont(), "PAUSED   F2 resume   Esc menu   PgUp/PgDn speed")
+      mPausedText(UiFont(), "PAUSED   F2 resume   Esc menu")
 {
 }
 
-void GameOverlay::Initialize(sf::Vector2f windowSize)
+void GameOverlay::Initialize(sf::FloatRect area)
 {
-    mWindowSize = windowSize;
-
-    // Top status bar background
-    mTopBar.setSize({windowSize.x, theme::Px(theme::kTopBarPx)});
-    mTopBar.setFillColor(theme::Alpha(theme::kPanel, 210));
-    mTopBar.setPosition({0.f, 0.f});
-
-    // Score — top left
-    mScoreText.setCharacterSize(theme::TextPx(13));
-    mScoreText.setFillColor(theme::kGood);
-    mScoreText.setPosition({theme::Px(8.f), theme::Px(6.f)});
-
-    // Strikes — top right
-    mStrikeText.setCharacterSize(theme::TextPx(13));
-    mStrikeText.setFillColor(theme::kGood);
-
-    // Secondary figures, quieter than the score and strikes
-    for (sf::Text* t : {&mStatsText, &mClockText})
-    {
-        t->setCharacterSize(theme::TextPx(12));
-        t->setFillColor(theme::kTextMuted);
-    }
+    mArea = area;
+    const float centreX = area.position.x + area.size.x / 2.f;
 
     // Conflict alert — centred just under the top bar, the countdown under it
     mAlertText.setCharacterSize(theme::TextPx(13));
@@ -116,14 +92,14 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     mAlertText.setString("!! SEPARATION VIOLATION !!");
     {
         sf::FloatRect ar = mAlertText.getLocalBounds();
-        mAlertText.setPosition({(windowSize.x - ar.size.x) / 2.f, theme::Px(33.f)});
+        mAlertText.setPosition({centreX - ar.size.x / 2.f, theme::Px(10.f)});
     }
 
     // Paused: where the conflict alert would be (nothing moves while paused)
     mPausedText.setCharacterSize(theme::TextPx(13));
     mPausedText.setFillColor(theme::kWarning);
     const sf::FloatRect pb = mPausedText.getLocalBounds();
-    mPausedText.setPosition({(windowSize.x - pb.size.x) / 2.f, theme::Px(33.f)});
+    mPausedText.setPosition({centreX - pb.size.x / 2.f, theme::Px(10.f)});
     mPausedBg.setSize({pb.size.x + theme::Px(20.f), pb.size.y + theme::Px(12.f)});
     mPausedBg.setPosition(mPausedText.getPosition() + pb.position -
                           sf::Vector2f{theme::Px(10.f), theme::Px(6.f)});
@@ -169,13 +145,13 @@ void GameOverlay::SetHelp(const Airspace& airspace)
 void GameOverlay::LayOutHelp()
 {
     // Centred, and scaled down to fit between the HUD bars in a small window
-    const float kHudBarsPx = theme::Px(60.f);
-    const sf::Vector2f windowSize = mWindowSize;
+    const float kMarginPx = theme::Px(24.f);
+    const sf::Vector2f windowSize = mArea.size;
     const sf::FloatRect hb = mHelpText.getLocalBounds();
     const sf::Vector2f panel{hb.size.x + theme::Px(32.f), hb.size.y + theme::Px(28.f)};
     const float scale = std::min(
-        {1.f, (windowSize.x - theme::Px(16.f)) / panel.x, (windowSize.y - kHudBarsPx) / panel.y});
-    const sf::Vector2f panelPos = (windowSize - panel * scale) / 2.f;
+        {1.f, (windowSize.x - theme::Px(16.f)) / panel.x, (windowSize.y - kMarginPx) / panel.y});
+    const sf::Vector2f panelPos = mArea.position + (windowSize - panel * scale) / 2.f;
     mHelpBg.setSize(panel);
     mHelpBg.setScale({scale, scale});
     mHelpBg.setPosition(panelPos);
@@ -187,41 +163,9 @@ void GameOverlay::LayOutHelp()
     mHelpBg.setOutlineThickness(1.f);
 }
 
-void GameOverlay::Update(const GameSession& session, bool hasConflict, float timeScale, float dt)
+void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
 {
     if (!mInitialized) return;
-
-    mScoreText.setString("SCORE  " + std::to_string(session.score));
-
-    // Strike pips: filled circle for each strike
-    std::string strikeStr = "STRIKES  ";
-    for (int i = 0; i < GameSession::MaxStrikes; ++i)
-        strikeStr += (i < session.strikes) ? "[X]" : "[ ]";
-    mStrikeText.setString(strikeStr);
-    mStrikeText.setFillColor(session.strikes > 0 ? theme::kAlertText : theme::kGood);
-    const sf::FloatRect sr = mStrikeText.getLocalBounds();
-    mStrikeText.setPosition({mWindowSize.x - sr.size.x - theme::Px(10.f), theme::Px(7.f)});
-
-    // After the score: what has been handled so far
-    const float kGapPx = theme::Px(18.f);
-    const auto& st = session.stats;
-    mStatsText.setString(std::to_string(st.landed) + " landed  " +
-                         std::to_string(st.cleanExits + st.offClearanceExits) + " exited");
-    mStatsText.setPosition(
-        {mScoreText.getPosition().x + mScoreText.getLocalBounds().size.x + kGapPx, theme::Px(8.f)});
-
-    // Before the strikes: game clock (h:mm:ss) and how fast it runs
-    const int secs = static_cast<int>(session.simSeconds);
-    std::ostringstream clock;
-    clock << secs / 3600 << ':' << std::setw(2) << std::setfill('0') << secs / 60 % 60 << ':'
-          << std::setw(2) << secs % 60 << "  x" << timeScale;
-    mClockText.setString(clock.str());
-    mClockText.setPosition(
-        {mStrikeText.getPosition().x - mClockText.getLocalBounds().size.x - kGapPx,
-         theme::Px(8.f)});
-    // In a narrow window the counts give way to the clock
-    mStatsFit = mStatsText.getPosition().x + mStatsText.getLocalBounds().size.x + kGapPx <=
-                mClockText.getPosition().x;
 
     // Alert flashing
     if (hasConflict)
@@ -246,8 +190,8 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float tim
         const float pct =
             std::min(session.conflictTimer / GameSession::ConflictStrikeThreshold, 1.f);
         const float barW = theme::Px(kTimerBarWPx);
-        const float barX = (mWindowSize.x - barW) / 2.f;
-        const float barY = theme::Px(52.f);
+        const float barX = mArea.position.x + (mArea.size.x - barW) / 2.f;
+        const float barY = theme::Px(30.f);
 
         mConflictTimerBg.setPosition({barX, barY});
         mConflictTimerFill.setSize({barW * pct, theme::Px(kTimerBarHPx)});
@@ -299,7 +243,7 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float tim
         const float kGapPx = theme::Px(14.f);
         const sf::Vector2f box{std::max(tb.size.x, sb.size.x) + 2 * kPadPx,
                                tb.size.y + kGapPx + sb.size.y + 2 * kPadPx};
-        const sf::Vector2f boxPos = (mWindowSize - box) / 2.f;
+        const sf::Vector2f boxPos = mArea.position + (mArea.size - box) / 2.f;
         mGameOverBg.setSize(box);
         mGameOverBg.setPosition(boxPos);
         mGameOverText.setPosition({boxPos.x + (box.x - tb.size.x) / 2.f - tb.position.x,
@@ -318,11 +262,6 @@ void GameOverlay::ToggleHelp()
 void GameOverlay::draw(sf::RenderTarget& target, sf::RenderStates states) const
 {
     if (!mInitialized) return;
-    target.draw(mTopBar, states);
-    target.draw(mScoreText, states);
-    target.draw(mStrikeText, states);
-    if (mStatsFit) target.draw(mStatsText, states);
-    target.draw(mClockText, states);
 
     // The alert text flashes; the countdown under it stays put, so it can be read
     if (mAlertVisible) target.draw(mAlertText, states);
@@ -342,7 +281,8 @@ void GameOverlay::draw(sf::RenderTarget& target, sf::RenderStates states) const
     {
         // Dark overlay behind game-over text
         sf::RectangleShape overlay;
-        overlay.setSize(mWindowSize);
+        overlay.setSize(mArea.size);
+        overlay.setPosition(mArea.position);
         overlay.setFillColor(theme::Alpha(sf::Color::Black, 170));
         target.draw(overlay, states);
         target.draw(mGameOverBg, states);

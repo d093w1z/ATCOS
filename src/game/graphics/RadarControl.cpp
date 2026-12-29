@@ -27,7 +27,8 @@ RadarControl::RadarControl()
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mAttributionText(std::make_shared<sf::Text>(UiFont())),
       mEventCues(std::make_shared<EventCues>()),
-      mPanel(std::make_shared<ClearancePanel>())
+      mPanel(std::make_shared<ClearancePanel>()),
+      mSidebar(std::make_shared<GameSidebar>())
 {
     mDragLabel->setFillColor(theme::kSelected);
     mDragLabel->setOutlineColor(theme::kPanel);
@@ -45,11 +46,12 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
 {
     mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
 
-    // Aerodrome in the middle of the window at the default scale; the sector is the
-    // world area the window shows at that scale
-    mTransform = ScreenTransform{mWindowSize / 2.f};
-    const Vec2 topLeft = mTransform.ToWorld({0.f, 0.f});
-    const Vec2 bottomRight = mTransform.ToWorld(mWindowSize);
+    // Aerodrome in the middle of the scope at the default scale; the sector is the world
+    // area the scope shows at that scale
+    LayOutHud();
+    mTransform = ScreenTransform{mScope.getCenter()};
+    const Vec2 topLeft = mTransform.ToWorld(mScope.position);
+    const Vec2 bottomRight = mTransform.ToWorld(mScope.position + mScope.size);
     const Rect sector{topLeft.x, bottomRight.x, bottomRight.y, topLeft.y};
     Airspace airspace = Airspace::Builtin();
     if (airport)
@@ -88,24 +90,28 @@ void RadarControl::ShowError(const std::string& message)
 
 void RadarControl::LayOutHud()
 {
+    // The sidebar on the left, the scope in the rest of the window
+    mSidebar->Layout(mWindowSize);
+    const float sidebar = GameSidebar::WidthFor(mWindowSize);
+    mScope = {{sidebar, 0.f}, {mWindowSize.x - sidebar, mWindowSize.y}};
     const float barTop = mWindowSize.y - theme::Px(theme::kCommandBarPx + theme::kBarMarginPx);
-    mCommandInput->Initialize({0.f, barTop}, mWindowSize.x);
-    mGameOverlay->Initialize(mWindowSize);
+    mCommandInput->Initialize({0.f, barTop}, sidebar - 1.f);
+    mGameOverlay->Initialize(mScope);
     mDragLabel->setCharacterSize(theme::TextPx(13));
     mDragLabel->setOutlineThickness(theme::Px(2.f));
-    // Data credit: right end of the command bar
+    // Data credit: bottom right of the scope
     mAttributionText->setCharacterSize(theme::TextPx(10));
     const float creditWidth = mAttributionText->getLocalBounds().size.x;
     mAttributionText->setPosition(
-        {mWindowSize.x - creditWidth - theme::Px(8.f), barTop + theme::Px(7.f)});
+        {mWindowSize.x - creditWidth - theme::Px(8.f), mWindowSize.y - theme::Px(18.f)});
 }
 
 void RadarControl::Resize(sf::Vector2u windowSize)
 {
-    const sf::Vector2f newSize{static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
-    mTransform.Resize(mWindowSize, newSize);
-    mWindowSize = newSize;
+    const sf::FloatRect oldScope = mScope;
+    mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
     LayOutHud();
+    mTransform.Resize(oldScope, mScope);
     RebuildScope();
 }
 
@@ -258,7 +264,7 @@ void RadarControl::Update(float dt)
     mRenderEngine->AddDrawables(mAirspaceShape);
     if (mSeed) mRenderEngine->AddDrawables(mGhosts);
     for (const auto& [squawk, shape] : mShapes) mRenderEngine->AddDrawables(shape);
-    mEventCues->Update(dt, mTransform, mWindowSize);
+    mEventCues->Update(dt, mTransform, mScope);
     mRenderEngine->AddDrawables(mEventCues);
     if (const Aircraft* selected = Selected())
     {
@@ -281,23 +287,32 @@ void RadarControl::Update(float dt)
             }
         }
     }
-    mRenderEngine->AddDrawables(mCommandInput);
-    if (const Aircraft* ac = Selected(); ac && !IsGameOver())
-    {
-        mPanel->Sync(Simulation::DisplayName(*mSelected, *ac), *ac, mSim.GetAirspace(), mWindowSize,
-                     theme::Px(theme::kCommandBarPx + theme::kBarMarginPx));
-        mRenderEngine->AddDrawables(mPanel);
-    }
-    else
-    {
-        mPanel->Hide();
-    }
     if (mSeed) mRenderEngine->AddDrawables(mAttributionText);
+
+    // The sidebar: status, then the selected aircraft (or how to pick one), then the log
+    const auto& aircraft = mSim.GetAircraft();
+    mSidebar->Update(
+        {mSim.GetAirspace().name, &mSim.GetSession(), mSim.GetTimeScale(),
+         mSeed && mSeed->Duration() <= 0.0, static_cast<int>(aircraft.size()),
+         static_cast<int>(std::count_if(aircraft.begin(), aircraft.end(), [](const auto& e)
+                                        { return e.second.GetFlightPlan().IsArrival(); })),
+         mPaused});
+    mRenderEngine->AddDrawables(mSidebar);
+    const sf::Vector2f panelAt{0.f, mSidebar->ContentTop()};
+    const float panelWidth = mSidebar->Bounds().size.x - 1.f;
+    if (const Aircraft* ac = Selected(); ac && !IsGameOver())
+        mPanel->Sync(Simulation::DisplayName(*mSelected, *ac), *ac, mSim.GetAirspace(), panelAt,
+                     panelWidth);
+    else
+        mPanel->SyncEmpty(panelAt, panelWidth);
+    mRenderEngine->AddDrawables(mPanel);
+    mCommandInput->SetLogTop(mPanel->Bottom() + theme::Px(8.f));
+    mRenderEngine->AddDrawables(mCommandInput);
     mRenderEngine->AddDrawables(mGameOverlay);
 
     if (IsGameOver() && !mScoreRecorded) RecordScore();
     mGameOverlay->SetPaused(mPaused && !mGameOverlay->IsHelpVisible());
-    mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict() && !paused, mSim.GetTimeScale(), dt);
+    mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict() && !paused, dt);
 }
 
 void RadarControl::SyncShapes()
@@ -318,12 +333,8 @@ void RadarControl::SyncShapes()
                     mTransform);
         shapes.push_back(shape.get());
     }
-    // Free area for data blocks: below the HUD bar, above the command line and its log
-    const float kTopBar = theme::Px(theme::kTopBarPx + 2.f);
-    const float bottom =
-        theme::Px(theme::kCommandBarPx + theme::kBarMarginPx) + mCommandInput->LogHeight();
-    AircraftShape::Declutter(shapes,
-                             {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - bottom}});
+    // Data blocks stay on the scope
+    AircraftShape::Declutter(shapes, mScope);
 }
 
 void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
@@ -385,6 +396,34 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     {
         bool consumed = false;
         if (const auto command = mPanel->HandleEvent(*event, consumed)) Issue(*command);
+        if (consumed) return;
+    }
+
+    // The sidebar's buttons; nothing on the sidebar reaches the scope
+    {
+        bool consumed = false;
+        if (const auto action = mSidebar->HandleEvent(*event, consumed))
+        {
+            switch (*action)
+            {
+                case GameSidebar::Action::Pause:
+                    if (!IsGameOver()) mPaused = !mPaused;
+                    break;
+                case GameSidebar::Action::Help:
+                    mGameOverlay->ToggleHelp();
+                    break;
+                case GameSidebar::Action::Menu:  // pause first, then leave
+                    if (IsGameOver() || mPaused)
+                        mWantsMenu = true;
+                    else
+                        mPaused = true;
+                    break;
+                case GameSidebar::Action::Slower:
+                case GameSidebar::Action::Faster:
+                    StepSpeed(*action == GameSidebar::Action::Faster ? 1 : -1);
+                    break;
+            }
+        }
         if (consumed) return;
     }
 
@@ -483,7 +522,7 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
         kp && kp->code == sf::Keyboard::Key::Home && !mCommandInput->HasText())
     {
-        mTransform.Fit(mSim.GetSector(), mWindowSize);
+        mTransform.Fit(mSim.GetSector(), mScope);
         RebuildScope();
         return;
     }

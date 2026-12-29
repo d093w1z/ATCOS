@@ -104,11 +104,6 @@ void CommandInput::Update(float dt)
                mLog.end());
 }
 
-float CommandInput::LogHeight() const
-{
-    return static_cast<float>(mLog.size()) * theme::Px(kLogRowPx);
-}
-
 void CommandInput::SetTarget(const std::string& name)
 {
     const std::string prefill = name.empty() ? "" : name + " ";

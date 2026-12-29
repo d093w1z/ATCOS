@@ -13,7 +13,8 @@ class EventCues : public sf::Drawable
     EventCues();
     // `strikes`: the session's strike count after this event
     void Add(const GameEvent& event, int strikes);
-    void Update(float dt, const ScreenTransform& transform, sf::Vector2f windowSize);
+    // `area`: the part of the window that shows the scope
+    void Update(float dt, const ScreenTransform& transform, sf::FloatRect area);
     void Clear();
 
    private:

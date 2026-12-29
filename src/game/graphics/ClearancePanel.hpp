@@ -16,11 +16,17 @@ class ClearancePanel : public sf::Drawable
 {
    public:
     ClearancePanel();
-    // Show `aircraft` (called every frame while one is selected), bottom right above
-    // `bottom` px from the window's bottom edge
+    // Show `aircraft` (called every frame while one is selected) from `topLeft` down,
+    // `width` wide
     void Sync(const std::string& name, const Aircraft& aircraft, const Airspace& airspace,
-              sf::Vector2f windowSize, float bottom);
-    void Hide();
+              sf::Vector2f topLeft, float width);
+    // Nothing selected: say how to select one
+    void SyncEmpty(sf::Vector2f topLeft, float width);
+    // The panel's lower edge, for laying out what comes under it
+    [[nodiscard]] float Bottom() const
+    {
+        return mBackground.getPosition().y + mBackground.getSize().y;
+    }
     // A mouse or key event. `consumed`: it was meant for the panel (a click or the wheel
     // over it, keys while a value is being typed), so nothing else should act on it.
     std::optional<std::string> HandleEvent(const sf::Event& event, bool& consumed);

@@ -46,8 +46,6 @@ class CommandInput : public sf::Drawable
     {
         mLogTop = y;
     }
-    // Height of the log above the bar right now (px), for keeping other things clear
-    [[nodiscard]] float LogHeight() const;
     void ClearBuffer();
 
    private:
