@@ -44,6 +44,11 @@ class RadarControl
 
     [[nodiscard]] bool IsGameOver() const;
     void Reset();
+    // Esc on the game-over screen: back to the start menu
+    [[nodiscard]] bool WantsMenu() const
+    {
+        return mWantsMenu;
+    }
 
    private:
     Simulation mSim;
@@ -89,6 +94,7 @@ class RadarControl
     void SyncShapes();
     [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open
     bool mPaused = false;
+    bool mWantsMenu = false;
     bool mScoreRecorded = false;  // this game's score was checked against the best
     void RecordScore();
     void RebuildScope();  // static layers, after a zoom

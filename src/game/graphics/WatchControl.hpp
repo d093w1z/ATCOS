@@ -35,6 +35,12 @@ class WatchControl
     bool StartRecording(const std::string& path);
     void StopRecording();
 
+    // Esc: back to the start menu
+    [[nodiscard]] bool WantsMenu() const
+    {
+        return mWantsMenu;
+    }
+
     [[nodiscard]] static std::string Label(const TrafficTrack& track);
 
    private:
@@ -42,6 +48,7 @@ class WatchControl
     LiveTraffic mTraffic;
     std::ofstream mRecord;
     std::string mRecordPath;  // empty when not recording
+    bool mWantsMenu = false;
     std::string mNotice;      // last recording message, shown in the status line
 
     ScreenTransform mTransform;

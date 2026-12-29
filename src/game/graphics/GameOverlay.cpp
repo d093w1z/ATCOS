@@ -284,7 +284,8 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float tim
                                  line("Off clearance", std::to_string(st.offClearanceExits)) +
                                  line("Missed arrivals", std::to_string(st.missedArrivals)) +
                                  line("Separation lost", std::to_string(st.conflictStrikes)) +
-                                 line("Time controlled", time.str()) + "\nR  new game");
+                                 line("Time controlled", time.str()) +
+                                 "\nR  new game    Esc  menu");
 
         mGameOverText.setString("GAME OVER");
         const sf::FloatRect tb = mGameOverText.getLocalBounds();
