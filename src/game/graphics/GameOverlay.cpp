@@ -57,8 +57,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += "  Arrival leaving the sector = strike\n";
     h += "  Separation 3nm / 1000ft; 5s loss = strike\n";
     h += "  3 strikes = GAME OVER\n\n";
-    h += "  F1: Help (pauses)  F2: Pause\n";
-    h += "  PgUp/PgDn: Game speed";
+    h += "  F1: Help (pauses)  F2/Esc: Pause\n";
+    h += "  PgUp/PgDn: Game speed  Esc twice: Menu";
     return h;
 }
 }  // namespace
@@ -76,7 +76,7 @@ GameOverlay::GameOverlay()
       mGameOverStats(UiFont()),
       mHelpText(UiFont()),
       mConflictTimerLabel(UiFont()),
-      mPausedText(UiFont(), "PAUSED   F2 resume   PgUp/PgDn speed")
+      mPausedText(UiFont(), "PAUSED   F2 resume   Esc menu   PgUp/PgDn speed")
 {
 }
 
