@@ -12,6 +12,7 @@
 #include "GameOverlay.hpp"
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
+#include "ScopeNavigation.hpp"
 #include "ScreenTransform.hpp"
 #include "core/feed.hpp"
 #include "core/simulation.hpp"
@@ -47,6 +48,7 @@ class RadarControl
    private:
     Simulation mSim;
     ScreenTransform mTransform;
+    ScopeNavigation mNavigation;
     sf::Vector2f mWindowSize;
     std::map<SquawkCode, std::shared_ptr<AircraftShape>> mShapes;
     std::optional<SquawkCode> mSelected;
@@ -62,6 +64,9 @@ class RadarControl
     bool mSwallowRestartChar = false;
     sf::Vector2f mDragScreenPos;
     std::shared_ptr<sf::VertexArray> mHeadingDragLine;
+    std::shared_ptr<sf::Text> mDragLabel;  // the heading the drag will set
+    // That heading, once the drag is long enough to count
+    [[nodiscard]] std::optional<int> DragHeading(const Aircraft& aircraft) const;
 
     // Predictive path trace for the selected aircraft
     std::shared_ptr<sf::VertexArray> mPredictivePath;
@@ -77,6 +82,9 @@ class RadarControl
     std::shared_ptr<EventCues> mEventCues;
 
     [[nodiscard]] Aircraft* Selected();
+    void Select(const SquawkCode& squawk);  // and put its name in the command line
+    void CycleSelection(int step);          // +1 next, -1 previous, in squawk order
+    void Complete();                        // Tab while typing: the verb, fix or runway
     void Deselect();
     void SyncShapes();
     [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open

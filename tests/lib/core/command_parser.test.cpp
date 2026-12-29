@@ -207,3 +207,26 @@ TEST(CommandParser, HandoffCaseInsensitive)
     ASSERT_TRUE(r.command.has_value());
     EXPECT_EQ(r.command->type, CommandType::Handoff);
 }
+
+TEST(CommandCompletion, CompletesVerbsFixesAndRunways)
+{
+    const std::vector<std::string> fixes{"ALPHA", "ALPINE", "BRAVO"};
+    const std::vector<std::string> runways{"27L", "27R"};
+
+    EXPECT_EQ(CompleteCommand("1234 hd", fixes, runways).line, "1234 HDG ");
+    EXPECT_EQ(CompleteCommand("1234 DCT b", fixes, runways).line, "1234 DCT BRAVO ");
+
+    // Several matches: their common start, and the list
+    const auto alp = CompleteCommand("1234 DCT A", fixes, runways);
+    EXPECT_EQ(alp.line, "1234 DCT ALP");
+    EXPECT_EQ(alp.options, (std::vector<std::string>{"ALPHA", "ALPINE"}));
+    const auto rwy = CompleteCommand("1234 ILS ", fixes, runways);
+    EXPECT_EQ(rwy.line, "1234 ILS 27");
+    EXPECT_EQ(rwy.options.size(), 2u);
+
+    // Nothing to complete: unchanged
+    EXPECT_EQ(CompleteCommand("1234 DCT X", fixes, runways).line, "1234 DCT X");
+    EXPECT_EQ(CompleteCommand("12", fixes, runways).line, "12");
+    EXPECT_EQ(CompleteCommand("1234 HDG 2", fixes, runways).line, "1234 HDG 2");
+    EXPECT_EQ(CompleteCommand("", fixes, runways).line, "");
+}

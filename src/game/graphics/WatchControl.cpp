@@ -11,6 +11,12 @@
 #include "UiFont.hpp"
 #include "log.hpp"
 
+namespace
+{
+// Starting view: 30 NM around the centre point in the smaller window dimension
+constexpr Rect kHomeView{-30.f, 30.f, -30.f, 30.f};
+}  // namespace
+
 static const sf::Color kStatusColor{0, 210, 120};
 static const sf::Color kStatusErrorColor{255, 200, 50};
 
@@ -80,10 +86,7 @@ void WatchControl::Start(sf::Vector2u windowSize)
 {
     mWindowSize = {static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
 
-    // Fit about 30 NM around the centre point in the smaller window dimension
-    static constexpr float kInitialRangeNM = 30.f;
-    mTransform = ScreenTransform{mWindowSize / 2.f,
-                                 std::min(mWindowSize.x, mWindowSize.y) / 2.f / kInitialRangeNM};
+    mTransform.Fit(kHomeView, mWindowSize);
     RebuildScope();
 
     mStatus->setPosition({8.f, 6.f});
@@ -179,12 +182,18 @@ void WatchControl::HandleInputs(const std::optional<sf::Event>& event,
                                 const sf::RenderWindow& window)
 {
     if (!event) return;
-    if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>())
+    // Zoom and pan; Home goes back to the starting view
+    if (mNavigation.HandleEvent(*event, window, mTransform))
     {
-        static constexpr float kZoomStep = 1.15f;
-        mTransform.ZoomAt(window.mapPixelToCoords(wheel->position),
-                          std::pow(kZoomStep, wheel->delta));
         RebuildScope();
+        return;
+    }
+    if (const auto* key = event->getIf<sf::Event::KeyPressed>();
+        key && key->code == sf::Keyboard::Key::Home)
+    {
+        mTransform.Fit(kHomeView, mWindowSize);
+        RebuildScope();
+        return;
     }
     if (const auto* key = event->getIf<sf::Event::KeyPressed>();
         key && key->code == sf::Keyboard::Key::R && mSource->IsLive())

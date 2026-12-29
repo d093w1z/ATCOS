@@ -72,17 +72,22 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 
 | Input | Action |
 |---|---|
-| Click aircraft | Select |
+| Click aircraft or its data block | Select |
+| `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
 | Drag from aircraft / right-click | Turn to that heading |
 | Arrow keys | Adjust heading / speed of the selected aircraft (while the command line is empty) |
+| `Tab` (while typing) | Complete the verb, fix or runway; lists the choices when several fit |
 | Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |
 | Mouse wheel | Zoom around the cursor |
+| Middle-drag / `Shift`+drag | Pan the scope (watch mode too) |
+| `Home` | Back to the whole sector (with nothing typed) |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
 | `R` (game over) | Restart |
 
 Type commands into the bar at the bottom and press Enter. Each command starts with
-the aircraft's 4-digit squawk code, or its callsign when it has one (`BAW123 HDG 270`):
+the aircraft's 4-digit squawk code, or its callsign when it has one (`BAW123 HDG 270`).
+Selecting an aircraft types that part for you:
 
 ```
 1234 HDG 270      turn to heading 270

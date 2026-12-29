@@ -5,6 +5,7 @@
 #include <SFML/Window/Keyboard.hpp>
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 
 namespace
 {
@@ -52,14 +53,14 @@ void CommandInput::HandleEvent(const std::optional<sf::Event>& event, bool arrow
                 break;
             case Key::Enter:
             {
-                if (mBuffer.empty()) break;
+                if (!HasText()) break;
                 if (mHistory.empty() || mHistory.back() != mBuffer) mHistory.push_back(mBuffer);
                 std::string command = std::move(mBuffer);
                 ClearBuffer();
                 mPending = std::move(command);
                 break;
             }
-            case Key::Escape:
+            case Key::Escape:  // back to just the name; with nothing typed the caller deselects
                 ClearBuffer();
                 break;
             case Key::Home:
@@ -105,11 +106,28 @@ float CommandInput::LogHeight() const
     return static_cast<float>(mLog.size()) * kLogRowPx;
 }
 
+void CommandInput::SetTarget(const std::string& name)
+{
+    const std::string prefill = name.empty() ? "" : name + " ";
+    if (!HasText())
+        mBuffer = prefill;
+    else if (!mPrefill.empty() && !prefill.empty() && mBuffer.rfind(mPrefill, 0) == 0)
+        mBuffer.replace(0, mPrefill.size(), prefill);
+    mPrefill = prefill;
+    mCursor = mBuffer.size();
+}
+
+void CommandInput::SetText(std::string text)
+{
+    mBuffer = std::move(text);
+    mCursor = mBuffer.size();
+}
+
 void CommandInput::ClearBuffer()
 {
-    mBuffer.clear();
+    mBuffer = mPrefill;
     mPending.reset();
-    mCursor = 0;
+    mCursor = mBuffer.size();
     mHistoryPos = mHistory.size();
 }
 

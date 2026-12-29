@@ -3,7 +3,9 @@
 #include <SFML/Window/Event.hpp>
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <utility>
 
@@ -18,11 +20,15 @@ RadarControl::RadarControl()
       mRadarBackground(std::make_shared<RadarBackground>()),
       mAirspaceShape(std::make_shared<AirspaceShape>()),
       mHeadingDragLine(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines, 2)),
+      mDragLabel(std::make_shared<sf::Text>(UiFont(), "", 13)),
       mPredictivePath(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10)),
       mEventCues(std::make_shared<EventCues>())
 {
+    mDragLabel->setFillColor(sf::Color::Cyan);
+    mDragLabel->setOutlineColor({8, 12, 20});
+    mDragLabel->setOutlineThickness(2.f);
     ATCOS_INFO("Radar Initialized!");
 }
 
@@ -107,10 +113,50 @@ Aircraft* RadarControl::Selected()
     return mSelected ? mSim.Find(*mSelected) : nullptr;
 }
 
+void RadarControl::Select(const SquawkCode& squawk)
+{
+    mSelected = squawk;
+    if (const Aircraft* ac = mSim.Find(squawk))
+        mCommandInput->SetTarget(Simulation::DisplayName(squawk, *ac));
+}
+
+void RadarControl::CycleSelection(int step)
+{
+    const auto& aircraft = mSim.GetAircraft();
+    if (aircraft.empty()) return;
+    auto it = mSelected ? aircraft.find(*mSelected) : aircraft.end();
+    if (step > 0)
+        it = (it == aircraft.end() || std::next(it) == aircraft.end()) ? aircraft.begin()
+                                                                       : std::next(it);
+    else
+        it = (it == aircraft.end() || it == aircraft.begin()) ? std::prev(aircraft.end())
+                                                              : std::prev(it);
+    Select(it->first);
+}
+
+void RadarControl::Complete()
+{
+    const Airspace& airspace = mSim.GetAirspace();
+    std::vector<std::string> fixes;
+    std::vector<std::string> runways;
+    for (const auto& fix : airspace.fixes) fixes.push_back(fix.name);
+    for (const auto& rwy : airspace.runways)
+        if (rwy.active) runways.push_back(rwy.id);
+    const auto completion = CompleteCommand(mCommandInput->Text(), fixes, runways);
+    mCommandInput->SetText(completion.line);
+    if (!completion.options.empty())
+    {
+        std::string list;
+        for (const auto& option : completion.options) list += (list.empty() ? "" : "  ") + option;
+        mCommandInput->Post(list);
+    }
+}
+
 void RadarControl::Deselect()
 {
     mSelected.reset();
     mDragging = false;
+    mCommandInput->SetTarget("");
 }
 
 void RadarControl::UpdateSeed(float dt)
@@ -215,6 +261,15 @@ void RadarControl::Update(float dt)
             (*mHeadingDragLine)[0] = {mTransform.ToScreen(selected->GetPosition()), sf::Color::Cyan};
             (*mHeadingDragLine)[1] = {mDragScreenPos, sf::Color{0, 255, 255, 80}};
             mRenderEngine->AddDrawables(mHeadingDragLine);
+            if (const auto heading = DragHeading(*selected))
+            {
+                // The heading it will get, just past the cursor
+                char text[8];
+                std::snprintf(text, sizeof text, "%03d", *heading == 0 ? 360 : *heading);
+                mDragLabel->setString(text);
+                mDragLabel->setPosition(mDragScreenPos + sf::Vector2f{12.f, -18.f});
+                mRenderEngine->AddDrawables(mDragLabel);
+            }
         }
     }
     mRenderEngine->AddDrawables(mCommandInput);
@@ -331,17 +386,42 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     // Block all game-play input during game over (R and F1 handled above)
     if (IsGameOver()) return;
 
+    // Tab / Shift+Tab with nothing typed: select the next / previous aircraft; while
+    // typing, complete the word
+    if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
+        kp && kp->code == sf::Keyboard::Key::Tab)
+    {
+        if (mCommandInput->HasText())
+            Complete();
+        else
+            CycleSelection(kp->shift ? -1 : 1);
+        return;
+    }
+
+    // Escape with nothing typed deselects (with text, the command line clears it)
+    if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
+        kp && kp->code == sf::Keyboard::Key::Escape && !mCommandInput->HasText())
+    {
+        Deselect();
+        return;
+    }
+
     // Arrow keys edit the command line while it has text (or nothing is selected to
     // steer); otherwise UpdateHeldKeys steers the selected aircraft with them
     mCommandInput->HandleEvent(event, mCommandInput->HasText() || !Selected());
 
-    // Mouse wheel: zoom about the cursor
-    if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>())
+    // Zoom and pan; Home (with nothing typed) shows the whole sector again
+    if (mNavigation.HandleEvent(*event, window, mTransform))
     {
-        static constexpr float kZoomStep = 1.15f;
-        mTransform.ZoomAt(window.mapPixelToCoords(wheel->position),
-                          std::pow(kZoomStep, wheel->delta));
         RebuildScope();
+        return;
+    }
+    if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
+        kp && kp->code == sf::Keyboard::Key::Home && !mCommandInput->HasText())
+    {
+        mTransform.Fit(mSim.GetSector(), mWindowSize);
+        RebuildScope();
+        return;
     }
 
     if (const auto* mb = event->getIf<sf::Event::MouseButtonPressed>())
@@ -350,18 +430,27 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
         if (mb->button == sf::Mouse::Button::Left)
         {
-            // Click an aircraft to select it (and start a heading drag); empty space deselects
-            Deselect();
-            for (const auto& [squawk, shape] : mShapes)
+            // Click an aircraft to select it and start a heading drag, or its data block
+            // to just select it; empty space deselects
+            const auto findHit = [&](auto contains)
             {
-                if (shape->ContainsPoint(clickPos))
-                {
-                    mSelected = squawk;
-                    mDragging = true;
-                    mDragScreenPos = clickPos;
-                    break;
-                }
+                return std::find_if(mShapes.begin(), mShapes.end(),
+                                    [&](const auto& entry) { return contains(*entry.second); });
+            };
+            const auto blip =
+                findHit([&](const AircraftShape& s) { return s.ContainsPoint(clickPos); });
+            const auto block =
+                findHit([&](const AircraftShape& s) { return s.BlockContains(clickPos); });
+            if (blip != mShapes.end())
+            {
+                Select(blip->first);
+                mDragging = true;
+                mDragScreenPos = clickPos;
             }
+            else if (block != mShapes.end())
+                Select(block->first);
+            else
+                Deselect();
         }
 
         // Right-click: turn the selected aircraft toward the cursor
@@ -383,16 +472,20 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         {
             mDragging = false;
             if (Aircraft* ac = Selected())
-            {
-                // Only apply if dragged far enough (on screen) to be intentional
-                static constexpr float kMinDragPx = 15.f;
-                const sf::Vector2f from = mTransform.ToScreen(ac->GetPosition());
-                if (std::hypot(mDragScreenPos.x - from.x, mDragScreenPos.y - from.y) > kMinDragPx)
-                    ac->AssignHeading(
-                        BearingDeg(ac->GetPosition(), mTransform.ToWorld(mDragScreenPos)));
-            }
+                if (const auto heading = DragHeading(*ac)) ac->AssignHeading(*heading);
         }
     }
+}
+
+std::optional<int> RadarControl::DragHeading(const Aircraft& aircraft) const
+{
+    // Only once dragged far enough from the blip to be intentional
+    static constexpr float kMinDragPx = 15.f;
+    const sf::Vector2f from = mTransform.ToScreen(aircraft.GetPosition());
+    if (std::hypot(mDragScreenPos.x - from.x, mDragScreenPos.y - from.y) <= kMinDragPx)
+        return std::nullopt;
+    const float bearing = BearingDeg(aircraft.GetPosition(), mTransform.ToWorld(mDragScreenPos));
+    return static_cast<int>(std::lround(bearing)) % 360;
 }
 
 void RadarControl::UpdateHeldKeys(float dt)

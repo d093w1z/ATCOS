@@ -30,12 +30,15 @@ std::string BuildHelp(const Airspace& airspace, bool callsigns)
     std::string h;
     h += "  HOW TO PLAY  " + airspace.name + "\n";
     h += "  ----------------------------------------\n\n";
-    h += row("  Click aircraft", 23, "Select");
+    h += row("  Click aircraft", 23, "Select (or its label)");
+    h += row("  Tab / Shift+Tab", 23, "Next / previous aircraft");
     h += row("  Drag from aircraft", 23, "Set heading");
     h += row("  Right-click", 23, "Point to heading");
     h += row("  Arrows (hold)", 23, "Turn / speed");
     h += row("  Mouse wheel", 23, "Zoom");
+    h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
     h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
+    h += "    (selecting types its name, Tab completes)\n";
     h += row("    1234 HDG 270", 20, "set heading");
     h += row("    1234 SPD 220", 20, "set speed (knots)");
     h += row("    1234 FL 090", 20, "set altitude (FL)");

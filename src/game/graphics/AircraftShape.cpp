@@ -255,3 +255,8 @@ bool AircraftShape::ContainsPoint(const sf::Vector2f& point) const
     const float dy = point.y - c.y;
     return (dx * dx + dy * dy) <= (r * r);
 }
+
+bool AircraftShape::BlockContains(const sf::Vector2f& point) const
+{
+    return mDataBg.getGlobalBounds().contains(point);
+}

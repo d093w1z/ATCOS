@@ -22,10 +22,19 @@ class CommandInput : public sf::Drawable
     // `arrowKeys`: the arrow keys edit the line (cursor, history) rather than being left
     // to steer the selected aircraft
     void HandleEvent(const std::optional<sf::Event>& event, bool arrowKeys);
+    // The player typed something beyond the selected aircraft's name
     [[nodiscard]] bool HasText() const
     {
-        return !mBuffer.empty();
+        return !mBuffer.empty() && mBuffer != mPrefill;
     }
+    // The selected aircraft's name (empty: none) starts the line, so only the command
+    // needs typing; it replaces the previous one if the line still starts with that
+    void SetTarget(const std::string& name);
+    [[nodiscard]] const std::string& Text() const
+    {
+        return mBuffer;
+    }
+    void SetText(std::string text);  // cursor to the end
     void Update(float dt);
     [[nodiscard]] std::optional<std::string> ConsumePendingCommand();
     // Add a line to the log; it fades out after `duration` seconds
@@ -38,6 +47,7 @@ class CommandInput : public sf::Drawable
     sf::RectangleShape mBackground;
     sf::Text mText;
     std::string mBuffer;
+    std::string mPrefill;               // "NAME " of the selected aircraft, or empty
     std::size_t mCursor = 0;            // insertion point in mBuffer
     std::vector<std::string> mHistory;  // sent commands, oldest first
     std::size_t mHistoryPos = 0;        // == size(): not browsing
