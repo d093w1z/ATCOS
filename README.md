@@ -64,8 +64,9 @@ spread around the airport. Compass-point gates (`NORTH`, `EAST`, ...) fill any d
 with no suitable navaid. Then `DCT` takes the gate names and `ILS` the runway designators
 (`ILS 27L`). As at a real airport, only one landing direction is in use: the longest
 runway's end facing a westerly wind, plus the runways within 30° of it (both 27s at
-Heathrow). Only those runways have ILS cones and accept an ILS clearance. The bundled database is `assets/airports.txt`; rebuild it from fresh
-OurAirports CSVs with [`tools/make_airports.py`](tools/make_airports.py).
+Heathrow). Only those runways have ILS cones and accept an ILS clearance. The bundled
+database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
+[`tools/make_airports.py`](tools/make_airports.py).
 
 ## How to play
 

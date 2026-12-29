@@ -15,3 +15,6 @@ bin/
 .cache/
 .vs/
 .vscode/
+
+# Per-user config overrides (may hold credentials), wherever they are
+GameConfiguration.local.toml
