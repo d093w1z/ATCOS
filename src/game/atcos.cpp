@@ -33,6 +33,7 @@ constexpr const char* kDefaultReplay = "assets/replays/egll-sample.txt";
 constexpr const char* kLocalConfig = "GameConfiguration.local.toml";
 constexpr const char* kAirportDb = "assets/airports.txt";
 constexpr const char* kMenuFile = "StartMenu.toml";  // the menu's last choice
+constexpr const char* kSaveFile = "saved-game.txt";  // the game in progress
 
 constexpr const char* kUsage =
     "Usage: ATCOS [options]\n"
@@ -94,6 +95,11 @@ sf::Image MakeIcon()
             icon.setPixel({x, y}, c);
         }
     return icon;
+}
+
+GameMode ModeNamed(const std::string& name)
+{
+    return name == "Challenge" ? GameMode::Challenge : GameMode::Endless;
 }
 
 std::optional<AirportRecord> LookupAirport(const std::string& icao)
@@ -193,8 +199,12 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     if (std::filesystem::exists(kLocalConfig)) mConfig.parseFile(kLocalConfig);
     Settings& settings = mConfig.GetSettings();
     // The menu starts from the settings, then from what was chosen last time
-    settings.Menu = {0, settings.Game.Airport, kDefaultReplay, settings.Live.Provider,
-                     settings.Game.TimeScale};
+    settings.Menu = {0,
+                     settings.Game.Airport,
+                     kDefaultReplay,
+                     settings.Live.Provider,
+                     settings.Game.TimeScale,
+                     settings.Game.Mode};
     if (std::filesystem::exists(kMenuFile)) mConfig.parseFile(kMenuFile);
 
     mWindow = sf::RenderWindow(sf::VideoMode({settings.Window.Width, settings.Window.Height}),
@@ -223,6 +233,7 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     launch.game = game || launch.traffic == Launch::Traffic::None;
     launch.airport = settings.Game.Airport;
     launch.timeScale = settings.Game.TimeScale;
+    launch.mode = settings.Game.Mode;
     launch.recording = watchFile.value_or("");
     launch.speed = speed;
     launch.provider = settings.Live.Provider;
@@ -313,7 +324,19 @@ void ATCOSApp::Start(const Launch& launch)
     auto airport = LookupAirport(launch.airport);
     const bool airportMissing = !launch.airport.empty() && !airport;
     if (!airport && source) airport = sourceAirport;
+    const bool seeded = source != nullptr;
     StartGame(airport, launch.timeScale, std::move(source));
+    mRadar->SetMode(ModeNamed(launch.mode));
+    if (!seeded) mRadar->SaveTo(kSaveFile);  // real traffic can't be resumed
+    if (launch.resume)
+    {
+        std::ifstream saved(kSaveFile);
+        if (!mRadar->Resume(saved))
+        {
+            mRadar.reset();
+            throw std::runtime_error(std::string("cannot read the saved game in ") + kSaveFile);
+        }
+    }
     // A typo in the config shouldn't go unnoticed: the game may be started without a
     // terminal to read the log in
     if (airportMissing)
@@ -339,6 +362,7 @@ void ATCOSApp::PlayWatchedTraffic()
     mRenderEngine->ClearDrawables();
     mWatch.reset();
     StartGame(mWatchAirport, mConfig.GetSettings().Game.TimeScale, std::move(source));
+    mRadar->SetMode(ModeNamed(mConfig.GetSettings().Game.Mode));
     mSwallowChar = true;
 }
 
@@ -360,6 +384,9 @@ void ATCOSApp::ShowMenu()
         auto airport = FindAirport(db, icao);
         return airport ? std::optional(airport->name) : std::nullopt;
     };
+    std::ifstream saved(kSaveFile);
+    if (const auto airport = RadarControl::SavedAirport(saved))
+        options.savedGame = airport->empty() ? "ATCOS aerodrome" : *airport;
     mMenu = std::make_unique<StartMenu>(settings.Menu, std::move(options), mWindow.getSize());
 }
 
@@ -373,14 +400,21 @@ void ATCOSApp::StartFromMenu(StartMenu::Item item)
     }
     const Settings::_Menu& state = mMenu->State();
     Launch launch;
-    launch.game = item == Item::Play || item == Item::PlayAirport || item == Item::PlayRecording ||
-                  item == Item::PlayLive;
+    launch.game = item == Item::Continue || item == Item::Play || item == Item::PlayAirport ||
+                  item == Item::PlayRecording || item == Item::PlayLive;
     launch.traffic = item == Item::WatchRecording || item == Item::PlayRecording
                          ? Launch::Traffic::Recording
                      : item == Item::WatchLive || item == Item::PlayLive ? Launch::Traffic::Live
                                                                          : Launch::Traffic::None;
     if (item == Item::PlayAirport) launch.airport = state.Airport;
+    if (item == Item::Continue)
+    {
+        std::ifstream saved(kSaveFile);
+        launch.airport = RadarControl::SavedAirport(saved).value_or("");
+        launch.resume = true;
+    }
     launch.timeScale = state.TimeScale;
+    launch.mode = state.Mode;
     launch.recording = state.Recording;
     launch.provider = state.Provider;
     try

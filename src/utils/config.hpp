@@ -22,6 +22,8 @@ struct Settings
         float TimeScale = 15.f;
         // ICAO code of a real airport to play at; empty = the built-in aerodrome
         std::string Airport;
+        // "Endless" (no game over, mistakes cost points) or "Challenge" (three strikes)
+        std::string Mode = "Endless";
     } Game;
     struct _Live
     {
@@ -46,6 +48,7 @@ struct Settings
         std::string Recording;  // replay file
         std::string Provider;   // live feed
         float TimeScale = 0.f;  // Play / Play at airport
+        std::string Mode;       // as [Game] Mode
     } Menu;
 };
 

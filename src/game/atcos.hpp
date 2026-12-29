@@ -22,6 +22,8 @@ struct Launch
     bool game = true;     // play; false = watch the real traffic
     std::string airport;  // game with generated traffic: ICAO, empty = built-in
     float timeScale = 15.f;
+    std::string mode = "Endless";           // or "Challenge"
+    bool resume = false;                    // carry on with the saved game (at `airport`)
     std::string recording;                  // Traffic::Recording
     float speed = 1.f;                      // replay speed
     std::string provider;                   // Traffic::Live

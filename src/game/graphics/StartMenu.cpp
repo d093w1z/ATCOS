@@ -10,9 +10,9 @@
 namespace
 {
 using Item = StartMenu::Item;
-constexpr std::array kItems{Item::Play,      Item::PlayAirport, Item::WatchRecording,
-                            Item::PlayRecording, Item::WatchLive, Item::PlayLive,
-                            Item::GameSpeed, Item::Quit};
+constexpr std::array kItems{
+    Item::Continue,  Item::Play,     Item::PlayAirport, Item::WatchRecording, Item::PlayRecording,
+    Item::WatchLive, Item::PlayLive, Item::GameSpeed,   Item::Mode,           Item::Quit};
 constexpr std::array kSpeeds{1.f, 2.f, 5.f, 10.f, 15.f, 20.f, 30.f};
 constexpr std::size_t kIcaoLength = 4;
 
@@ -20,6 +20,8 @@ const char* Label(Item item)
 {
     switch (item)
     {
+        case Item::Continue:
+            return "Continue";
         case Item::Play: return "Play";
         case Item::PlayAirport: return "Play at airport";
         case Item::WatchRecording: return "Watch recording";
@@ -27,6 +29,8 @@ const char* Label(Item item)
         case Item::WatchLive: return "Watch live";
         case Item::PlayLive: return "Play live traffic";
         case Item::GameSpeed: return "Game speed";
+        case Item::Mode:
+            return "Mode";
         case Item::Quit: return "Quit";
     }
     return "";
@@ -36,6 +40,8 @@ std::string Description(Item item, const std::string& liveCentre)
 {
     switch (item)
     {
+        case Item::Continue:
+            return "The game you left, where you left it";
         case Item::Play: return "Generated traffic at the built-in airport";
         case Item::PlayAirport: return "A real airport's runways, gates from its navaids";
         case Item::WatchRecording: return "Real traffic, recorded, replayed in a loop";
@@ -43,6 +49,8 @@ std::string Description(Item item, const std::string& liveCentre)
         case Item::WatchLive: return "Real aircraft near " + liveCentre + " now, from ADS-B";
         case Item::PlayLive: return "A game with the aircraft near " + liveCentre + " now";
         case Item::GameSpeed: return "Simulated seconds per second in Play (1 = real time)";
+        case Item::Mode:
+            return "Endless: mistakes cost points. Challenge: 3 strikes, game over";
         case Item::Quit: return "";
     }
     return "";
@@ -51,8 +59,8 @@ std::string Description(Item item, const std::string& liveCentre)
 // Items with a list to step through: drawn with < > around the value
 bool HasList(Item item)
 {
-    return item == Item::WatchRecording || item == Item::PlayRecording ||
-           item == Item::WatchLive || item == Item::PlayLive || item == Item::GameSpeed;
+    return item == Item::WatchRecording || item == Item::PlayRecording || item == Item::WatchLive ||
+           item == Item::PlayLive || item == Item::GameSpeed || item == Item::Mode;
 }
 
 // The next (dir +1) or previous (-1) entry after `current`, wrapping round
@@ -79,6 +87,10 @@ StartMenu::StartMenu(Settings::_Menu state, Options options, sf::Vector2u window
     : mState(std::move(state)), mOptions(std::move(options))
 {
     mState.Item = std::clamp(mState.Item, 0, static_cast<int>(kItems.size()) - 1);
+    // A saved game is what you most likely want; without one, start on Play
+    if (mOptions.savedGame) mState.Item = 0;
+    if (!mOptions.savedGame && Current() == Item::Continue) mState.Item = 1;
+    if (mState.Mode != "Challenge") mState.Mode = "Endless";
     auto& recs = mOptions.recordings;
     if (std::find(recs.begin(), recs.end(), mState.Recording) == recs.end())
         mState.Recording = recs.empty() ? "" : recs.front();
@@ -138,6 +150,9 @@ void StartMenu::Change(int dir)
             mState.TimeScale = next;
             break;
         }
+        case Item::Mode:
+            mState.Mode = mState.Mode == "Challenge" ? "Endless" : "Challenge";
+            break;
         default: break;
     }
 }
@@ -147,6 +162,8 @@ std::string StartMenu::Value(Item item) const
     std::string v;
     switch (item)
     {
+        case Item::Continue:
+            return "   " + mOptions.savedGame.value_or("no saved game");
         case Item::Play: return "   ATCOS aerodrome";  // in line with the < > values
         case Item::PlayAirport:
         {
@@ -176,6 +193,9 @@ std::string StartMenu::Value(Item item) const
             v = std::to_string(static_cast<int>(mState.TimeScale)) + "x";
             break;
         }
+        case Item::Mode:
+            v = mState.Mode;
+            break;
         case Item::Quit: return "";
     }
     return "<  " + v + "  >";
@@ -187,8 +207,10 @@ std::optional<Item> StartMenu::HandleEvent(const sf::Event& event, const sf::Ren
     const auto start = [&]
     {
         const Item item = Current();
-        if (item == Item::GameSpeed) return Change(1);
-        if (item == Item::PlayAirport && !mAirportName)
+        if (item == Item::GameSpeed || item == Item::Mode) return Change(1);
+        if (item == Item::Continue && !mOptions.savedGame)
+            mError = "No saved game yet: games save as you play";
+        else if (item == Item::PlayAirport && !mAirportName)
             mError = "Type the ICAO code of an airport, e.g. EGLL or KJFK";
         else if ((item == Item::WatchRecording || item == Item::PlayRecording) &&
                  mState.Recording.empty())
@@ -295,7 +317,11 @@ void StartMenu::Layout()
         if (item == Item::Quit) y += rowH * 0.5f;
         const bool current = item == Current();
         const float textY = y + (rowH - Px(16.f)) / 2.f - Px(2.f);
-        mTexts.push_back(MakeText(Label(item), 16, current ? theme::kSelected : theme::kText,
+        const bool unavailable = item == Item::Continue && !mOptions.savedGame;
+        mTexts.push_back(MakeText(Label(item), 16,
+                                  current       ? theme::kSelected
+                                  : unavailable ? theme::kTextMuted
+                                                : theme::kText,
                                   {left + Px(10.f), textY}));
         mTexts.push_back(MakeText(Value(item), 14, current ? theme::kText : theme::kTextMuted,
                                   {valueX, textY + Px(1.f)}));
