@@ -22,11 +22,11 @@ mouse or typed ATC commands while keeping everyone separated.
   validation and feedback for each.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
   touchdown detection, and a go-around if the aircraft overshoots.
-- **Separation monitoring.** 3 nm / 1000 ft minima with red conflict and amber
-  proximity alerts. A conflict that lasts 5 s is a strike, and 3 strikes end the game.
-- **Radar display.** Data blocks with type, wake category and climb/descent trend,
-  2-minute speed vectors, history trails, and a 20-minute predicted path for the
-  selected aircraft.
+- **Separation monitoring.** 3 nm / 1000 ft minima. Aircraft in conflict turn red with a
+  filled blip and `CNF` in the data block; close ones turn amber with a double outline. A conflict that lasts 5 s is a strike, and 3 strikes end the game.
+- **Radar display.** Two-line data blocks (callsign, clearance, level with
+  climb/descent trend, speed); the selected aircraft's adds type, wake category and
+  heading, and a 20-minute predicted path. 2-minute speed vectors and history trails.
 - **Real airports.** Play at any of 2,800 airports with scheduled service: real runway
   layouts, landing in one direction like the real thing, with entry/exit gates on
   nearby VORs and NDBs.
@@ -55,6 +55,8 @@ Window size, the time scale and the airport live in
 [`GameConfiguration.toml`](GameConfiguration.toml). The simulation runs in real units
 (nautical miles, knots, flight levels, standard-rate turns, 1000 ft/min climbs).
 `TimeScale = 15` gives the arcade pace; `TimeScale = 1` is real time.
+Text and the HUD grow with the window (`UiScale = 0`, automatic) or by a fixed
+`UiScale` such as `1.5`.
 
 By default you play at the built-in ATCOS aerodrome (one runway, fixes ALPHA–ECHO). Set
 `Airport` under `[Game]` to an ICAO code (`"EGLL"`, `"KJFK"`, `"VABB"`, ...) to play at a

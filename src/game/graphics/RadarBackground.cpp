@@ -4,17 +4,18 @@
 #include <cmath>
 #include <string>
 
+#include "Theme.hpp"
 #include "UiFont.hpp"
 
 void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& transform,
                             const std::optional<Rect>& sector)
 {
     mBackground.setSize(windowSize);
-    mBackground.setFillColor(sf::Color{10, 14, 20});
+    mBackground.setFillColor(theme::kBackground);
 
     // Range rings every 10 NM around the aerodrome, out to the farthest window corner
     static constexpr float kRingSpacingNM = 10.f;
-    static const sf::Color kRingColor{25, 60, 38, 90};
+    static const sf::Color kRingColor = theme::Alpha(theme::kMapLine, 130);
     const sf::Vector2f center = transform.ToScreen({0.f, 0.f});
     float farthestNM = 0.f;
     for (const sf::Vector2f corner :
@@ -24,9 +25,9 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
     const int numRings = static_cast<int>(farthestNM / kRingSpacingNM);
 
     // Labels on every ring, or every few when zoomed out so they don't crowd
-    static constexpr float kMinLabelGapPx = 36.f;
+    const float kMinLabelGapPx = theme::Px(36.f);
     static constexpr float kLabelBearingDeg = 45.f;
-    static const sf::Color kLabelColor{70, 130, 90, 200};
+    static const sf::Color kLabelColor = theme::kMapLabel;
     const int labelEvery = std::max(
         1, static_cast<int>(std::ceil(kMinLabelGapPx / (kRingSpacingNM * transform.pxPerNM))));
 
@@ -39,10 +40,10 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
             const float nm = kRingSpacingNM * static_cast<float>(i);
             sf::Text label(UiFont(),
                            std::to_string(static_cast<int>(nm)) + (i == labelEvery ? " NM" : ""),
-                           10);
+                           theme::TextPx(10));
             label.setFillColor(kLabelColor);
             label.setPosition(transform.ToScreen(HeadingVector(kLabelBearingDeg) * nm) +
-                              sf::Vector2f{3.f, -12.f});
+                              sf::Vector2f{theme::Px(3.f), -theme::Px(12.f)});
             mRingLabels.push_back(label);
         }
         const float r = kRingSpacingNM * static_cast<float>(i) * transform.pxPerNM;
@@ -56,15 +57,15 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
     }
 
     // Subtle crosshair on the aerodrome
-    static constexpr float kCrossLen = 10.f;
-    static const sf::Color kCrossColor{30, 70, 45, 120};
+    const float kCrossLen = theme::Px(10.f);
+    static const sf::Color kCrossColor = theme::Alpha(theme::kMapLine, 120);
     mCrosshair[0] = {{center.x - kCrossLen, center.y}, kCrossColor};
     mCrosshair[1] = {{center.x + kCrossLen, center.y}, kCrossColor};
     mCrosshair[2] = {{center.x, center.y - kCrossLen}, kCrossColor};
     mCrosshair[3] = {{center.x, center.y + kCrossLen}, kCrossColor};
 
     // Sector boundary: aircraft are handed off when they cross it (visible once zoomed out)
-    static const sf::Color kSectorColor{40, 90, 60, 140};
+    static const sf::Color kSectorColor = theme::Alpha(theme::kMapFeature, 110);
     mSectorOutline.clear();
     if (!sector) return;
     for (const Vec2 corner : {Vec2{sector->minX, sector->maxY}, Vec2{sector->maxX, sector->maxY},

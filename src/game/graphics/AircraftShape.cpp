@@ -4,14 +4,10 @@
 #include <iomanip>
 #include <sstream>
 
+#include "Theme.hpp"
 #include "UiFont.hpp"
 #include "log.hpp"
 
-// Normal / proximity / conflict / selected colours
-static const sf::Color kColorNormal{0, 210, 120};
-static const sf::Color kColorProximity{255, 200, 50};
-static const sf::Color kColorConflict{255, 70, 70};
-static const sf::Color kColorSelected{0, 200, 255};
 
 // Speed vector: where the aircraft will be in 2 minutes (a common radar setting)
 static constexpr float kVelVectorSecs = 120.f;
@@ -24,15 +20,11 @@ AircraftShape::AircraftShape(float size)
       mBody(sf::PrimitiveType::LineStrip, 5),
       mVelocityVector(sf::PrimitiveType::Lines, 2),
       mLeaderLine(sf::PrimitiveType::Lines, 2),
+      mFill(sf::PrimitiveType::TriangleFan),
+      mOuter(sf::PrimitiveType::LineStrip),
       mLabel(UiFont())
 {
-    mLabel.setCharacterSize(11);
-
     mRing.setFillColor(sf::Color::Transparent);
-    mRing.setRadius(mSize + 4.f);
-    sf::FloatRect rb = mRing.getLocalBounds();
-    mRing.setOrigin(rb.getCenter());
-
     mDataBg.setOutlineThickness(0.5f);
 }
 
@@ -43,7 +35,9 @@ void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
     target.draw(mLeaderLine, states);
     target.draw(mDataBg, states);
     target.draw(mLabel, states);
+    target.draw(mFill, states);
     target.draw(mBody, states);
+    target.draw(mOuter, states);
     if (mSelected) target.draw(mRing, states);
 }
 
@@ -51,26 +45,27 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
                          const ScreenTransform& transform)
 {
     Sync(Blip{aircraft.GetPosition(), aircraft.GetHeading(), aircraft.GetSpeed(),
-              StateLabel(aircraft)},
+              StateLabel(aircraft, highlight.selected)},
          highlight, transform);
 }
 
 void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform)
 {
     mSelected = highlight.selected;
+    const float size = theme::Px(mSize);  // blip, at the UI scale
     const Vec2 pos = blip.position;
     const sf::Vector2f center = transform.ToScreen(pos);
 
     // Resolve display colour by priority: conflict > proximity > selected > normal
     sf::Color col;
     if (highlight.conflict)
-        col = kColorConflict;
+        col = theme::kAlert;
     else if (highlight.proximity)
-        col = kColorProximity;
+        col = theme::kWarning;
     else if (mSelected)
-        col = kColorSelected;
+        col = theme::kSelected;
     else
-        col = kColorNormal;
+        col = theme::kGood;
 
     // History trail: drop a dot each time the aircraft has flown kTrailSpacingNM
     if (mTrailWorld.empty() || Distance(mTrailWorld.front(), pos) >= kTrailSpacingNM)
@@ -81,21 +76,29 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mTrail.clear();
     for (const Vec2& p : mTrailWorld)
     {
-        sf::CircleShape dot(2.f);
-        dot.setOrigin({2.f, 2.f});
+        const float r = theme::Px(2.f);
+        sf::CircleShape dot(r);
+        dot.setOrigin({r, r});
         dot.setPosition(transform.ToScreen(p));
         dot.setFillColor({col.r, col.g, col.b, 60});
         mTrail.push_back(dot);
     }
 
     // Diamond blip
-    const float s = mSize / 2.f;
+    const float s = size / 2.f;
     mBody[0].position = center + sf::Vector2f{0.f, -s};
     mBody[1].position = center + sf::Vector2f{s, 0.f};
     mBody[2].position = center + sf::Vector2f{0.f, s};
     mBody[3].position = center + sf::Vector2f{-s, 0.f};
     mBody[4].position = center + sf::Vector2f{0.f, -s};  // close
     for (int i = 0; i < 5; ++i) mBody[i].color = col;
+    mFill.clear();
+    mOuter.clear();
+    if (highlight.conflict)
+        for (int i = 0; i < 4; ++i) mFill.append({mBody[i].position, col});
+    else if (highlight.proximity)
+        for (int i = 0; i < 5; ++i)
+            mOuter.append({center + (mBody[i].position - center) * 2.f, col});
 
     // Speed vector
     const sf::Vector2f vecEnd = transform.ToScreen(
@@ -104,16 +107,23 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mVelocityVector[1] = {vecEnd, {col.r, col.g, col.b, 60}};
 
     // Selection ring
+    const float ringR = size + theme::Px(4.f);
+    mRing.setRadius(ringR);
+    mRing.setOrigin({ringR, ringR});
     mRing.setPosition(center);
     mRing.setOutlineColor({col.r, col.g, col.b, 160});
     mRing.setOutlineThickness(highlight.conflict ? 2.f : 1.f);
 
-    mLabel.setString(blip.label);
+    // In conflict the data block says so too, at the end of its first line
+    std::string label = blip.label;
+    if (highlight.conflict) label.insert(std::min(label.find('\n'), label.size()), " CNF");
+    mLabel.setString(label);
+    mLabel.setCharacterSize(theme::TextPx(11));
     mLabel.setFillColor(col);
     const sf::FloatRect lb = mLabel.getLocalBounds();
-    mBlockSize = {lb.size.x + 8.f, lb.size.y + 6.f};
+    mBlockSize = {lb.size.x + theme::Px(8.f), lb.size.y + theme::Px(6.f)};
     mCenter = center;
-    mDataBg.setFillColor({8, 12, 20, 195});
+    mDataBg.setFillColor(theme::Alpha(theme::kPanel, 195));
     mDataBg.setOutlineColor({col.r, col.g, col.b, 90});
     mLeaderLine[0].color = mLeaderLine[1].color = {col.r, col.g, col.b, 50};
     PlaceBlock(mSlot);
@@ -125,9 +135,9 @@ static constexpr int kSlots = 8;
 
 sf::FloatRect AircraftShape::BlockRect(int slot) const
 {
-    static constexpr float kGapX = 10.f;
-    static constexpr float kGapY = 10.f;
-    static constexpr float kFar = 28.f;
+    const float kGapX = theme::Px(10.f);
+    const float kGapY = theme::Px(10.f);
+    const float kFar = theme::Px(28.f);
     const float reach = slot < 4 ? 0.f : kFar;
     const bool left = (slot % 4) == 1 || (slot % 4) == 3;
     const bool below = (slot % 4) >= 2;
@@ -142,7 +152,7 @@ void AircraftShape::PlaceBlock(int slot)
     const sf::FloatRect box = BlockRect(slot);
     mDataBg.setSize(box.size);
     mDataBg.setPosition(box.position);
-    mLabel.setPosition(box.position + sf::Vector2f{4.f, 2.f});
+    mLabel.setPosition(box.position + sf::Vector2f{theme::Px(4.f), theme::Px(2.f)});
 
     // Leader line from the blip to the nearest corner of the block
     const bool left = box.position.x < mCenter.x;
@@ -173,7 +183,7 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
                 c += kBlockCost + hit->size.x * hit->size.y / 100.f;
         for (const AircraftShape* s : shapes)
         {
-            const sf::Vector2f r{s->mSize, s->mSize};
+            const sf::Vector2f r{theme::Px(s->mSize), theme::Px(s->mSize)};
             if (s != self && box.findIntersection({s->mCenter - r, r * 2.f})) c += kBlipCost;
         }
         return c;
@@ -198,7 +208,7 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
     }
 }
 
-std::string AircraftShape::StateLabel(const Aircraft& aircraft)
+std::string AircraftShape::StateLabel(const Aircraft& aircraft, bool full)
 {
     using ApproachMode = Aircraft::ApproachMode;
     std::ostringstream ss;
@@ -208,11 +218,12 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft)
     const int fl = static_cast<int>(aircraft.GetFlightLevel());
     const int tfl = static_cast<int>(aircraft.GetTargetFlightLevel());
 
-    // Line 1: squawk + type code + WTC + clearance limit (ARR, or exit fix/level)
+    // Line 1: squawk or callsign, type code + WTC (full block), clearance limit (ARR, or
+    // exit fix/level)
     const auto& perf = aircraft.GetPerf();
     const FlightPlan& plan = aircraft.GetFlightPlan();
-    ss << (aircraft.GetCallsign().empty() ? aircraft.GetSquawkCode() : aircraft.GetCallsign())
-       << " " << perf.icaoCode << "/" << perf.wtcLabel;
+    ss << (aircraft.GetCallsign().empty() ? aircraft.GetSquawkCode() : aircraft.GetCallsign());
+    if (full) ss << " " << perf.icaoCode << "/" << perf.wtcLabel;
     if (plan.IsArrival())
         ss << " ARR";
     else if (!plan.exitFix.empty())
@@ -222,10 +233,16 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft)
     // Line 2: flight level (with trend arrow) + speed
     ss << "FL" << std::setw(3) << std::setfill('0') << fl;
     if (fl != tfl) ss << (tfl > fl ? "+" : "-") << std::setw(3) << std::setfill('0') << tfl;
-    ss << "  " << spd << "kt\n";
+    ss << "  " << spd << "kt";
+    const ApproachMode mode = aircraft.GetApproachMode();
+    if (!full)
+    {
+        if (mode == ApproachMode::Intercepting || mode == ApproachMode::OnGlideslope) ss << " ILS";
+        return ss.str();
+    }
+    ss << "\n";
 
     // Line 3: heading (with target) or ILS mode indicator
-    const ApproachMode mode = aircraft.GetApproachMode();
     if (mode == ApproachMode::Intercepting)
     {
         ss << "HDG " << std::setw(3) << std::setfill('0') << hdg << " [ILS]";

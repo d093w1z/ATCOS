@@ -35,7 +35,8 @@ class AircraftShape : public sf::Drawable
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;  // the blip
     [[nodiscard]] bool BlockContains(const sf::Vector2f& point) const;  // the data block
 
-    [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft);
+    // Data block text: `full` (the selected aircraft) adds the type and the heading line
+    [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft, bool full = true);
 
     // Moves data blocks around their blips so they overlap each other, other blips and
     // the edges of `area` (the screen minus HUD bars) as little as possible. Call after
@@ -47,6 +48,9 @@ class AircraftShape : public sf::Drawable
     float mSize;
 
     sf::VertexArray mBody;           // diamond blip (5 vertices, LineStrip)
+    // Shape cues besides colour: filled in conflict, a second outline when close
+    sf::VertexArray mFill;           // TriangleFan, empty unless in conflict
+    sf::VertexArray mOuter;          // LineStrip, empty unless in proximity
     sf::VertexArray mVelocityVector; // speed vector showing future position
     sf::VertexArray mLeaderLine;     // thin line from blip to data block
     sf::RectangleShape mDataBg;      // dark background behind the data block

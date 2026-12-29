@@ -8,6 +8,7 @@
 #include <sstream>
 #include <utility>
 
+#include "Theme.hpp"
 #include "UiFont.hpp"
 #include "log.hpp"
 
@@ -17,15 +18,12 @@ namespace
 constexpr Rect kHomeView{-30.f, 30.f, -30.f, 30.f};
 }  // namespace
 
-static const sf::Color kStatusColor{0, 210, 120};
-static const sf::Color kStatusErrorColor{255, 200, 50};
-
 WatchControl::WatchControl(std::unique_ptr<TrafficSource> source)
     : mSource(std::move(source)),
       mTraffic(LocalProjection(mSource->Centre())),
       mRadarBackground(std::make_shared<RadarBackground>()),
-      mStatus(std::make_shared<sf::Text>(UiFont(), "", 12)),
-      mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10))
+      mStatus(std::make_shared<sf::Text>(UiFont())),
+      mAttributionText(std::make_shared<sf::Text>(UiFont()))
 {
 }
 
@@ -89,10 +87,17 @@ void WatchControl::Start(sf::Vector2u windowSize)
     mTransform.Fit(kHomeView, mWindowSize);
     RebuildScope();
 
-    mStatus->setPosition({8.f, 6.f});
     mAttributionText->setString("Traffic data: " + mSource->Attribution());
-    mAttributionText->setFillColor({90, 120, 110});
-    mAttributionText->setPosition({8.f, mWindowSize.y - 18.f});
+    mAttributionText->setFillColor(theme::kCredit);
+    LayOutHud();
+}
+
+void WatchControl::LayOutHud()
+{
+    mStatus->setCharacterSize(theme::TextPx(12));
+    mStatus->setPosition({theme::Px(8.f), theme::Px(6.f)});
+    mAttributionText->setCharacterSize(theme::TextPx(10));
+    mAttributionText->setPosition({theme::Px(8.f), mWindowSize.y - theme::Px(18.f)});
 }
 
 void WatchControl::Resize(sf::Vector2u windowSize)
@@ -100,7 +105,7 @@ void WatchControl::Resize(sf::Vector2u windowSize)
     const sf::Vector2f newSize{static_cast<float>(windowSize.x), static_cast<float>(windowSize.y)};
     mTransform.Resize(mWindowSize, newSize);
     mWindowSize = newSize;
-    mAttributionText->setPosition({8.f, mWindowSize.y - 18.f});
+    LayOutHud();
     RebuildScope();
 }
 
@@ -133,14 +138,14 @@ void WatchControl::Update(float dt)
     }
     mShapes = std::move(shapes);
     // Free area for data blocks: below the status line, above the attribution
-    static constexpr float kTopBar = 30.f;
-    static constexpr float kBottomBar = 22.f;
+    const float kTopBar = theme::Px(30.f);
+    const float kBottomBar = theme::Px(22.f);
     AircraftShape::Declutter(
         declutter, {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - kBottomBar}});
 
     bool healthy = true;
     mStatus->setString(StatusLine(tracks.size(), healthy));
-    mStatus->setFillColor(healthy ? kStatusColor : kStatusErrorColor);
+    mStatus->setFillColor(healthy ? theme::kGood : theme::kWarning);
 
     mRenderEngine->ClearDrawables();
     mRenderEngine->AddDrawables(mRadarBackground);
