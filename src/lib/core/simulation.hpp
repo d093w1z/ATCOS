@@ -70,6 +70,11 @@ class Simulation
                         Airspace airspace = Airspace::Builtin());
 
     void SetTimeScale(float scale);
+    // Kept by Reset(); Challenge unless set
+    void SetMode(GameMode mode)
+    {
+        mSession.mode = mode;
+    }
     [[nodiscard]] float GetTimeScale() const;
 
     // Start a new game: clear traffic, reset the session, spawn the opening aircraft

@@ -79,12 +79,17 @@ void Simulation::Update(float dt)
     {
         aircraft.Update(simDt);
         if (const auto reason = aircraft.TakeGoAround())
+        {
+            mSession.RegisterGoAround();
+            const int points = mSession.mode == GameMode::Endless ? GameSession::GoAroundPoints : 0;
             mEvents.push_back({GameEvent::Kind::GoAround,
                                {squawk},
                                aircraft.GetPosition(),
-                               0,
+                               points,
                                DisplayName(squawk, aircraft) + " went around, " + *reason +
-                                   ": climbing to FL030, clear it for the ILS again"});
+                                   ": climbing to FL030, clear it for the ILS again" +
+                                   (points ? "  " + std::to_string(points) : "")});
+        }
     }
 
     UpdateSeparation();
@@ -108,7 +113,7 @@ void Simulation::Update(float dt)
             strike.position = strike.position + ac.GetPosition();
         }
         strike.position = strike.position * (1.f / static_cast<float>(mConflicting.size()));
-        strike.text += ": strike";
+        strike.text += ": " + mSession.Penalty();
         mEvents.push_back(std::move(strike));
     }
 }
@@ -164,8 +169,11 @@ void Simulation::ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft)
     if (aircraft.GetFlightPlan().IsArrival())
     {
         mSession.RegisterMissedArrival();
-        mEvents.push_back(
-            {Kind::MissedArrival, {squawk}, pos, 0, "Missed arrival " + sqwk + ": strike"});
+        mEvents.push_back({Kind::MissedArrival,
+                           {squawk},
+                           pos,
+                           0,
+                           "Missed arrival " + sqwk + ": " + mSession.Penalty()});
     }
     else if (aircraft.MeetsExitClearance())
     {

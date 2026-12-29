@@ -40,8 +40,24 @@ void GameSession::RegisterMissedArrival()
     RegisterStrike();
 }
 
+void GameSession::RegisterGoAround()
+{
+    ++stats.goArounds;
+    if (mode == GameMode::Endless) score += GoAroundPoints;
+}
+
+std::string GameSession::Penalty() const
+{
+    return mode == GameMode::Endless ? std::to_string(IncidentPoints) : "strike";
+}
+
 void GameSession::RegisterStrike()
 {
+    if (mode == GameMode::Endless)
+    {
+        score += IncidentPoints;
+        return;
+    }
     ++strikes;
     if (strikes >= MaxStrikes) state = GameState::GameOver;
 }
