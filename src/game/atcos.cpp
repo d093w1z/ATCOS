@@ -203,7 +203,7 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     const sf::Image icon = MakeIcon();
     mWindow.setIcon(icon);
     // Small enough for a laptop split screen, big enough for the HUD and data blocks
-    static constexpr sf::Vector2u kMinWindowSize{480, 360};
+    static constexpr sf::Vector2u kMinWindowSize{720, 560};
     mWindow.setMinimumSize(kMinWindowSize);
     if (settings.Window.PositionX && settings.Window.PositionY)
         mWindow.setPosition({*settings.Window.PositionX, *settings.Window.PositionY});
