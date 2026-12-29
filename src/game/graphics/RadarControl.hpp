@@ -8,6 +8,7 @@
 #include "AircraftShape.hpp"
 #include "AirspaceShape.hpp"
 #include "CommandInput.hpp"
+#include "EventCues.hpp"
 #include "GameOverlay.hpp"
 #include "RadarBackground.hpp"
 #include "RenderEngine.hpp"
@@ -73,10 +74,15 @@ class RadarControl
     std::set<std::string> mSeeded;               // icao24s already brought into this game
     std::shared_ptr<sf::VertexArray> mGhosts;
     std::shared_ptr<sf::Text> mAttributionText;
+    std::shared_ptr<EventCues> mEventCues;
 
     [[nodiscard]] Aircraft* Selected();
     void Deselect();
     void SyncShapes();
+    [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open
+    bool mPaused = false;
+    bool mScoreRecorded = false;  // this game's score was checked against the best
+    void RecordScore();
     void RebuildScope();  // static layers, after a zoom
     void LayOutHud();     // command line, overlay, attribution: after a resize
     void DrawPredictivePath(const Aircraft& aircraft);

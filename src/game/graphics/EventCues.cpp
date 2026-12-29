@@ -1,0 +1,129 @@
+#include "EventCues.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <string>
+
+#include "UiFont.hpp"
+
+namespace
+{
+constexpr float kRingSec = 1.6f;    // strike rings expand and fade over this
+constexpr float kPopupSec = 1.8f;   // points rise and fade over this
+constexpr float kBannerSec = 3.5f;  // strike banner
+constexpr float kRingStartPx = 10.f;
+constexpr float kRingEndPx = 60.f;
+constexpr float kPopupRisePx = 36.f;
+constexpr int kRingSegments = 32;
+const sf::Color kStrikeColor{255, 70, 70};
+const sf::Color kPointsColor{0, 230, 130};
+const sf::Color kNoPointsColor{160, 170, 165};
+
+std::uint8_t Alpha(float fraction)
+{
+    return static_cast<std::uint8_t>(255.f * std::clamp(fraction, 0.f, 1.f));
+}
+}  // namespace
+
+EventCues::EventCues() : mBanner(UiFont(), "", 14) {}
+
+void EventCues::Add(const GameEvent& event, int strikes)
+{
+    mCues.push_back({event.position, 0.f, event.IsStrike(), event.points});
+    if (!event.IsStrike()) return;
+    // "Missed arrival 0002: strike" -> "STRIKE 1/3  Missed arrival 0002"
+    std::string reason = event.text;
+    static const std::string kSuffix = ": strike";
+    if (reason.size() > kSuffix.size() &&
+        reason.compare(reason.size() - kSuffix.size(), kSuffix.size(), kSuffix) == 0)
+        reason.resize(reason.size() - kSuffix.size());
+    mBanner.setString("STRIKE " + std::to_string(strikes) + "/" +
+                      std::to_string(GameSession::MaxStrikes) + "  " + reason);
+    mBannerTime = kBannerSec;
+}
+
+void EventCues::Clear()
+{
+    mCues.clear();
+    mBannerTime = 0.f;
+    mRings.clear();
+    mPopups.clear();
+}
+
+void EventCues::Update(float dt, const ScreenTransform& transform, sf::Vector2f windowSize)
+{
+    for (Cue& cue : mCues) cue.age += dt;
+    mCues.erase(std::remove_if(mCues.begin(), mCues.end(),
+                               [](const Cue& c) {
+                                   return c.age > (c.strike ? kRingSec : kPopupSec);
+                               }),
+                mCues.end());
+    mBannerTime = std::max(0.f, mBannerTime - dt);
+
+    // Exits happen just past the screen edge: keep the cue where it can be seen
+    static constexpr float kMarginPx = 24.f;
+    static constexpr float kTopPx = 40.f;
+    static constexpr float kBottomPx = 60.f;
+    mRings.clear();
+    mPopups.clear();
+    for (const Cue& cue : mCues)
+    {
+        sf::Vector2f p = transform.ToScreen(cue.position);
+        p.x = std::clamp(p.x, kMarginPx, windowSize.x - kMarginPx);
+        p.y = std::clamp(p.y, kTopPx, windowSize.y - kBottomPx);
+        if (cue.strike)
+        {
+            // Two rings, the second a little behind the first
+            for (float lag : {0.f, 0.35f})
+            {
+                const float t = std::max(0.f, cue.age - lag) / (kRingSec - lag);
+                if (t <= 0.f || t >= 1.f) continue;
+                const float r = kRingStartPx + (kRingEndPx - kRingStartPx) * t;
+                sf::Color c = kStrikeColor;
+                c.a = Alpha(1.f - t);
+                for (int i = 0; i < kRingSegments; ++i)
+                {
+                    const float a0 = 2.f * 3.14159265f * static_cast<float>(i) / kRingSegments;
+                    const float a1 = 2.f * 3.14159265f * static_cast<float>(i + 1) / kRingSegments;
+                    mRings.append({p + sf::Vector2f{std::cos(a0), std::sin(a0)} * r, c});
+                    mRings.append({p + sf::Vector2f{std::cos(a1), std::sin(a1)} * r, c});
+                }
+            }
+            continue;
+        }
+        const float t = cue.age / kPopupSec;
+        sf::Text popup(UiFont(), "+" + std::to_string(cue.points), 15);
+        sf::Color c = cue.points > 0 ? kPointsColor : kNoPointsColor;
+        c.a = Alpha((1.f - t) * 2.f);  // full for the first half, then fades
+        popup.setFillColor(c);
+        popup.setOrigin(popup.getLocalBounds().getCenter());
+        popup.setPosition({p.x, p.y - 14.f - kPopupRisePx * t});
+        mPopups.push_back(popup);
+    }
+
+    // Banner: centred in the upper part of the scope, clear of the conflict alert
+    static constexpr float kBannerY = 76.f;
+    const sf::FloatRect bb = mBanner.getLocalBounds();
+    mBanner.setOrigin({bb.position.x + bb.size.x / 2.f, bb.position.y});
+    mBanner.setPosition({windowSize.x / 2.f, kBannerY});
+    mBannerBg.setSize({bb.size.x + 24.f, bb.size.y + 14.f});
+    mBannerBg.setOrigin({mBannerBg.getSize().x / 2.f, 7.f});
+    mBannerBg.setPosition({windowSize.x / 2.f, kBannerY});
+    const float fade = std::min(mBannerTime / 0.5f, 1.f);
+    mBanner.setFillColor({255, 120, 110, Alpha(fade)});
+    mBannerBg.setFillColor({40, 8, 8, static_cast<std::uint8_t>(220.f * fade)});
+    mBannerBg.setOutlineColor({255, 70, 70, static_cast<std::uint8_t>(200.f * fade)});
+    mBannerBg.setOutlineThickness(1.f);
+}
+
+void EventCues::draw(sf::RenderTarget& target, sf::RenderStates states) const
+{
+    target.draw(mRings, states);
+    for (const auto& popup : mPopups) target.draw(popup, states);
+    if (mBannerTime > 0.f)
+    {
+        target.draw(mBannerBg, states);
+        target.draw(mBanner, states);
+    }
+}

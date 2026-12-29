@@ -2,34 +2,62 @@
 #include "UiFont.hpp"
 
 #include <algorithm>
+#include <iomanip>
 #include <sstream>
+#include <string>
 
-static const char* kHelpContent =
-    "  HOW TO PLAY\n"
-    "  ----------------------------------------\n"
-    "\n"
-    "  Click aircraft       Select\n"
-    "  Drag from aircraft   Set heading\n"
-    "  Right-click          Point to heading\n"
-    "  Left/Right (hold)    Turn\n"
-    "  Up/Down (hold)       Adjust speed\n"
-    "  Mouse wheel          Zoom\n"
-    "\n"
-    "  TYPE COMMANDS + Enter (Up: previous):\n"
-    "    1234 HDG 270    set heading\n"
-    "    1234 SPD 220    set speed (knots)\n"
-    "    1234 FL 090     set altitude (FL)\n"
-    "    1234 DCT ALPHA  fly direct to fix\n"
-    "    1234 ILS 27     cleared ILS approach\n"
-    "    1234 HND        hand off at boundary\n"
-    "\n"
-    "  ARR        land it on the ILS         +3\n"
-    "  >BRA120    leave over BRAVO at FL120  +2\n"
-    "  Arrival leaving the sector = strike\n"
-    "  Separation 3nm / 1000ft; 5s loss = strike\n"
-    "  3 strikes = GAME OVER\n"
-    "\n"
-    "  F1: Toggle help   R: Restart (game over)";
+namespace
+{
+// Help for this game: the examples use the airport's own fixes and active runways
+std::string BuildHelp(const Airspace& airspace, bool callsigns)
+{
+    const std::string fix = airspace.fixes.empty() ? "FIX" : airspace.fixes.front().name;
+    std::string runway = "27";
+    for (const auto& rwy : airspace.runways)
+        if (rwy.active)
+        {
+            runway = rwy.id;
+            break;
+        }
+    std::string fixes;
+    for (const auto& wp : airspace.fixes) fixes += (fixes.empty() ? "" : " ") + wp.name;
+
+    const auto row = [](const std::string& left, std::size_t width, const std::string& right)
+    {
+        return left + std::string(left.size() < width ? width - left.size() : 1, ' ') + right +
+               "\n";
+    };
+    std::string h;
+    h += "  HOW TO PLAY  " + airspace.name + "\n";
+    h += "  ----------------------------------------\n\n";
+    h += row("  Click aircraft", 23, "Select");
+    h += row("  Drag from aircraft", 23, "Set heading");
+    h += row("  Right-click", 23, "Point to heading");
+    h += row("  Arrows (hold)", 23, "Turn / speed");
+    h += row("  Mouse wheel", 23, "Zoom");
+    h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
+    h += row("    1234 HDG 270", 20, "set heading");
+    h += row("    1234 SPD 220", 20, "set speed (knots)");
+    h += row("    1234 FL 090", 20, "set altitude (FL)");
+    h += row("    1234 DCT " + fix, 20, "fly direct to fix");
+    h += row("    1234 ILS " + runway, 20, "cleared ILS approach");
+    h += row("    1234 HND", 20, "hand off at boundary");
+    if (callsigns) h += "    Callsigns work too: BAW123 HDG 270\n";
+    h += "\n";
+    if (!fixes.empty()) h += "  Fixes: " + fixes + "\n";
+    h += "  Runways in use: " + airspace.ActiveRunways() + "\n\n";
+    const std::string exit = ">" + fix.substr(0, 3) + "120";
+    h += row("  ARR", 13, "land it on the ILS         +3");
+    std::string leave = "leave over " + fix + " at FL120";
+    leave += std::string(leave.size() < 27 ? 27 - leave.size() : 1, ' ') + "+2";
+    h += row("  " + exit, 13, leave);
+    h += "  Arrival leaving the sector = strike\n";
+    h += "  Separation 3nm / 1000ft; 5s loss = strike\n";
+    h += "  3 strikes = GAME OVER\n\n";
+    h += "  F1: Help (pauses)  F2: Pause  R: Restart";
+    return h;
+}
+}  // namespace
 
 static constexpr float kTimerBarW = 120.f;
 static constexpr float kTimerBarH = 8.f;
@@ -37,10 +65,14 @@ static constexpr float kTimerBarH = 8.f;
 GameOverlay::GameOverlay()
     : mScoreText(UiFont()),
       mStrikeText(UiFont()),
+      mStatsText(UiFont()),
+      mClockText(UiFont()),
       mAlertText(UiFont()),
       mGameOverText(UiFont()),
+      mGameOverStats(UiFont()),
       mHelpText(UiFont()),
-      mConflictTimerLabel(UiFont())
+      mConflictTimerLabel(UiFont()),
+      mPausedText(UiFont(), "PAUSED   F2 to resume", 13)
 {
 }
 
@@ -62,14 +94,31 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     mStrikeText.setCharacterSize(13);
     mStrikeText.setFillColor(sf::Color{0, 210, 120});
 
-    // Conflict alert — top centre
+    // Secondary figures, quieter than the score and strikes
+    for (sf::Text* t : {&mStatsText, &mClockText})
+    {
+        t->setCharacterSize(12);
+        t->setFillColor(sf::Color{140, 175, 155});
+    }
+
+    // Conflict alert — centred just under the top bar, the countdown under it
     mAlertText.setCharacterSize(13);
     mAlertText.setFillColor(sf::Color{255, 70, 70});
     mAlertText.setString("!! SEPARATION VIOLATION !!");
     {
         sf::FloatRect ar = mAlertText.getLocalBounds();
-        mAlertText.setPosition({(windowSize.x - ar.size.x) / 2.f, 7.f});
+        mAlertText.setPosition({(windowSize.x - ar.size.x) / 2.f, 33.f});
     }
+
+    // Paused: where the conflict alert would be (nothing moves while paused)
+    mPausedText.setFillColor(sf::Color{230, 200, 90});
+    const sf::FloatRect pb = mPausedText.getLocalBounds();
+    mPausedText.setPosition({(windowSize.x - pb.size.x) / 2.f, 33.f});
+    mPausedBg.setSize({pb.size.x + 20.f, pb.size.y + 12.f});
+    mPausedBg.setPosition(mPausedText.getPosition() + pb.position - sf::Vector2f{10.f, 6.f});
+    mPausedBg.setFillColor(sf::Color{20, 18, 8, 225});
+    mPausedBg.setOutlineColor(sf::Color{230, 200, 90, 160});
+    mPausedBg.setOutlineThickness(1.f);
 
     // Conflict timer bar — just below top bar when active
     mConflictTimerBg.setSize({kTimerBarW, kTimerBarH});
@@ -84,15 +133,33 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
 
     // Game over text
     mGameOverText.setCharacterSize(22);
-    mGameOverText.setFillColor(sf::Color::White);
+    mGameOverText.setFillColor(sf::Color{255, 110, 100});
+    mGameOverStats.setCharacterSize(13);
+    mGameOverStats.setFillColor(sf::Color{210, 225, 215});
+    mGameOverBg.setFillColor(sf::Color{8, 12, 20, 235});
+    mGameOverBg.setOutlineColor(sf::Color{255, 90, 80, 180});
+    mGameOverBg.setOutlineThickness(1.f);
 
     // Help text
     mHelpText.setCharacterSize(13);
     mHelpText.setFillColor(sf::Color{200, 220, 200});
-    mHelpText.setString(kHelpContent);
+    if (mHelpText.getString().isEmpty()) mHelpText.setString(BuildHelp(Airspace::Builtin(), false));
+    LayOutHelp();
 
+    mInitialized = true;
+}
+
+void GameOverlay::SetHelp(const Airspace& airspace, bool callsigns)
+{
+    mHelpText.setString(BuildHelp(airspace, callsigns));
+    LayOutHelp();
+}
+
+void GameOverlay::LayOutHelp()
+{
     // Centred, and scaled down to fit between the HUD bars in a small window
     static constexpr float kHudBarsPx = 60.f;
+    const sf::Vector2f windowSize = mWindowSize;
     const sf::FloatRect hb = mHelpText.getLocalBounds();
     const sf::Vector2f panel{hb.size.x + 32.f, hb.size.y + 28.f};
     const float scale =
@@ -106,11 +173,9 @@ void GameOverlay::Initialize(sf::Vector2f windowSize)
     mHelpBg.setFillColor(sf::Color{8, 12, 20, 230});
     mHelpBg.setOutlineColor(sf::Color{0, 130, 90, 200});
     mHelpBg.setOutlineThickness(1.f);
-
-    mInitialized = true;
 }
 
-void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
+void GameOverlay::Update(const GameSession& session, bool hasConflict, float timeScale, float dt)
 {
     if (!mInitialized) return;
 
@@ -123,10 +188,28 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
     mStrikeText.setString(strikeStr);
     mStrikeText.setFillColor(session.strikes > 0 ? sf::Color{255, 100, 100}
                                                   : sf::Color{0, 210, 120});
-    {
-        sf::FloatRect sr = mStrikeText.getLocalBounds();
-        mStrikeText.setPosition({mWindowSize.x - sr.size.x - 10.f, 7.f});
-    }
+    const sf::FloatRect sr = mStrikeText.getLocalBounds();
+    mStrikeText.setPosition({mWindowSize.x - sr.size.x - 10.f, 7.f});
+
+    // After the score: what has been handled so far
+    static constexpr float kGapPx = 18.f;
+    const auto& st = session.stats;
+    mStatsText.setString(std::to_string(st.landed) + " landed  " +
+                         std::to_string(st.cleanExits + st.offClearanceExits) + " exited");
+    mStatsText.setPosition(
+        {mScoreText.getPosition().x + mScoreText.getLocalBounds().size.x + kGapPx, 8.f});
+
+    // Before the strikes: game clock (h:mm:ss) and how fast it runs
+    const int secs = static_cast<int>(session.simSeconds);
+    std::ostringstream clock;
+    clock << secs / 3600 << ':' << std::setw(2) << std::setfill('0') << secs / 60 % 60 << ':'
+          << std::setw(2) << secs % 60 << "  x" << timeScale;
+    mClockText.setString(clock.str());
+    mClockText.setPosition(
+        {mStrikeText.getPosition().x - mClockText.getLocalBounds().size.x - kGapPx, 8.f});
+    // In a narrow window the counts give way to the clock
+    mStatsFit = mStatsText.getPosition().x + mStatsText.getLocalBounds().size.x + kGapPx <=
+                mClockText.getPosition().x;
 
     // Alert flashing
     if (hasConflict)
@@ -151,7 +234,7 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
         const float pct =
             std::min(session.conflictTimer / GameSession::ConflictStrikeThreshold, 1.f);
         const float barX = (mWindowSize.x - kTimerBarW) / 2.f;
-        const float barY = 30.f;
+        const float barY = 52.f;
 
         mConflictTimerBg.setPosition({barX, barY});
         mConflictTimerFill.setSize({kTimerBarW * pct, kTimerBarH});
@@ -175,13 +258,41 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
     mShowGameOver = (session.state == GameState::GameOver);
     if (mShowGameOver)
     {
-        std::ostringstream ss;
-        ss << "  GAME OVER\n\n  Score: " << session.score
-           << "\n\n  Press R to restart";
-        mGameOverText.setString(ss.str());
-        sf::FloatRect gr = mGameOverText.getLocalBounds();
-        mGameOverText.setPosition(
-            {(mWindowSize.x - gr.size.x) / 2.f, mWindowSize.y / 2.f - 60.f});
+        // Title, then what happened this game, in a box in the middle
+        const auto& st = session.stats;
+        const int secs = static_cast<int>(session.simSeconds);
+        const auto line = [](const std::string& label, const std::string& value)
+        {
+            return label + std::string(label.size() < 20 ? 20 - label.size() : 1, ' ') + value +
+                   "\n";
+        };
+        std::ostringstream time;
+        time << secs / 3600 << ':' << std::setw(2) << std::setfill('0') << secs / 60 % 60 << ':'
+             << std::setw(2) << secs % 60;
+        const std::string best =
+            mBestBeaten ? "  NEW BEST" : "  (best " + std::to_string(mPreviousBest) + ")";
+        mGameOverStats.setString(line("Score", std::to_string(session.score) + best) + "\n" +
+                                 line("Landed", std::to_string(st.landed)) +
+                                 line("Clean exits", std::to_string(st.cleanExits)) +
+                                 line("Off clearance", std::to_string(st.offClearanceExits)) +
+                                 line("Missed arrivals", std::to_string(st.missedArrivals)) +
+                                 line("Separation lost", std::to_string(st.conflictStrikes)) +
+                                 line("Time controlled", time.str()) + "\nR  new game");
+
+        mGameOverText.setString("GAME OVER");
+        const sf::FloatRect tb = mGameOverText.getLocalBounds();
+        const sf::FloatRect sb = mGameOverStats.getLocalBounds();
+        static constexpr float kPadPx = 20.f;
+        static constexpr float kGapPx = 14.f;
+        const sf::Vector2f box{std::max(tb.size.x, sb.size.x) + 2 * kPadPx,
+                               tb.size.y + kGapPx + sb.size.y + 2 * kPadPx};
+        const sf::Vector2f boxPos = (mWindowSize - box) / 2.f;
+        mGameOverBg.setSize(box);
+        mGameOverBg.setPosition(boxPos);
+        mGameOverText.setPosition({boxPos.x + (box.x - tb.size.x) / 2.f - tb.position.x,
+                                   boxPos.y + kPadPx - tb.position.y});
+        mGameOverStats.setPosition({boxPos.x + kPadPx - sb.position.x,
+                                    boxPos.y + kPadPx + tb.size.y + kGapPx - sb.position.y});
         mHelpVisible = false;
     }
 }
@@ -197,9 +308,16 @@ void GameOverlay::draw(sf::RenderTarget& target, sf::RenderStates states) const
     target.draw(mTopBar, states);
     target.draw(mScoreText, states);
     target.draw(mStrikeText, states);
+    if (mStatsFit) target.draw(mStatsText, states);
+    target.draw(mClockText, states);
 
     // The alert text flashes; the countdown under it stays put, so it can be read
     if (mAlertVisible) target.draw(mAlertText, states);
+    if (mPaused)
+    {
+        target.draw(mPausedBg, states);
+        target.draw(mPausedText, states);
+    }
     if (mTimerVisible)
     {
         target.draw(mConflictTimerBg, states);
@@ -214,7 +332,9 @@ void GameOverlay::draw(sf::RenderTarget& target, sf::RenderStates states) const
         overlay.setSize(mWindowSize);
         overlay.setFillColor(sf::Color{0, 0, 0, 170});
         target.draw(overlay, states);
+        target.draw(mGameOverBg, states);
         target.draw(mGameOverText, states);
+        target.draw(mGameOverStats, states);
     }
 
     if (mHelpVisible)

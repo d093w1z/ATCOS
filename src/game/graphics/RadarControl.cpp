@@ -4,12 +4,13 @@
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
 #include <cmath>
+#include <fstream>
 #include <utility>
 
 #include "UiFont.hpp"
+#include "core/scores.hpp"
 #include "core/seed.hpp"
 #include "log.hpp"
-
 
 RadarControl::RadarControl()
     : mCommandInput(std::make_shared<CommandInput>()),
@@ -19,7 +20,8 @@ RadarControl::RadarControl()
       mHeadingDragLine(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines, 2)),
       mPredictivePath(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
-      mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10))
+      mAttributionText(std::make_shared<sf::Text>(UiFont(), "", 10)),
+      mEventCues(std::make_shared<EventCues>())
 {
     ATCOS_INFO("Radar Initialized!");
 }
@@ -65,6 +67,7 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
         ATCOS_INFO("Traffic from {} ({})", mSeed->Name(), mSeed->IsLive() ? "live" : "replay");
     }
     LayOutHud();
+    mGameOverlay->SetHelp(mSim.GetAirspace(), mSeed != nullptr);
     RebuildScope();
     Reset();
 }
@@ -72,7 +75,7 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
 void RadarControl::ShowError(const std::string& message)
 {
     static constexpr float kShowSec = 12.f;
-    mCommandInput->SetFeedback(message, CommandInput::Tone::Error, kShowSec);
+    mCommandInput->Post(message, CommandInput::Tone::Error, kShowSec);
 }
 
 void RadarControl::LayOutHud()
@@ -129,9 +132,8 @@ void RadarControl::UpdateSeed(float dt)
         {
             mSeeded.insert(track.last.icao24);
             mGhostOf[*squawk] = track.last.icao24;
-            mCommandInput->SetFeedback(Simulation::DisplayName(*squawk, *ac) + " joined (" +
-                                       (ac->GetFlightPlan().IsArrival() ? "ARR" : "overflight") +
-                                       ")");
+            mCommandInput->Post(Simulation::DisplayName(*squawk, *ac) + " joined (" +
+                                (ac->GetFlightPlan().IsArrival() ? "ARR" : "overflight") + ")");
         }
     }
 
@@ -171,22 +173,29 @@ void RadarControl::UpdateSeed(float dt)
 
 void RadarControl::Update(float dt)
 {
-    mSim.Update(dt);
-    if (mSeed) UpdateSeed(dt);
+    // Paused, or reading the help: everything stands still, but commands still work, so
+    // the next moves can be planned
+    const bool paused = IsPaused();
+    if (!paused)
+    {
+        mSim.Update(dt);
+        if (mSeed) UpdateSeed(dt);
+    }
     if (mSelected && !Selected()) Deselect();  // landed, exited or handed off
 
     mCommandInput->Update(dt);
     for (const auto& event : mSim.ConsumeEvents())
     {
         ATCOS_INFO("{}", event.text);
-        mCommandInput->SetFeedback(
+        mEventCues->Add(event, mSim.GetSession().strikes);
+        mCommandInput->Post(
             event.text, event.IsStrike() ? CommandInput::Tone::Error : CommandInput::Tone::Info);
     }
     if (auto cmd = mCommandInput->ConsumePendingCommand())
     {
         const auto result = mSim.Execute(*cmd);
-        mCommandInput->SetFeedback(result.text,
-                                   result.ok ? CommandInput::Tone::Ok : CommandInput::Tone::Error);
+        mCommandInput->Post(result.text,
+                            result.ok ? CommandInput::Tone::Ok : CommandInput::Tone::Error);
     }
 
     // Rebuild the drawable list each frame, back to front
@@ -196,6 +205,8 @@ void RadarControl::Update(float dt)
     mRenderEngine->AddDrawables(mAirspaceShape);
     if (mSeed) mRenderEngine->AddDrawables(mGhosts);
     for (const auto& [squawk, shape] : mShapes) mRenderEngine->AddDrawables(shape);
+    mEventCues->Update(dt, mTransform, mWindowSize);
+    mRenderEngine->AddDrawables(mEventCues);
     if (const Aircraft* selected = Selected())
     {
         DrawPredictivePath(*selected);
@@ -210,7 +221,9 @@ void RadarControl::Update(float dt)
     if (mSeed) mRenderEngine->AddDrawables(mAttributionText);
     mRenderEngine->AddDrawables(mGameOverlay);
 
-    mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict(), dt);
+    if (IsGameOver() && !mScoreRecorded) RecordScore();
+    mGameOverlay->SetPaused(mPaused && !mGameOverlay->IsHelpVisible());
+    mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict() && !paused, mSim.GetTimeScale(), dt);
 }
 
 void RadarControl::SyncShapes()
@@ -231,11 +244,12 @@ void RadarControl::SyncShapes()
                     mTransform);
         shapes.push_back(shape.get());
     }
-    // Free area for data blocks: below the HUD bar, above the attribution and command line
+    // Free area for data blocks: below the HUD bar, above the command line and its log
     static constexpr float kTopBar = 30.f;
-    static constexpr float kBottomBars = 48.f;
-    AircraftShape::Declutter(
-        shapes, {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - kBottomBars}});
+    static constexpr float kCommandBar = 28.f;
+    const float bottom = kCommandBar + mCommandInput->LogHeight();
+    AircraftShape::Declutter(shapes,
+                             {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - bottom}});
 }
 
 void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
@@ -297,6 +311,12 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         if (kp->code == sf::Keyboard::Key::F1)
         {
             mGameOverlay->ToggleHelp();
+            return;
+        }
+        // F2 (or Pause): letters and Space belong to the command line
+        if (kp->code == sf::Keyboard::Key::F2 || kp->code == sf::Keyboard::Key::Pause)
+        {
+            mPaused = !mPaused;
             return;
         }
         // R restarts only on the game-over screen; during play it is ordinary text
@@ -397,6 +417,31 @@ void RadarControl::UpdateHeldKeys(float dt)
         ac->SetTargetSpeed(ac->GetTargetSpeed() + accel * kSpeedRateKtPerSec * dt);
 }
 
+void RadarControl::RecordScore()
+{
+    // Best score per airport, next to the executable
+    static constexpr const char* kScoresFile = "best-scores.txt";
+    mScoreRecorded = true;
+    std::ifstream in(kScoresFile);
+    BestScores best = ReadBestScores(in);
+    in.close();
+    const std::string& airport = mSim.GetAirspace().name;
+    const int score = mSim.GetSession().score;
+    const int previous = best.count(airport) ? best[airport] : 0;
+    const bool beaten = score > previous;
+    mGameOverlay->SetBest(previous, beaten);
+    if (!beaten) return;
+    best[airport] = score;
+    std::ofstream out(kScoresFile);
+    WriteBestScores(out, best);
+    if (!out) ATCOS_WARN("Cannot save the best score to {}", kScoresFile);
+}
+
+bool RadarControl::IsPaused() const
+{
+    return mPaused || mGameOverlay->IsHelpVisible();
+}
+
 bool RadarControl::IsGameOver() const
 {
     return mSim.GetSession().state == GameState::GameOver;
@@ -408,6 +453,8 @@ void RadarControl::Reset()
     mShapes.clear();
     mSeeded.clear();  // real aircraft still in the sector join the new game
     mGhostOf.clear();
+    mEventCues->Clear();
+    mScoreRecorded = false;
     Deselect();
     mCommandInput->ClearBuffer();
     ATCOS_INFO("New game");
