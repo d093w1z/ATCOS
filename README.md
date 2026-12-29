@@ -7,7 +7,7 @@ sector from every edge. Arrivals must be vectored onto the ILS and landed; overf
 must leave over their exit fix at their assigned level. You control them with the
 mouse or typed ATC commands while keeping everyone separated.
 
-![ATCOS radar screen](docs/screenshot.png)
+![Playing recorded Heathrow traffic: BAW813C is cleared for the ILS and starts down the glideslope](docs/demo.gif)
 
 ## Features
 
@@ -55,6 +55,8 @@ With no options ATCOS opens a start menu: play at the built-in airport or at any
 airport (type its ICAO code), watch or play a recording, or watch or play live traffic,
 and set the game speed. It remembers the last choice in `bin/StartMenu.toml`. The
 command-line options below skip the menu; `--game` alone plays the game as configured.
+
+![The start menu](docs/menu.png)
 
 Window size, the time scale and the airport live in
 [`GameConfiguration.toml`](GameConfiguration.toml). The simulation runs in real units
@@ -135,9 +137,10 @@ cd bin && ./ATCOS --live                   # live traffic (Heathrow by default)
 Without `--game` these modes only show the traffic, and `Esc` goes back to the menu. Click
 an aircraft to see its callsign, type, level, climb rate, speed and track; `F1` lists the
 keys and explains the data blocks, and `G` starts a game with the traffic you are
-watching. In a
-recording, `Space` pauses, `+`/`-` change the speed and `Left`/`Right` jump 30 s. In live
-mode, `R` starts and stops a recording into `bin/recordings/`.
+watching. In a recording, `Space` pauses, `+`/`-` change the speed and `Left`/`Right`
+jump 30 s. In live mode, `R` starts and stops a recording into `bin/recordings/`.
+
+![Watching the Heathrow recording, with one aircraft's details open](docs/watch.png)
 
 With `--game`, the traffic becomes the game:
 - **Joining.** Each real flight between FL015 and FL200 joins as it comes into the
@@ -151,6 +154,8 @@ With `--game`, the traffic becomes the game:
   selected, so you can compare your vectors with the real controller's.
 - **Speed.** Everything runs at the traffic's speed: real time when live, `--speed` for
   a recording. The airport is the traffic's, unless `[Game] Airport` says otherwise.
+
+![A game with the recorded Heathrow traffic: real callsigns, ghosts of the real aircraft](docs/screenshot.png)
 
 When only watching, each data block shows the callsign,
 aircraft type, flight level with a climb (`^`) or descent (`v`) mark, and ground speed.
