@@ -48,6 +48,7 @@ RadarControl::RadarControl()
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mAttributionText(std::make_shared<sf::Text>(UiFont())),
       mEventCues(std::make_shared<EventCues>()),
+      mAlertList(std::make_shared<AlertList>()),
       mPanel(std::make_shared<ClearancePanel>()),
       mSidebar(std::make_shared<GameSidebar>()),
       mSettings(std::make_shared<SettingsPanel>()),
@@ -593,6 +594,16 @@ void RadarControl::Update(float dt)
     for (const auto& [squawk, shape] : mShapes) mRenderEngine->AddDrawables(shape);
     mEventCues->Update(dt, mTransform, mScope);
     mRenderEngine->AddDrawables(mEventCues);
+    mAlertList->Sync(
+        mSim.Alerts(),
+        [this](const SquawkCode& sq)
+        {
+            const auto it = mSim.GetAircraft().find(sq);
+            return it == mSim.GetAircraft().end() ? sq.GetString()
+                                                  : Simulation::DisplayName(sq, it->second);
+        },
+        mScope);
+    mRenderEngine->AddDrawables(mAlertList);
     if (const Aircraft* selected = Selected())
     {
         // Where it will go with what is set up in the panel
@@ -1126,6 +1137,13 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             // Ctrl+drag: a range/bearing line
             const RangeEnd start = RangeEndAt(clickPos);
             mRangeDraft = RangeLine{start, start};
+            return;
+        }
+        // A line of the alert list: select the aircraft it is about
+        if (const auto alerted = mAlertList->At(clickPos);
+            mb->button == sf::Mouse::Button::Left && alerted)
+        {
+            Select(*alerted);
             return;
         }
         if (mb->button == sf::Mouse::Button::Left)

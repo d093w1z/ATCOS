@@ -8,6 +8,7 @@
 
 #include "AircraftShape.hpp"
 #include "AirspaceShape.hpp"
+#include "AlertList.hpp"
 #include "ClearancePanel.hpp"
 #include "CommandInput.hpp"
 #include "EventCues.hpp"
@@ -156,6 +157,7 @@ class RadarControl
     std::shared_ptr<sf::VertexArray> mGhosts;
     std::shared_ptr<sf::Text> mAttributionText;
     std::shared_ptr<EventCues> mEventCues;
+    std::shared_ptr<AlertList> mAlertList;
     std::shared_ptr<ClearancePanel> mPanel;  // the selected aircraft's clearances
     std::shared_ptr<GameSidebar> mSidebar;   // status, buttons, panel and log on the left
     std::shared_ptr<SettingsPanel> mSettings;  // in the panel's place while open
