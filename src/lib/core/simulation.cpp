@@ -819,7 +819,8 @@ void Simulation::Save(std::ostream& out) const
         << "session " << static_cast<int>(g.mode) << ' ' << g.score << ' ' << g.strikes << ' '
         << g.spawnTimer << ' ' << g.simSeconds << ' ' << g.stats.landed << ' ' << g.stats.cleanExits
         << ' ' << g.stats.offClearanceExits << ' ' << g.stats.missedArrivals << ' '
-        << g.stats.conflictStrikes << ' ' << g.stats.goArounds << "\n"
+        << g.stats.conflictStrikes << ' ' << g.stats.goArounds << ' ' << g.stats.missedTransfers
+        << "\n"
         << "next " << mNextSquawk << "\n"
         << "rng " << mRng << "\n"
         << "wind " << mWind.fromDeg << ' ' << mWind.kt << ' ' << mWindTimer << ' '
@@ -863,7 +864,8 @@ bool Simulation::Load(std::istream& in)
             words >> mode >> session.score >> session.strikes >> session.spawnTimer >>
                 session.simSeconds >> st.landed >> st.cleanExits >> st.offClearanceExits >>
                 st.missedArrivals >> st.conflictStrikes >> st.goArounds;
-            if (mode != 0 && mode != 1) return false;
+            if (!words || (mode != 0 && mode != 1)) return false;
+            if (!(words >> st.missedTransfers)) words.clear();  // older saves stop before it
             session.mode = static_cast<GameMode>(mode);
             sawSession = true;
         }

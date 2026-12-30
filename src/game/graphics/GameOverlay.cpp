@@ -246,6 +246,7 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
                              line("Off clearance", std::to_string(st.offClearanceExits)) +
                              line("Go-arounds", std::to_string(st.goArounds)) +
                              line("Missed arrivals", std::to_string(st.missedArrivals)) +
+                             line("Missed hand-offs", std::to_string(st.missedTransfers)) +
                              line("Separation lost", std::to_string(st.conflictStrikes)) +
                              line("Time controlled", time.str()) +
                              (mShowGameOver ? "\nR  new game    Esc  menu" : ""));
