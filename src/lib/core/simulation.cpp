@@ -390,7 +390,14 @@ std::optional<std::string> Simulation::TransferDue(const SquawkCode& squawk) con
     const Aircraft& ac = it->second;
     if (ac.GetFlightPlan().IsArrival())
         return ac.IsOnLocaliser() ? std::optional<std::string>("TWR") : std::nullopt;
-    if (mSector.EdgeDistance(ac.GetPosition()) <= kHandoffZoneNM) return "HND";
+    // Ours (a new flight is accepted first), near the edge and on its way out: one just in
+    // from the edge isn't due
+    const Vec2 pos = ac.GetPosition();
+    const float edge = mSector.EdgeDistance(pos);
+    const bool leaving = mSector.EdgeDistance(pos + HeadingVector(ac.GetTrack())) < edge;
+    if (ac.GetFlightPlan().control == FlightPlan::Control::Assumed && edge <= kHandoffZoneNM &&
+        leaving)
+        return "HND";
     return std::nullopt;
 }
 

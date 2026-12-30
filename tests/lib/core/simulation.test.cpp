@@ -334,6 +334,16 @@ TEST(Simulation, SaysWhenAHandoffIsDue)
     sim.AddAircraft(SquawkCode("2222"), MakeAc(17.3f, 2.f, 90.f, 100U));  // near the edge
     EXPECT_FALSE(sim.TransferDue(SquawkCode("1111")));
     EXPECT_EQ(sim.TransferDue(SquawkCode("2222")), "HND");
+
+    // Near the edge but just in, or not yet accepted: not due
+    sim.AddAircraft(SquawkCode("4444"), MakeAc(17.3f, -2.f, 270.f, 100U));
+    EXPECT_FALSE(sim.TransferDue(SquawkCode("4444")));
+    Aircraft pending = MakeAc(17.3f, 4.f, 90.f, 100U);
+    pending.SetControl(FlightPlan::Control::Pending);
+    sim.AddAircraft(SquawkCode("5555"), pending);
+    EXPECT_FALSE(sim.TransferDue(SquawkCode("5555")));
+    (void) sim.Execute("5555 ACC");
+    EXPECT_EQ(sim.TransferDue(SquawkCode("5555")), "HND");
     (void) sim.Execute("2222 HND");
     EXPECT_FALSE(sim.TransferDue(SquawkCode("2222")));  // done
     EXPECT_FALSE(sim.TransferDue(SquawkCode("7777")));  // no such aircraft
