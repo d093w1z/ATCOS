@@ -27,7 +27,6 @@ AircraftShape::AircraftShape(float size)
     mRing.setFillColor(sf::Color::Transparent);
     mSepRing.setFillColor(sf::Color::Transparent);
     mSepRing.setPointCount(64);
-    mDataBg.setOutlineThickness(0.5f);
 }
 
 void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) const
@@ -36,7 +35,6 @@ void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
     for (const auto& dot : mTrail) target.draw(dot, states);
     target.draw(mVelocityVector, states);
     target.draw(mLeaderLine, states);
-    target.draw(mDataBg, states);
     target.draw(mLabel, states);
     target.draw(mFill, states);
     target.draw(mBody, states);
@@ -129,12 +127,13 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mLabel.setString(label);
     mLabel.setCharacterSize(theme::TextPx(mLabelPx));
     mLabel.setFillColor(col);
+    // Text only, as on a real scope: a dark halo keeps it readable over map lines
+    mLabel.setOutlineColor(theme::kBackground);
+    mLabel.setOutlineThickness(theme::Px(2.f));
     const sf::FloatRect lb = mLabel.getLocalBounds();
-    mBlockSize = {lb.size.x + theme::Px(8.f), lb.size.y + theme::Px(6.f)};
+    mBlockSize = {lb.size.x + theme::Px(4.f), lb.size.y + theme::Px(4.f)};
     mCenter = center;
-    mDataBg.setFillColor(theme::Alpha(theme::kPanel, 195));
-    mDataBg.setOutlineColor({col.r, col.g, col.b, 90});
-    mLeaderLine[0].color = mLeaderLine[1].color = {col.r, col.g, col.b, 50};
+    mLeaderLine[0].color = mLeaderLine[1].color = {col.r, col.g, col.b, 140};
     PlaceBlock(mSlot);
 }
 
@@ -166,9 +165,9 @@ void AircraftShape::PlaceBlock(int slot)
 {
     mSlot = slot;
     const sf::FloatRect box = BlockRect(slot);
-    mDataBg.setSize(box.size);
-    mDataBg.setPosition(box.position);
-    mLabel.setPosition(box.position + sf::Vector2f{theme::Px(4.f), theme::Px(2.f)});
+    mBlock = box;
+    mLabel.setPosition(box.position + sf::Vector2f{theme::Px(2.f), theme::Px(2.f)} -
+                       mLabel.getLocalBounds().position);
 
     // Leader line from the blip to the nearest corner of the block
     const bool left = box.position.x < mCenter.x;
@@ -298,5 +297,5 @@ bool AircraftShape::ContainsPoint(const sf::Vector2f& point) const
 
 bool AircraftShape::BlockContains(const sf::Vector2f& point) const
 {
-    return mDataBg.getGlobalBounds().contains(point);
+    return mBlock.contains(point);
 }

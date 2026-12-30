@@ -45,7 +45,7 @@ class AircraftShape : public sf::Drawable
     void PinBlock(sf::Vector2f topLeft);
     [[nodiscard]] sf::Vector2f BlockTopLeft() const
     {
-        return mDataBg.getPosition();
+        return mBlock.position;
     }
 
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;  // the blip
@@ -71,7 +71,7 @@ class AircraftShape : public sf::Drawable
     sf::VertexArray mOuter;          // LineStrip, empty unless in proximity
     sf::VertexArray mVelocityVector; // speed vector showing future position
     sf::VertexArray mLeaderLine;     // thin line from blip to data block
-    sf::RectangleShape mDataBg;      // dark background behind the data block
+    sf::FloatRect mBlock;            // where the data block is, for clicks and dragging
     sf::Text mLabel;                 // data block text
     sf::CircleShape mRing;           // selection ring (drawn only when selected)
     // Half the separation minimum around an aircraft in proximity or conflict: two rings
