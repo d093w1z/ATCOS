@@ -386,8 +386,11 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
                 return {false, "Unable ILS: runway " + cmd.strValue + " not in use, active " +
                                    mAirspace.ActiveRunways()};
             if (!ac.GetFlightPlan().IsArrival())
-                return {false, "Unable ILS: " + sqwk + " is an overflight, exit via " +
-                                   ac.GetFlightPlan().exitFix};
+                return {false, "Unable ILS: " + sqwk +
+                                   (ac.GetFlightPlan().kind == FlightPlan::Kind::Departure
+                                        ? " is a departure"
+                                        : " is an overflight") +
+                                   ", exit via " + ac.GetFlightPlan().exitFix};
             if (!ac.ArmILS({rwy->headingDeg, rwy->thresholdX, rwy->thresholdY,
                             kGlideslopeFLPerNM}))
                 return {false, "Unable ILS " + cmd.strValue + ": " + sqwk + " is past the runway"};
@@ -485,6 +488,9 @@ bool Simulation::SpawnAircraft()
     std::bernoulli_distribution arrivalDist(kArrivalShare);
     // Without gates there is nowhere for an overflight to go
     const bool arrival = arrivalDist(mRng) || mAirspace.fixes.empty();
+    if (!arrival && std::bernoulli_distribution(kDepartureShare)(mRng) &&
+        !mAirspace.ActiveRunways().empty())
+        return SpawnDeparture();
     // Overflights cruise at FL80-150. Arrivals enter on or a little above the glideslope
     // for their distance out, so a direct descent can still make it (FL40-100).
     std::uniform_int_distribution<unsigned int> flDist(8U, 15U);
@@ -568,6 +574,65 @@ bool Simulation::SpawnAircraft()
     ATCOS_LIB_INFO("Spawned {} {} FL{} {}kt {}", perf.icaoCode, ac.GetCallsign(), fl,
                    static_cast<int>(kt),
                    arrival ? "ARR" : plan.exitFix + "/" + std::to_string(plan.exitFL));
+    return true;
+}
+
+bool Simulation::SpawnDeparture()
+{
+    std::vector<const Runway*> inUse;
+    for (const auto& rwy : mAirspace.runways)
+        if (rwy.active) inUse.push_back(&rwy);
+    const Runway& rwy =
+        *inUse[std::uniform_int_distribution<std::size_t>(0, inUse.size() - 1)(mRng)];
+    const Vec2 start{rwy.thresholdX, rwy.thresholdY};
+    // Nothing low near the runway: a departure behind a slower one at the same level
+    // would be in conflict before the controller could act
+    static constexpr float kClearRadiusNM = 5.f;
+    const bool busy =
+        std::any_of(mAircraft.begin(), mAircraft.end(),
+                    [&](const auto& e)
+                    {
+                        return Distance(e.second.GetPosition(), start) < kClearRadiusNM &&
+                               e.second.GetFlightLevel() < kDepartureFL + kProximityMinima.vertical;
+                    });
+    if (busy)
+    {
+        ATCOS_LIB_DEBUG("Departure skipped: runway {} busy", rwy.id);
+        return false;
+    }
+
+    // Lifting off at its slowest, accelerating to a climb speed; the controller gives it
+    // a gate and a level
+    const AircraftType type =
+        kSpawnTypes[std::uniform_int_distribution<std::size_t>(0, kSpawnTypes.size() - 1)(mRng)];
+    const auto& perf = GetPerformance(type);
+    const float kt = std::uniform_real_distribution<float>(perf.minSpeedKt * 1.2f,
+                                                           perf.maxSpeedKt * 0.85f)(mRng);
+    const Waypoint& exit =
+        mAirspace
+            .fixes[std::uniform_int_distribution<std::size_t>(0, mAirspace.fixes.size() - 1)(mRng)];
+    FlightPlan plan;
+    plan.kind = FlightPlan::Kind::Departure;
+    plan.exitFix = exit.name;
+    plan.exitFixPos = {exit.x, exit.y};
+    plan.exitFL = std::uniform_int_distribution<unsigned int>(8U, 15U)(mRng) * 10U;
+
+    const SquawkCode squawk = NextFreeSquawk();
+    Aircraft ac;
+    ac.SetType(type);
+    ac.SetSquawkCode(squawk.GetString());
+    ac.SetCallsign(NewCallsign());
+    ac.SetPosition(start.x, start.y);
+    ac.SetHeading(rwy.headingDeg);
+    ac.SetTargetHeading(rwy.headingDeg);
+    ac.SetSpeed(perf.minSpeedKt);
+    ac.SetTargetSpeed(kt);
+    ac.SetFlightLevel(0U);
+    ac.SetTargetFlightLevel(kDepartureFL);
+    ac.SetFlightPlan(plan);
+    AddAircraft(squawk, ac);
+    ATCOS_LIB_INFO("Departure {} {} RWY {} {}/{}", perf.icaoCode, ac.GetCallsign(), rwy.id,
+                   plan.exitFix, plan.exitFL);
     return true;
 }
 

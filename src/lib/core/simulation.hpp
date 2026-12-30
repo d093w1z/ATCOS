@@ -66,8 +66,12 @@ class Simulation
     // Simulated seconds per wall-clock second for aircraft movement. Approach control is
     // slow in real time; 15x keeps the arcade pace. Session timers stay in wall time.
     static constexpr float kDefaultTimeScale = 15.f;
-    // Fraction of spawns that are arrivals (the rest overflights)
+    // Fraction of spawns that are arrivals, and of the rest, departures (the others are
+    // overflights)
     static constexpr double kArrivalShare = 0.5;
+    static constexpr double kDepartureShare = 0.4;
+    // Departures take off on runway heading and climb to this level (5000 ft)
+    static constexpr unsigned int kDepartureFL = 50U;
 
     explicit Simulation(Rect sector = kDefaultSector, unsigned int seed = std::random_device{}(),
                         Airspace airspace = Airspace::Builtin());
@@ -180,4 +184,6 @@ class Simulation
     // A made-up airline prefix and flight number not already on the scope, e.g. NRV412
     [[nodiscard]] std::string NewCallsign();
     [[nodiscard]] bool IsClearOfTraffic(Vec2 pos, unsigned int fl) const;
+    // A departure rolling on a runway in use, if it is clear
+    bool SpawnDeparture();
 };

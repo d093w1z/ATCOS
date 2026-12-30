@@ -63,9 +63,15 @@ struct AircraftTargetState
 // What the controller must do with an aircraft before it leaves the sector
 struct FlightPlan
 {
-    enum class Kind { Overflight, Arrival };
+    enum class Kind
+    {
+        Overflight,
+        Arrival,
+        Departure
+    };
     Kind kind = Kind::Overflight;
-    // Overflights: leave the sector over this fix at this level. Empty / 0 = unconstrained.
+    // Overflights and departures: leave the sector over this fix at this level.
+    // Empty / 0 = unconstrained.
     std::string exitFix;
     Vec2 exitFixPos;  // where exitFix is
     unsigned int exitFL = 0;
