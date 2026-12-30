@@ -55,7 +55,8 @@ mouse or typed ATC commands while keeping everyone separated.
   instructions; one that lands or leaves still on your frequency scores a point less.
 - **Strips.** With nothing selected, the sidebar shows a strip for each flight that is
   yours or coming: callsign, type, origin-destination, and its entry gate or exit fix and
-  level. Click one to select it.
+  level. Conflicts come first, then STCA and wake alerts, then flights not yet accepted,
+  each marked on the right (`CNF`, `STCA`, `WAKE`, `NEW`). Click one to select it.
 - **Routes.** Arrivals come in over a gate and fly an arrival route on their own: the
   gate, an initial approach fix inside it (`BRAAR`), downwind and base fixes when the
   runway needs them (`DN27`, `BN27`), and the intermediate fix 10 NM out on the
@@ -78,14 +79,17 @@ mouse or typed ATC commands while keeping everyone separated.
   runway in use is the one facing it. Every 20–40 game minutes it shifts, with a warning
   3 game minutes ahead that says whether the runway will change. After a change, ILS
   clearances are only accepted for the new runway.
+- **Summary.** Pausing shows how the game is going, and game over how it went:
+  landings, exits, go-arounds, hand-offs made and missed, incidents, and the average
+  time a flight spent in the sector.
 - **Pacing.** New aircraft arrive on the game clock, every 3 game minutes at first,
   faster as the score rises and slower as it falls.
-- **Sidebar.** Score, strikes (Endless: incidents), game clock and speed (with `-`/`+`), traffic counts, Pause /
+- **Sidebar.** The airport and the mode (Endless / Challenge) at the top, score, strikes (Endless: incidents), game clock and speed (with `-`/`+`), traffic counts, Pause /
   Help / Menu buttons, the selected aircraft's clearances and the message log sit in a
   column on the left, so nothing covers the scope.
 - **Settings during play.** `MENU` opens a settings page in the sidebar (the game waits
   while it is open): game speed, traffic (Light / Normal / Busy), the mode for the next
-  game, trails, speed vectors, range rings, label size and sound volume. Changes apply at once and are kept with the
+  game, trails, speed vectors, range rings, map brightness, label size and sound volume. Changes apply at once and are kept with the
   start menu's choice. `LEAVE GAME` goes back to the start menu.
 - **Set up a clearance, then send it.** The selected aircraft's panel shows what it is
   doing now next to the new values. `-`/`+` (held: repeats), the mouse wheel, a typed
@@ -114,6 +118,10 @@ mouse or typed ATC commands while keeping everyone separated.
   behind a medium; 3 otherwise); a follower too close shows `WAKE 3.1/5`. Joining the
   localiser at more than 30° or from above the glideslope draws a warning too. The
   warnings cost nothing yet.
+- **Alert list.** Every conflict, STCA, wake gap and close pair is listed at the bottom
+  right of the scope, worst first: the pair, their distance and height apart, and for an
+  STCA the time left before separation is lost. Click a line to select the aircraft.
+  When a transfer is due, the data block says `TO TOWER` or `HAND OFF`.
 - **Radar display.** Data blocks are text in fixed fields, as on a real scope, so they
   never change width:
 
@@ -192,7 +200,7 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | Left / Right, Up / Down | New heading -/+ 5°, speed -/+ 10 kt (with nothing typed) |
 | `Shift`+Up / Down | New level -/+ 1000 ft |
 | `Enter` / `Esc` (nothing typed) | Send the new clearance / drop it |
-| `Tab` (while typing) | Complete the verb, fix or runway; lists the choices when several fit |
+| `Tab` (while typing) | Complete the verb, fix or runway; lists the choices when several fit. A hint over the command line shows what can come next |
 | Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |
 | Mouse wheel | Zoom around the cursor |
 | Middle-drag / `Shift`+drag | Pan the scope (watch mode too) |
@@ -200,7 +208,8 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | Drag a data block | Move it; it stays there relative to its aircraft |
 | `Ctrl`+Left / Right, `Ctrl`+Up / Down | Turn the selected aircraft's leader line, make it long / short |
 | Click a level, speed or heading in a data block | Type a new one in the panel; the wheel over it steps it |
-| `Home` | Back to the whole sector (with nothing typed) |
+| `Home` / `Shift`+`Home` | Back to the whole sector / centre on the selected aircraft (with nothing typed) |
+| Click a line of the alert list | Select the aircraft it is about |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
 | `Esc` | Closes help or settings, drops typed text or a new clearance, else pauses / resumes. To leave, `MENU`, then `LEAVE GAME` |
