@@ -240,7 +240,7 @@ void Aircraft::UpdateRoute()
         const float d = Distance(mState.position, leg.pos);
         return d < kArrivalRadiusNM ||
                (d < kPassedWithinNM &&
-                HeadingDiff(mState.heading, BearingDeg(mState.position, leg.pos)) > 90.f);
+                HeadingDiff(GetTrack(), BearingDeg(mState.position, leg.pos)) > 90.f);
     };
     while (mLeg < mRoute.size() && flown(mRoute[mLeg]))
     {
@@ -300,13 +300,20 @@ void Aircraft::UpdateHold(float dt)
     const float outbound = WrapHeading(h.inboundDeg + 180.f);
     const float toFix = BearingDeg(mState.position, h.pos);
     const float dist = Distance(mState.position, h.pos);
-    // Over the fix: close, or passing it close by
+    // Over the fix: close, or passing it close by (over the ground: in a crosswind the
+    // nose points off the track)
     static constexpr float kOverFixNM = 0.6f;
-    const bool overFix =
-        dist < kOverFixNM || (dist < 2.f && HeadingDiff(mState.heading, toFix) > 90.f);
+    const bool overFix = dist < kOverFixNM || (dist < 2.f && HeadingDiff(GetTrack(), toFix) > 90.f);
     // Inbound: the inbound course, cutting in at up to 30° when off it
     const Vec2 u = HeadingVector(h.inboundDeg);
     const Vec2 d = mState.position - h.pos;
+    // Abeam or past the fix on the inbound course, however far off it the wind has put it:
+    // close to the course it turns outbound as over the fix, else it goes back to the fix
+    // and enters again
+    const bool pastFix = u.x * d.x + u.y * d.y >= 0.f;
+    static constexpr float kOnCourseNM = 1.f;
+    const HoldPhase atFix =
+        std::fabs(u.x * d.y - u.y * d.x) < kOnCourseNM ? HoldPhase::TurnOut : HoldPhase::ToFix;
     static constexpr float kInterceptDegPerNM = 30.f;
     const float intercept = WrapHeading(
         h.inboundDeg + std::clamp((u.x * d.y - u.y * d.x) * kInterceptDegPerNM, -30.f, 30.f));
@@ -342,7 +349,7 @@ void Aircraft::UpdateHold(float dt)
             return;
         case HoldPhase::ParallelBack:
             // Back the other way round, more than 180°, then to the fix
-            if (HeadingDiff(mState.heading, toFix) > 45.f)
+            if (HeadingDiff(GetTrack(), toFix) > 45.f)
                 TurnToward(toFix, -dir);
             else
                 SteerTrack(toFix);
@@ -357,20 +364,39 @@ void Aircraft::UpdateHold(float dt)
             }
             return;
         case HoldPhase::Outbound:
-            SteerTrack(outbound);
+        {
+            // Along the outbound side of the racetrack, a turn's width off the inbound
+            // course, cutting back to it when the wind has pushed it off: a fixed outbound
+            // track would let each turn's drift add up lap after lap
+            const float tas = TrueAirspeed(mState.speed, mState.flightLevel);
+            const float turnRate = ComputeTurnRate(tas, GetPerf().maxBankDeg);
+            const float widthNM = 2.f * DistanceFlown(tas, 1.f) / (turnRate * kDegToRad);
+            const Vec2 side = Vec2{u.y, -u.x} * static_cast<float>(dir);  // the holding side
+            const Vec2 off = d - side * widthNM;
+            const float out = off.x * side.x + off.y * side.y;  // > 0: too far out
+            SteerTrack(outbound +
+                       static_cast<float>(dir) * std::clamp(out * kInterceptDegPerNM, -30.f, 30.f));
             mHoldTimer -= dt;
             if (mHoldTimer <= 0.f) mHoldPhase = HoldPhase::TurnIn;
             return;
+        }
         case HoldPhase::TurnIn:
-            if (HeadingDiff(mState.heading, intercept) > 45.f)
+            // `intercept` is a track: in a crosswind the heading stays off it by the drift
+            if (HeadingDiff(GetTrack(), intercept) > 45.f)
                 TurnToward(intercept, dir);
             else
                 SteerTrack(intercept);
-            if (HeadingDiff(mState.heading, intercept) < 10.f) mHoldPhase = HoldPhase::Inbound;
+            if (pastFix)
+                mHoldPhase = atFix;  // the wind carried it there in the turn
+            else if (HeadingDiff(GetTrack(), intercept) < 10.f)
+                mHoldPhase = HoldPhase::Inbound;
             return;
         case HoldPhase::Inbound:
             SteerTrack(intercept);
-            if (overFix) mHoldPhase = HoldPhase::TurnOut;
+            if (overFix)
+                mHoldPhase = HoldPhase::TurnOut;
+            else if (pastFix)
+                mHoldPhase = atFix;
             return;
     }
 }
