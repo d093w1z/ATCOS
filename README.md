@@ -29,25 +29,26 @@ mouse or typed ATC commands while keeping everyone separated.
   start menu carries on where you were (games with real traffic aren't saved).
 - **Flight plans.** Every aircraft is an arrival (`ARR` in its data block), an
   overflight or a departure with an exit clearance (`BRA`, or `BRA120` in the full
-  block = leave over BRAVO at FL120).
+  block = leave over BRAVO at FL120). Overflights enter at a different level than their
+  exit level. Departures take off from the runway in use, climb straight ahead to 5000 ft
+  and wait for a climb and a `DCT` to their gate, so every aircraft needs work from the
+  controller. Generated aircraft fly for made-up airlines (`NRV412`); real traffic keeps
+  its real callsigns.
 - **Routes.** Arrivals come in over a gate and fly an arrival route on their own: the
   gate, an initial approach fix inside it (`BRAAR`), downwind and base fixes when the
   runway needs them (`DN27`, `BN27`), and the intermediate fix 10 NM out on the
   centreline (`IF27`). They descend for each fix's level (at or below 8000 ft at the IAF,
   3000 ft at the IF) and slow for its speed, and hold over the IF, their clearance
   limit, until cleared for the ILS. A heading takes an aircraft off its route, `DCT` to
-  a fix on it skips ahead, and `RES` puts it back on.
+  a fix on it skips ahead, and `RES` puts it back on. A level or speed you give stands
+  over the route's. The procedures are generated from the runway in use (real ones
+  aren't in the open data), and change with it.
 - **Holding.** `HOLD <fix>` (or HOLD AT in the panel) sends an aircraft to a racetrack
   over the fix: right turns, 1-minute legs (1.5 above FL140), at most 230 kt, with the
   direct, parallel or teardrop entry its heading calls for. At an IAF it holds inbound
   toward the airport, at the IF on the runway heading. The scope draws each racetrack
   and the stack at the fix, highest first; `RES` leaves the hold along the route, and
-  an ILS clearance joins from it. A level or speed you give stands
-  over the route's. The procedures are generated from the runway in use (real ones
-  aren't in the open data), and change with it. Overflights enter at a different level than their exit level. Departures
-  take off from the runway in use, climb straight ahead to 5000 ft and wait for a climb
-  and a `DCT` to their gate, so every aircraft needs work from the controller. Generated aircraft fly for made-up airlines
-  (`NRV412`); real traffic keeps its real callsigns.
+  an ILS clearance joins from it.
 - **Scope tools.** Range/bearing lines (`Ctrl`+drag), data blocks you can drag out of
   the way or swing round on their leader line, and a ring of half the separation minimum around aircraft in proximity or
   conflict, so two rings touching means minimum separation.
