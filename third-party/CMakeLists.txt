@@ -1,7 +1,8 @@
 include(FetchContent)
 
-# Only the Graphics module (and its Window/System deps) is used
-set(SFML_BUILD_AUDIO OFF)
+# Graphics (with Window/System) and Audio, for the sound cues; Audio brings its own
+# miniaudio and decoders, so it needs no system packages
+set(SFML_BUILD_AUDIO ON)
 set(SFML_BUILD_NETWORK OFF)
 FetchContent_Declare(SFML
     GIT_REPOSITORY https://github.com/SFML/SFML.git

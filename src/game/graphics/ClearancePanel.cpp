@@ -557,3 +557,19 @@ void ClearancePanel::draw(sf::RenderTarget& target, sf::RenderStates states) con
         ui::DrawButton(target, states, b.look, mMouse,
                        b.kind == Kind::Step || b.kind == Kind::Edit ? 14 : 12);
 }
+
+std::optional<sf::FloatRect> ClearancePanel::RowBounds(Field field) const
+{
+    for (const auto& [bounds, f] : mRows)
+        if (f == field) return bounds;
+    return std::nullopt;
+}
+
+std::optional<sf::FloatRect> ClearancePanel::ButtonBounds(const std::string& command) const
+{
+    for (const Button& b : mButtons)
+        if ((command == "SEND" && b.kind == Kind::Send) ||
+            (b.kind == Kind::Route && b.command == command))
+            return b.look.bounds;
+    return std::nullopt;
+}

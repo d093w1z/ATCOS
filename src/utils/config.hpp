@@ -54,6 +54,7 @@ struct Settings
         std::string Trails = "Short";    // Off, Short, Long
         std::string Rings = "On";        // range rings: On, Off
         std::string Labels = "Medium";   // data block size: Small, Medium, Large
+        std::string Sound = "Medium";    // volume: Off, Low, Medium, High
     } Menu;
 };
 

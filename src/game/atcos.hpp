@@ -24,6 +24,7 @@ struct Launch
     float timeScale = 15.f;
     std::string mode = "Endless";           // or "Challenge"
     bool resume = false;                    // carry on with the saved game (at `airport`)
+    bool tutorial = false;                  // the tutorial, at the built-in airport
     std::string recording;                  // Traffic::Recording
     float speed = 1.f;                      // replay speed
     std::string provider;                   // Traffic::Live

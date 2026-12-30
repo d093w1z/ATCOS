@@ -327,6 +327,11 @@ void ATCOSApp::Start(const Launch& launch)
     const bool seeded = source != nullptr;
     StartGame(airport, launch.timeScale, std::move(source));
     mRadar->SetMode(ModeNamed(launch.mode));
+    if (launch.tutorial)
+    {
+        mRadar->StartTutorial();
+        return;
+    }
     if (!seeded) mRadar->SaveTo(kSaveFile);  // real traffic can't be resumed
     if (launch.resume)
     {
@@ -405,8 +410,10 @@ void ATCOSApp::StartFromMenu(StartMenu::Item item)
     state = mMenu->State();
     state.Item = static_cast<int>(item);
     Launch launch;
-    launch.game = item == Item::Continue || item == Item::Play || item == Item::PlayAirport ||
-                  item == Item::PlayRecording || item == Item::PlayLive;
+    launch.tutorial = item == Item::Tutorial;
+    launch.game = item == Item::Continue || item == Item::Play || launch.tutorial ||
+                  item == Item::PlayAirport || item == Item::PlayRecording ||
+                  item == Item::PlayLive;
     launch.traffic = item == Item::WatchRecording || item == Item::PlayRecording
                          ? Launch::Traffic::Recording
                      : item == Item::WatchLive || item == Item::PlayLive ? Launch::Traffic::Live
