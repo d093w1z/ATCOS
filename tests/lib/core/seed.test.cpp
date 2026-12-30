@@ -95,3 +95,30 @@ TEST(Seed, SimulationTakesSeededAircraftByCallsign)
     // A second aircraft on top of the first is not clear of traffic
     EXPECT_FALSE(sim.AddSeeded(*ac));
 }
+
+TEST(Seed, ArrivalOnFinalStaysOnTheIls)
+{
+    Airspace airspace = Airspace::Builtin();
+    UseRunwaysForWind(airspace, 270.f);
+    // 8 NM east of runway 27, heading west, on the glideslope
+    const auto ac =
+        AircraftFromTraffic(Track({8.8f, 0.2f}, 268.f, 2600.f, -700.f, 150.f), airspace, kSector);
+    ASSERT_TRUE(ac);
+    EXPECT_TRUE(ac->GetFlightPlan().IsArrival());
+    EXPECT_TRUE(ac->IsOnILS());
+    EXPECT_NE(ac->GetApproachMode(), Aircraft::ApproachMode::Armed);
+}
+
+TEST(Seed, ArrivalElsewhereFliesTheApproachRoute)
+{
+    Airspace airspace = Airspace::Builtin();
+    UseRunwaysForWind(airspace, 270.f);
+    // North of the airport heading south-east, descending: downwind, base, IF
+    const auto ac =
+        AircraftFromTraffic(Track({0.f, 10.f}, 120.f, 6000.f, -800.f), airspace, kSector);
+    ASSERT_TRUE(ac);
+    EXPECT_FALSE(ac->IsOnILS());
+    EXPECT_TRUE(ac->IsOwnNav());
+    ASSERT_FALSE(ac->GetRoute().empty());
+    EXPECT_EQ(ac->GetRoute().back().fix, "IF27");
+}

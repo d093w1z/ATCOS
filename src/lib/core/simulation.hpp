@@ -141,6 +141,7 @@ class Simulation
     {
         return mWind;
     }
+    // A new wind; if it changes the runways in use, arrivals are routed to the new one
     void SetWind(Wind wind);
 
     // Saved games: the traffic, score, clocks and random state, as text. Not the airspace
@@ -186,4 +187,8 @@ class Simulation
     [[nodiscard]] bool IsClearOfTraffic(Vec2 pos, unsigned int fl) const;
     // A departure rolling on a runway in use, if it is clear
     bool SpawnDeparture();
+    // Where a line out from the airport through `point` leaves the sector (an arrival's
+    // entry beyond its gate)
+    [[nodiscard]] Vec2 EdgeBeyond(Vec2 point) const;
+    void RerouteArrivals();
 };

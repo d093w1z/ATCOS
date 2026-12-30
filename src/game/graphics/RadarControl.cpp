@@ -54,6 +54,7 @@ RadarControl::RadarControl()
       mWindArrow(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mWindText(std::make_shared<sf::Text>(UiFont())),
       mRangeVerts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
+      mRouteVerts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::LineStrip)),
       mPromptBg(std::make_shared<sf::RectangleShape>()),
       mPromptText(std::make_shared<sf::Text>(UiFont()))
 {
@@ -430,7 +431,8 @@ void RadarControl::Complete()
     const Airspace& airspace = mSim.GetAirspace();
     std::vector<std::string> fixes;
     std::vector<std::string> runways;
-    for (const auto& fix : airspace.fixes) fixes.push_back(fix.name);
+    for (const auto* list : {&airspace.fixes, &airspace.points})
+        for (const auto& fix : *list) fixes.push_back(fix.name);
     for (const auto& rwy : airspace.runways)
         if (rwy.active) runways.push_back(rwy.id);
     const auto completion = CompleteCommand(mCommandInput->Text(), fixes, runways);
@@ -586,6 +588,7 @@ void RadarControl::Update(float dt)
         // Where it will go with what is set up in the panel
         Aircraft preview = *selected;
         mPanel->Preview(preview, mSim.GetAirspace());
+        DrawRoute(*selected);
         DrawPredictivePath(preview);
         if (mDragging)
         {
@@ -720,6 +723,38 @@ void RadarControl::DrawRangeLines()
     if (mRangeDraft) draw(*mRangeDraft);
     mRenderEngine->AddDrawables(mRangeVerts);
     for (const auto& label : mRangeLabels) mRenderEngine->AddDrawables(label);
+}
+
+void RadarControl::DrawRoute(const Aircraft& aircraft)
+{
+    // From the aircraft through the fixes still ahead: bright while it flies them on its
+    // own, faint while it is being vectored. Each fix says what to be at by then.
+    mRouteVerts->clear();
+    mRouteLabels.clear();
+    const auto route = aircraft.RemainingRoute();
+    if (route.empty()) return;
+    const sf::Color col = theme::Alpha(theme::kSelected, aircraft.IsOwnNav() ? 110 : 45);
+    mRouteVerts->append({mTransform.ToScreen(aircraft.GetPosition()), col});
+    for (const RouteLeg& leg : route)
+    {
+        const sf::Vector2f p = mTransform.ToScreen(leg.pos);
+        mRouteVerts->append({p, col});
+        std::string limits;
+        if (leg.maxFL > 0.f) limits += "\u2264" + LevelName(leg.maxFL);
+        if (leg.maxSpeedKt > 0.f)
+            limits += (limits.empty() ? "" : " ") +
+                      std::to_string(static_cast<int>(leg.maxSpeedKt)) + "kt";
+        if (limits.empty()) continue;
+        auto label = std::make_shared<sf::Text>(
+            UiFont(), sf::String::fromUtf8(limits.begin(), limits.end()), theme::TextPx(10));
+        label->setFillColor(theme::Alpha(theme::kSelected, 170));
+        label->setOutlineColor(theme::kBackground);
+        label->setOutlineThickness(theme::Px(2.f));
+        label->setPosition(p + sf::Vector2f{theme::Px(8.f), theme::Px(5.f)});
+        mRouteLabels.push_back(std::move(label));
+    }
+    mRenderEngine->AddDrawables(mRouteVerts);
+    for (const auto& label : mRouteLabels) mRenderEngine->AddDrawables(label);
 }
 
 void RadarControl::DrawPredictivePath(const Aircraft& aircraft)

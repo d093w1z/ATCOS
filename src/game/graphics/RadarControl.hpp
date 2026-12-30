@@ -124,6 +124,10 @@ class RadarControl
     std::optional<RangeLine> mRangeDraft;  // being drawn
     std::shared_ptr<sf::VertexArray> mRangeVerts;
     std::vector<std::shared_ptr<sf::Text>> mRangeLabels;
+    // The selected aircraft's route ahead, and each fix's level and speed limits
+    std::shared_ptr<sf::VertexArray> mRouteVerts;
+    std::vector<std::shared_ptr<sf::Text>> mRouteLabels;
+    void DrawRoute(const Aircraft& aircraft);
     [[nodiscard]] RangeEnd RangeEndAt(sf::Vector2f screen) const;
     void DrawRangeLines();
 

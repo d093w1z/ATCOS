@@ -54,8 +54,10 @@ Simulation::Simulation(Rect sector, unsigned int seed, Airspace airspace)
 
 void Simulation::SetWind(Wind wind)
 {
+    const std::string before = mAirspace.ActiveRunways();
     mWind = wind;
     UseRunwaysForWind(mAirspace, wind.fromDeg);
+    if (mAirspace.ActiveRunways() != before) RerouteArrivals();
 }
 
 namespace
@@ -352,7 +354,7 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
             const auto& perf = ac.GetPerf();
             const float kt = std::clamp(cmd.value, perf.minSpeedKt, perf.maxSpeedKt);
             const float now = ac.GetSpeed();
-            ac.SetTargetSpeed(kt);
+            ac.AssignSpeed(kt);
             const char* verb = std::fabs(kt - now) < 1.f ? "maintain "
                                : kt < now                ? "reduce speed "
                                                          : "increase speed ";
@@ -365,7 +367,7 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
             const float fl = std::clamp(cmd.value, static_cast<float>(kMinAssignedFL),
                                         static_cast<float>(ac.GetPerf().maxFL));
             const auto now = static_cast<float>(ac.GetFlightLevel());
-            ac.SetTargetFlightLevel(static_cast<unsigned int>(fl));
+            ac.AssignLevel(std::round(fl));
             const char* verb = std::fabs(fl - now) < 1.f ? "maintain "
                                : fl < now                ? "descend "
                                                          : "climb ";
@@ -373,6 +375,9 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
         }
 
         case CommandType::Dct: {
+            // A fix ahead on its route: straight there, then on along the route
+            if (ac.DirectTo(cmd.strValue))
+                return {true, "direct " + cmd.strValue + ", then the route"};
             const Waypoint* wp = mAirspace.FindFix(cmd.strValue);
             if (!wp) return {false, "Unknown waypoint '" + cmd.strValue + "'"};
             ac.SetWaypoint({wp->x, wp->y});
@@ -406,6 +411,12 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
                              ", it may go around)";
                 return {true, reply};
             }
+        }
+
+        case CommandType::Resume:
+        {
+            if (!ac.Resume()) return {false, "Unable RES: " + sqwk + " has no route ahead"};
+            return {true, "resume own navigation, direct " + ac.NextFix()->fix};
         }
 
         case CommandType::Handoff: {
@@ -496,29 +507,37 @@ bool Simulation::SpawnAircraft()
     std::uniform_int_distribution<unsigned int> flDist(8U, 15U);
     std::uniform_int_distribution<unsigned int> aboveGlideslope(0U, 2U);
 
-    // Entry point on a random edge. Retry until clear of traffic; give up for this cycle
-    // if the entry gates are too busy.
+    // Arrivals come in by a gate, from the sector edge beyond it, and fly its arrival
+    // route; overflights enter on a random edge. Retry until clear of traffic; give up
+    // for this cycle if the entries are too busy.
     static constexpr int kSpawnAttempts = 10;
+    std::uniform_int_distribution<std::size_t> gateDist(0, mAirspace.fixes.size() - 1);
+    const Waypoint* gate = nullptr;
     Vec2 entry;
     unsigned int fl = 0U;
     bool clear = false;
     for (int attempt = 0; attempt < kSpawnAttempts && !clear; ++attempt)
     {
-        switch (edgeDist(mRng))
-        {
-            case 0:  // top
-                entry = {edgePosX(mRng), s.maxY + kEntryMarginNM};
-                break;
-            case 1:  // right
-                entry = {s.maxX + kEntryMarginNM, edgePosY(mRng)};
-                break;
-            case 2:  // bottom
-                entry = {edgePosX(mRng), s.minY - kEntryMarginNM};
-                break;
-            default:  // left
-                entry = {s.minX - kEntryMarginNM, edgePosY(mRng)};
-                break;
-        }
+        gate = arrival && !mAirspace.fixes.empty() ? &mAirspace.fixes[gateDist(mRng)] : nullptr;
+        if (gate && mAirspace.ArrivalRoute(gate->name).empty()) gate = nullptr;
+        if (gate)
+            entry = EdgeBeyond({gate->x, gate->y});
+        else
+            switch (edgeDist(mRng))
+            {
+                case 0:  // top
+                    entry = {edgePosX(mRng), s.maxY + kEntryMarginNM};
+                    break;
+                case 1:  // right
+                    entry = {s.maxX + kEntryMarginNM, edgePosY(mRng)};
+                    break;
+                case 2:  // bottom
+                    entry = {edgePosX(mRng), s.minY - kEntryMarginNM};
+                    break;
+                default:  // left
+                    entry = {s.minX - kEntryMarginNM, edgePosY(mRng)};
+                    break;
+            }
         fl = arrival ? ArrivalLevel(Distance(entry, {kAirportX, kAirportY}), aboveGlideslope(mRng))
                      : flDist(mRng) * 10U;
         clear = IsClearOfTraffic(entry, fl);
@@ -538,8 +557,12 @@ bool Simulation::SpawnAircraft()
     // (crossing the sector), at a different level than they entered at.
     FlightPlan plan;
     Vec2 route{kAirportX, kAirportY};
+    if (gate) route = {gate->x, gate->y};
     if (arrival)
+    {
         plan.kind = FlightPlan::Kind::Arrival;
+        if (gate) plan.entryFix = gate->name;
+    }
     else
     {
         const Waypoint* exitFix = &mAirspace.fixes.front();
@@ -553,7 +576,7 @@ bool Simulation::SpawnAircraft()
         do plan.exitFL = exitFlDist(mRng) * 10U;
         while (plan.exitFL == fl);
     }
-    const float heading = BearingDeg(entry, route) + deviationDeg(mRng);
+    const float heading = BearingDeg(entry, route) + (gate ? 0.f : deviationDeg(mRng));
 
     const SquawkCode squawk = NextFreeSquawk();
     Aircraft ac;
@@ -567,14 +590,51 @@ bool Simulation::SpawnAircraft()
     ac.SetTargetSpeed(kt);
     ac.SetFlightLevel(fl);
     ac.SetTargetFlightLevel(fl);
-    ac.SetWaypoint(route);
     ac.SetFlightPlan(plan);
+    if (gate)
+        ac.SetRoute(mAirspace.ArrivalRoute(gate->name));
+    else
+        ac.SetWaypoint(route);
     AddAircraft(squawk, ac);
 
     ATCOS_LIB_INFO("Spawned {} {} FL{} {}kt {}", perf.icaoCode, ac.GetCallsign(), fl,
                    static_cast<int>(kt),
                    arrival ? "ARR" : plan.exitFix + "/" + std::to_string(plan.exitFL));
     return true;
+}
+
+Vec2 Simulation::EdgeBeyond(Vec2 point) const
+{
+    // Out from the airport through `point` to the sector edge, and a little past it
+    const float out = Distance(point, {kAirportX, kAirportY});
+    if (out < 1e-3f) return point;
+    const Vec2 dir = point * (1.f / out);
+    float t = std::numeric_limits<float>::max();
+    if (dir.x > 1e-6f) t = std::min(t, mSector.maxX / dir.x);
+    if (dir.x < -1e-6f) t = std::min(t, mSector.minX / dir.x);
+    if (dir.y > 1e-6f) t = std::min(t, mSector.maxY / dir.y);
+    if (dir.y < -1e-6f) t = std::min(t, mSector.minY / dir.y);
+    return dir * (t + kEntryMarginNM);
+}
+
+void Simulation::RerouteArrivals()
+{
+    // The runway changed: arrivals still flying in to their IAF keep that part, the rest
+    // are routed to the new runway from where they are
+    for (auto& [squawk, ac] : mAircraft)
+    {
+        if (!ac.GetFlightPlan().IsArrival() || ac.IsOnILS() || ac.GetRoute().empty()) continue;
+        const auto remaining = ac.RemainingRoute();
+        if (remaining.empty()) continue;
+        auto route = mAirspace.ArrivalRoute(ac.GetFlightPlan().entryFix);
+        const auto from = std::find_if(route.begin(), route.end(), [&](const RouteLeg& leg)
+                                       { return leg.fix == remaining.front().fix; });
+        if (from != route.end() && from - route.begin() <= 1)
+            route.erase(route.begin(), from);
+        else
+            route = mAirspace.ApproachRoute(ac.GetPosition());
+        ac.Reroute(std::move(route));
+    }
 }
 
 bool Simulation::SpawnDeparture()
@@ -789,8 +849,8 @@ bool Simulation::Load(std::istream& in)
     mSession = session;
     mNextSquawk = nextSquawk;
     mRng = rng;
+    SetWind(wind);  // before the aircraft: their routes are already for its runway
     mAircraft = std::move(aircraft);
-    SetWind(wind);
     mNextWind = nextWind;
     mWindTimer = windTimer;
     mEvents.clear();

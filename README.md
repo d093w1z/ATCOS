@@ -29,7 +29,16 @@ mouse or typed ATC commands while keeping everyone separated.
   start menu carries on where you were (games with real traffic aren't saved).
 - **Flight plans.** Every aircraft is an arrival (`ARR` in its data block), an
   overflight or a departure with an exit clearance (`BRA`, or `BRA120` in the full
-  block = leave over BRAVO at FL120). Overflights enter at a different level than their exit level. Departures
+  block = leave over BRAVO at FL120).
+- **Routes.** Arrivals come in over a gate and fly an arrival route on their own: the
+  gate, an initial approach fix inside it (`BRAAR`), downwind and base fixes when the
+  runway needs them (`DN27`, `BN27`), and the intermediate fix 10 NM out on the
+  centreline (`IF27`). They descend for each fix's level (at or below 8000 ft at the IAF,
+  3000 ft at the IF) and slow for its speed, and circle over the IF, their clearance
+  limit, until cleared for the ILS. A heading takes an aircraft off its route, `DCT` to
+  a fix on it skips ahead, and `RES` puts it back on. A level or speed you give stands
+  over the route's. The procedures are generated from the runway in use (real ones
+  aren't in the open data), and change with it. Overflights enter at a different level than their exit level. Departures
   take off from the runway in use, climb straight ahead to 5000 ft and wait for a climb
   and a `DCT` to their gate, so every aircraft needs work from the controller. Generated aircraft fly for made-up airlines
   (`NRV412`); real traffic keeps its real callsigns.
@@ -74,7 +83,7 @@ mouse or typed ATC commands while keeping everyone separated.
   ```
   BAW81CB ARR        callsign; ARR / ARM / ILS for an arrival, else its exit fix
   063↓040 26         level in 100s of ft, climb/descent, cleared level, groundspeed / 10 kt
-  H250 S180 A320/M   full block (selected, or under the mouse): heading or >FIX, speed, type/wake
+  >BN27  S210 A320/M full block (selected, or under the mouse): route fix, >FIX direct, Hhdg or HOLD; speed; type/wake
   ```
 
   Click the level, speed or heading in a block to type a new one, or turn the wheel
@@ -141,7 +150,7 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 |---|---|
 | Click aircraft or its data block | Select |
 | `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
-| Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT / ILS buttons; `SEND` / `CANCEL` |
+| Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT (the fixes ahead on its route, else the gates) / ILS / RESUME ROUTE buttons; `SEND` / `CANCEL` |
 | Drag from aircraft / right-click | Turn toward that point at once (sends anything else set up too) |
 | Left / Right, Up / Down | New heading -/+ 5°, speed -/+ 10 kt (with nothing typed) |
 | `Shift`+Up / Down | New level -/+ 1000 ft |
@@ -170,8 +179,9 @@ aircraft types the callsign for you:
 NRV412 HDG 270    turn to heading 270
 NRV412 SPD 220    set speed to 220 kt
 NRV412 FL 80      climb/descend to 8000 ft (FL 120: FL120)
-NRV412 DCT ALPHA  fly direct to fix ALPHA (the fixes are labelled on the scope)
+NRV412 DCT ALPHA  fly direct to fix ALPHA (gates and route fixes are labelled on the scope)
 NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, ahead of the runway)
+NRV412 RES        resume own navigation on its route (after a heading)
 NRV412 HND        hand off to the next sector (overflights and departures, near the boundary)
 NRV412 FL 40 HDG 120 ILS 27   several at once, read back as one
 ```

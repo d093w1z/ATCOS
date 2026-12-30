@@ -131,7 +131,10 @@ static float step_toward(float current, float target, float maxChange)
 void Aircraft::Update(float dt)
 {
     // Autopilot modes set target heading / FL before the flight model runs
-    if (mWaypoint) UpdateWaypoint();
+    if (mOwnNav)
+        UpdateRoute();
+    else if (mWaypoint)
+        UpdateWaypoint();
     if (!mPlan.exitFix.empty() && !mPlan.passedExitFix) UpdateExitFix();
     if (mApproachMode != ApproachMode::None && mApproachMode != ApproachMode::Landed)
         UpdateILS();
@@ -178,10 +181,121 @@ bool Aircraft::MeetsExitClearance() const
     return fixOk && levelOk;
 }
 
+// Arrival radius: the fix counts as reached (a direct-to releases, a route goes on)
+static constexpr float kArrivalRadiusNM = 1.3f;
+
+void Aircraft::UpdateRoute()
+{
+    // A fix counts as flown when reached, or when passed close by (it is behind): an FMS
+    // flies by a fix rather than circling back to it
+    static constexpr float kPassedWithinNM = 3.f;
+    const auto flown = [&](const RouteLeg& leg)
+    {
+        const float d = Distance(mState.position, leg.pos);
+        return d < kArrivalRadiusNM ||
+               (d < kPassedWithinNM &&
+                HeadingDiff(mState.heading, BearingDeg(mState.position, leg.pos)) > 90.f);
+    };
+    while (mLeg < mRoute.size() && flown(mRoute[mLeg]))
+    {
+        ++mLeg;
+        if (mLeg < mRoute.size()) ApplyLegConstraints();
+    }
+    if (mLeg >= mRoute.size())
+    {
+        // The end of the route is its clearance limit: it circles right over the last fix
+        // until it gets a heading or joins the ILS
+        const Vec2 limit = mRoute.back().pos;
+        if (Distance(mState.position, limit) > 2.f * kArrivalRadiusNM)
+            SetTargetHeading(BearingDeg(mState.position, limit));
+        else
+            SetTargetHeading(mState.heading + 90.f);
+        return;
+    }
+    SetTargetHeading(BearingDeg(mState.position, mRoute[mLeg].pos));
+}
+
+void Aircraft::ApplyLegConstraints()
+{
+    // Descends for the lowest level still ahead, so it gets down in time; slows only for
+    // the next fix
+    const RouteLeg& leg = mRoute[mLeg];
+    for (std::size_t i = mLeg; i < mRoute.size() && !mLevelAssigned; ++i)
+        if (mRoute[i].maxFL > 0.f && mRoute[i].maxFL < mTargetState.flightLevel)
+            mTargetState.flightLevel = mRoute[i].maxFL;
+    if (!mSpeedAssigned && leg.maxSpeedKt > 0.f && leg.maxSpeedKt < mTargetState.speed)
+        SetTargetSpeed(std::max(leg.maxSpeedKt, GetPerf().minSpeedKt));
+}
+
+void Aircraft::AssignLevel(float fl)
+{
+    mLevelAssigned = true;
+    mTargetState.flightLevel = fl;
+}
+
+void Aircraft::AssignSpeed(float kt)
+{
+    mSpeedAssigned = true;
+    SetTargetSpeed(kt);
+}
+
+void Aircraft::SetRoute(std::vector<RouteLeg> route)
+{
+    mRoute = std::move(route);
+    mLeg = 0;
+    mOwnNav = !mRoute.empty();
+    mWaypoint.reset();
+    if (mOwnNav) ApplyLegConstraints();
+}
+
+const RouteLeg* Aircraft::NextFix() const
+{
+    return mOwnNav && mLeg < mRoute.size() ? &mRoute[mLeg] : nullptr;
+}
+
+std::vector<RouteLeg> Aircraft::RemainingRoute() const
+{
+    if (mLeg >= mRoute.size()) return {};
+    return {mRoute.begin() + static_cast<std::ptrdiff_t>(mLeg), mRoute.end()};
+}
+
+bool Aircraft::DirectTo(std::string_view fix)
+{
+    for (std::size_t i = mLeg; i < mRoute.size(); ++i)
+    {
+        if (mRoute[i].fix != fix) continue;
+        // An ILS clearance waiting to be joined stays; a joined one gives way
+        if (mApproachMode != ApproachMode::Armed) CancelILS();
+        mWaypoint.reset();
+        mLeg = i;
+        mOwnNav = true;
+        ApplyLegConstraints();
+        return true;
+    }
+    return false;
+}
+
+void Aircraft::Reroute(std::vector<RouteLeg> route)
+{
+    const bool ownNav = mOwnNav;
+    mRoute = std::move(route);
+    mLeg = 0;
+    mOwnNav = ownNav && !mRoute.empty();
+    if (mOwnNav) ApplyLegConstraints();
+}
+
+bool Aircraft::Resume()
+{
+    if (mLeg >= mRoute.size()) return false;
+    if (mApproachMode != ApproachMode::Armed) CancelILS();
+    mWaypoint.reset();
+    mOwnNav = true;
+    ApplyLegConstraints();
+    return true;
+}
+
 void Aircraft::UpdateWaypoint()
 {
-    // Arrival radius: autopilot releases and the aircraft holds its last heading
-    static constexpr float kArrivalRadiusNM = 1.3f;
     if (Distance(mState.position, *mWaypoint) < kArrivalRadiusNM)
         mWaypoint.reset();
     else
@@ -326,6 +440,7 @@ bool Aircraft::ArmILS(const ILSTarget& ils)
 void Aircraft::Capture()
 {
     mWaypoint.reset();
+    mOwnNav = false;
     mApproachMode = ApproachMode::Intercepting;
     // Reduce to approach speed for this aircraft type
     SetTargetSpeed(GetPerf().approachSpeedKt);
@@ -334,6 +449,7 @@ void Aircraft::Capture()
 void Aircraft::AssignHeading(float deg)
 {
     ClearWaypoint();
+    mOwnNav = false;
     if (mApproachMode != ApproachMode::Armed) CancelILS();
     SetTargetHeading(deg);
 }
@@ -341,6 +457,7 @@ void Aircraft::AssignHeading(float deg)
 void Aircraft::SetWaypoint(Vec2 point)
 {
     CancelILS();
+    mOwnNav = false;
     mWaypoint = point;
 }
 
@@ -492,6 +609,12 @@ void Aircraft::Save(std::ostream& out) const
         << wp.x << ' ' << wp.y << ' ' << mILSTarget.has_value() << ' ' << ils.localiserHeadingDeg
         << ' ' << ils.thresholdX << ' ' << ils.thresholdY << ' ' << ils.glideslopeFLPerNM << ' '
         << Word(mCallsign) << ' ' << Word(mPlan.exitFix);
+    // The route, if any, at the end: saves from before routes stop short of it
+    out << " route " << Word(mPlan.entryFix) << ' ' << mLeg << ' ' << mOwnNav << ' '
+        << mLevelAssigned << ' ' << mSpeedAssigned << ' ' << mRoute.size();
+    for (const RouteLeg& leg : mRoute)
+        out << ' ' << leg.fix << ' ' << leg.pos.x << ' ' << leg.pos.y << ' ' << leg.maxFL << ' '
+            << leg.maxSpeedKt;
     out.precision(precision);
 }
 
@@ -522,6 +645,24 @@ std::optional<Aircraft> Aircraft::Load(std::istream& in)
     a.mPlan.kind = static_cast<FlightPlan::Kind>(kind);
     if (hasWp) a.mWaypoint = wp;
     if (hasIls) a.mILSTarget = ils;
+    std::string tag;
+    if (in >> tag)
+    {
+        std::size_t legs = 0;
+        static constexpr std::size_t kMaxLegs = 64;
+        std::string entry;
+        if (tag != "route" ||
+            !(in >> entry >> a.mLeg >> a.mOwnNav >> a.mLevelAssigned >> a.mSpeedAssigned >> legs) ||
+            legs > kMaxLegs || a.mLeg > legs)
+            return std::nullopt;
+        a.mRoute.resize(legs);
+        for (RouteLeg& leg : a.mRoute)
+            in >> leg.fix >> leg.pos.x >> leg.pos.y >> leg.maxFL >> leg.maxSpeedKt;
+        if (!in) return std::nullopt;
+        a.mPlan.entryFix = Unword(entry);
+    }
+    else
+        in.clear();  // saved before routes
     a.mCallsign = Unword(callsign);
     a.mPlan.exitFix = Unword(exitFix);
     return a;

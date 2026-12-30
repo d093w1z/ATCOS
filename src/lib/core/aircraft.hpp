@@ -76,6 +76,7 @@ struct FlightPlan
     Vec2 exitFixPos;  // where exitFix is
     unsigned int exitFL = 0;
     bool passedExitFix = false;  // set by the aircraft as it flies over exitFix
+    std::string entryFix;        // arrivals: the gate it came in by (its route starts there)
 
     [[nodiscard]] bool IsArrival() const { return kind == Kind::Arrival; }
 };
@@ -121,6 +122,39 @@ class Aircraft
     // Controller instruction: fly this heading, cancelling any direct-to, and an ILS
     // clearance unless it is only armed (a heading to join the localiser keeps it)
     void AssignHeading(float deg);
+
+    // Controller level and speed: from then on route constraints leave them alone
+    void AssignLevel(float fl);
+    void AssignSpeed(float kt);
+
+    // Own navigation along a route: it steers for each fix in turn, descending for the
+    // lowest level constraint ahead and slowing for the next fix's speed (unless given a
+    // level or speed). The last fix is its
+    // clearance limit: it circles there (IsHolding). A heading or a direct-to off the
+    // route stops it.
+    void SetRoute(std::vector<RouteLeg> route);
+    [[nodiscard]] const std::vector<RouteLeg>& GetRoute() const
+    {
+        return mRoute;
+    }
+    [[nodiscard]] bool IsOwnNav() const
+    {
+        return mOwnNav;
+    }
+    [[nodiscard]] bool IsHolding() const
+    {
+        return mOwnNav && !mRoute.empty() && mLeg >= mRoute.size();
+    }
+    // The fix it is flying to on its own (nullptr when not), and the ones after it
+    [[nodiscard]] const RouteLeg* NextFix() const;
+    [[nodiscard]] std::vector<RouteLeg> RemainingRoute() const;
+    // Direct to `fix` if it is still ahead on the route, then on along it; false if not
+    bool DirectTo(std::string_view fix);
+    // Back on the route, to its next fix; false when none is left
+    bool Resume();
+    // A new route (the runway changed) from its first fix, flown on its own only if it was
+    // flying the old one on its own
+    void Reroute(std::vector<RouteLeg> route);
 
     // Direct-to: steer toward a point until within arrival radius. Cancels ILS.
     void SetWaypoint(Vec2 point);
@@ -196,11 +230,18 @@ class Aircraft
     ApproachMode mApproachMode = ApproachMode::None;
     std::optional<ILSTarget> mILSTarget;
     std::optional<Vec2> mWaypoint;
+    std::vector<RouteLeg> mRoute;
+    std::size_t mLeg = 0;  // the route's next fix
+    bool mOwnNav = false;
+    bool mLevelAssigned = false;
+    bool mSpeedAssigned = false;
     std::optional<std::string> mGoAround;  // reason, until taken
     FlightPlan mPlan;
     std::string mCallsign;
 
     void UpdateWaypoint();
+    void UpdateRoute();
+    void ApplyLegConstraints();  // the next fix's level and speed, unless assigned
     void Capture();  // armed -> intercepting
     void UpdateExitFix();
     void UpdateILS();

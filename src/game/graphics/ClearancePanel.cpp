@@ -132,15 +132,16 @@ void ClearancePanel::ClearPending()
 
 void ClearancePanel::Preview(Aircraft& aircraft, const Airspace& airspace) const
 {
-    if (const auto& v = mPending.value[Index(Field::Level)])
-        aircraft.SetTargetFlightLevel(static_cast<unsigned int>(*v));
-    if (const auto& v = mPending.value[Index(Field::Speed)]) aircraft.SetTargetSpeed(*v);
+    // As Simulation::Execute would apply it
+    if (const auto& v = mPending.value[Index(Field::Level)]) aircraft.AssignLevel(*v);
+    if (const auto& v = mPending.value[Index(Field::Speed)]) aircraft.AssignSpeed(*v);
     if (const auto& v = mPending.value[Index(Field::Heading)]) aircraft.AssignHeading(*v);
     if (!mPending.route) return;
     const std::string& route = *mPending.route;
     const std::string name = route.substr(4);  // after "DCT " or "ILS "
     if (route.rfind("DCT ", 0) == 0)
     {
+        if (aircraft.DirectTo(name)) return;  // on along its route from there
         if (const Waypoint* wp = airspace.FindFix(name)) aircraft.SetWaypoint({wp->x, wp->y});
     }
     else if (const Runway* rwy = airspace.FindRunway(name))
@@ -338,9 +339,15 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
         }
         y += row;
     };
+    // Direct to: the fixes still ahead on its route if it has one, else the gates; and
+    // back onto the route after vectors
     std::vector<std::string> fixes;
-    for (const auto& fix : airspace.fixes) fixes.push_back(fix.name);
+    for (const auto& leg : aircraft.RemainingRoute()) fixes.push_back(leg.fix);
+    if (fixes.empty())
+        for (const auto& fix : airspace.fixes) fixes.push_back(fix.name);
     if (!fixes.empty()) buttonRow("DCT", fixes, "DCT", Kind::Route);
+    if (!aircraft.IsOwnNav() && !aircraft.RemainingRoute().empty())
+        buttonRow("", {"RESUME ROUTE"}, "RES", Kind::Command);
     if (plan.IsArrival())
     {
         std::vector<std::string> runways;

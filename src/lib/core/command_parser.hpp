@@ -13,7 +13,8 @@ enum class CommandType
     FlightLevel,
     Dct,      // DCT <WAYPOINT> — direct-to waypoint
     Ils,      // ILS <RWY>     — arm ILS approach
-    Handoff   // HND           — hand off to adjacent sector
+    Handoff,  // HND           — hand off to adjacent sector
+    Resume    // RES / RESUME  — resume own navigation on the route
 };
 
 struct ParsedCommand

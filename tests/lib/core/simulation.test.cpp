@@ -154,10 +154,11 @@ TEST(Simulation, SpawnedAircraftHeadForTheSector)
     Simulation sim(kSector, 3);
     ASSERT_TRUE(sim.SpawnAircraft());
     const Aircraft& ac = sim.GetAircraft().begin()->second;
-    ASSERT_TRUE(ac.GetWaypoint().has_value());
-    // Flying toward its exit gate: initial heading within the spawn deviation of the bearing
-    EXPECT_LE(HeadingDiff(ac.GetHeading(), BearingDeg(ac.GetPosition(), *ac.GetWaypoint())),
-              20.5f);
+    // Flying toward its exit gate (or its arrival route's first fix): initial heading
+    // within the spawn deviation of the bearing
+    ASSERT_TRUE(ac.GetWaypoint().has_value() || ac.NextFix());
+    const Vec2 to = ac.NextFix() ? ac.NextFix()->pos : *ac.GetWaypoint();
+    EXPECT_LE(HeadingDiff(ac.GetHeading(), BearingDeg(ac.GetPosition(), to)), 20.5f);
 }
 
 // ─── Commands ────────────────────────────────────────────────────────────────
@@ -404,15 +405,18 @@ TEST(Simulation, SpawnedFlightPlansAreActionable)
         {
             const FlightPlan& plan = ac.GetFlightPlan();
             if (plan.kind == FlightPlan::Kind::Departure) continue;  // runway heading
-            ASSERT_TRUE(ac.GetWaypoint().has_value());
             if (plan.IsArrival())
             {
-                // Routed toward the airport
-                EXPECT_FLOAT_EQ(ac.GetWaypoint()->x, kAirportX);
-                EXPECT_FLOAT_EQ(ac.GetWaypoint()->y, kAirportY);
+                // On its own along its arrival route: in by its gate, to the IF
+                ASSERT_TRUE(ac.IsOwnNav());
+                ASSERT_FALSE(ac.GetRoute().empty());
+                EXPECT_EQ(ac.GetRoute().front().fix, plan.entryFix);
+                EXPECT_EQ(ac.GetRoute().back().fix, "IF27");
+                EXPECT_GT(sim.GetSector().EdgeDistance(ac.GetRoute().front().pos), 0.f);
             }
             else
             {
+                ASSERT_TRUE(ac.GetWaypoint().has_value());
                 // Routed to a real exit fix, and needs a level change to meet the plan
                 const Waypoint* fix = Airspace::Builtin().FindFix(plan.exitFix);
                 ASSERT_NE(fix, nullptr) << plan.exitFix;
@@ -621,4 +625,67 @@ TEST(Simulation, FrozenAfterGameOver)
     const Vec2 before = sim.Find(SquawkCode("3000"))->GetPosition();
     Advance(sim, 5.f);
     EXPECT_FLOAT_EQ(sim.Find(SquawkCode("3000"))->GetPosition().x, before.x);
+}
+
+// ─── Routes ──────────────────────────────────────────────────────────────────
+
+namespace
+{
+// An arrival in from ALPHA (north-west), on its route
+Aircraft RoutedArrival(const Simulation& sim)
+{
+    FlightPlan plan = Arrival();
+    plan.entryFix = "ALPHA";
+    Aircraft a = WithPlan(MakeAc(-12.f, 14.f, 140.f, 90U, 250.f), plan);
+    a.SetRoute(sim.GetAirspace().ArrivalRoute("ALPHA"));
+    return a;
+}
+}  // namespace
+
+TEST(Simulation, DirectToAFixOnTheRouteThenCarriesOn)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), RoutedArrival(sim));
+    EXPECT_EQ(sim.Execute("1234 DCT BN27").text, "1234, direct BN27, then the route");
+    const Aircraft& a = *sim.Find(SquawkCode("1234"));
+    EXPECT_TRUE(a.IsOwnNav());
+    EXPECT_EQ(a.NextFix()->fix, "BN27");
+    EXPECT_EQ(a.RemainingRoute().back().fix, "IF27");
+}
+
+TEST(Simulation, ResumeOwnNavigationAfterVectors)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), RoutedArrival(sim));
+    sim.Execute("1234 HDG 180");
+    EXPECT_FALSE(sim.Find(SquawkCode("1234"))->IsOwnNav());
+    EXPECT_EQ(sim.Execute("1234 RES").text, "1234, resume own navigation, direct ALPHA");
+    EXPECT_TRUE(sim.Find(SquawkCode("1234"))->IsOwnNav());
+
+    sim.AddAircraft(SquawkCode("2345"), MakeAc(0.f, 10.f, 0.f, 90U));
+    EXPECT_FALSE(sim.Execute("2345 RES").ok);
+}
+
+TEST(Simulation, AssignedLevelHoldsOverTheRoute)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), RoutedArrival(sim));
+    sim.Execute("1234 FL 70");
+    for (int i = 0; i < 16; ++i) sim.Update(1.f);  // 4 game minutes: past the IAF (FL80)
+    const Aircraft* a = sim.Find(SquawkCode("1234"));
+    ASSERT_NE(a, nullptr);
+    EXPECT_NE(a->NextFix()->fix, "ALPAR");
+    EXPECT_EQ(a->GetTargetFlightLevel(), 70U);
+}
+
+TEST(Simulation, ARunwayChangeRoutesArrivalsToTheNewRunway)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), RoutedArrival(sim));
+    sim.SetWind({90.f, 10.f});  // landing 09 now
+    const Aircraft& a = *sim.Find(SquawkCode("1234"));
+    EXPECT_TRUE(a.IsOwnNav());
+    EXPECT_EQ(a.GetRoute().front().fix, "ALPHA");  // still in by its gate and IAF
+    EXPECT_EQ(a.GetRoute()[1].fix, "ALPAR");
+    EXPECT_EQ(a.GetRoute().back().fix, "IF09");
 }
