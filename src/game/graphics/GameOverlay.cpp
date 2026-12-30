@@ -44,6 +44,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += "\n";
     h += row("  Mouse wheel", 23, "Zoom");
     h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
+    h += row("  Ctrl+drag", 23, "Range/bearing line (Esc clears)");
+    h += row("  Drag a data block", 23, "Move it");
     h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
     h += "    (selecting types its name, Tab completes)\n";
     h += row("    NRV412 HDG 270", 24, "set heading");
