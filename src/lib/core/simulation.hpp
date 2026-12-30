@@ -1,5 +1,6 @@
 #pragma once
 #include <map>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -27,6 +28,8 @@ struct GameEvent
         MissedArrival,     // an arrival left the sector: strike
         ConflictStrike,    // separation lost for too long: strike
         GoAround,          // missed its ILS approach; still the player's to land
+        WindWarning,       // the wind will change in a few minutes, maybe the runway too
+        WindChange,        // it has: the runways in use follow it
     };
     Kind kind;
     std::vector<SquawkCode> aircraft;  // the aircraft involved
@@ -63,8 +66,12 @@ class Simulation
     // Simulated seconds per wall-clock second for aircraft movement. Approach control is
     // slow in real time; 15x keeps the arcade pace. Session timers stay in wall time.
     static constexpr float kDefaultTimeScale = 15.f;
-    // Fraction of spawns that are arrivals (the rest overflights)
+    // Fraction of spawns that are arrivals, and of the rest, departures (the others are
+    // overflights)
     static constexpr double kArrivalShare = 0.5;
+    static constexpr double kDepartureShare = 0.4;
+    // Departures take off on runway heading and climb to this level (5000 ft)
+    static constexpr unsigned int kDepartureFL = 50U;
 
     explicit Simulation(Rect sector = kDefaultSector, unsigned int seed = std::random_device{}(),
                         Airspace airspace = Airspace::Builtin());
@@ -126,6 +133,16 @@ class Simulation
     [[nodiscard]] Rect GetSector() const;
     [[nodiscard]] const Airspace& GetAirspace() const { return mAirspace; }
 
+    // The wind, and the runways in use for it. A game starts with the prevailing
+    // westerly; the wind shifts every 20-40 game minutes, with a WindWarning event
+    // kWindWarningSec ahead and a WindChange event when it does.
+    static constexpr float kWindWarningSec = 180.f;
+    [[nodiscard]] const Wind& GetWind() const
+    {
+        return mWind;
+    }
+    void SetWind(Wind wind);
+
     // Saved games: the traffic, score, clocks and random state, as text. Not the airspace
     // (the caller saves which airport) or the time scale. Load returns false, and changes
     // nothing, if the text isn't a saved game.
@@ -142,6 +159,11 @@ class Simulation
     Airspace mAirspace;
     float mTimeScale = kDefaultTimeScale;
     float mTrafficRate = 1.f;
+    static constexpr float kFirstWindShiftSec = 1500.f;
+    Wind mWind;
+    std::optional<Wind> mNextWind;          // announced, coming when the timer runs out
+    float mWindTimer = kFirstWindShiftSec;  // game seconds to the next change
+    void UpdateWind(float simDt);
     bool mAutoSpawn = true;
     std::mt19937 mRng;
     unsigned int mNextSquawk = 0;
@@ -162,4 +184,6 @@ class Simulation
     // A made-up airline prefix and flight number not already on the scope, e.g. NRV412
     [[nodiscard]] std::string NewCallsign();
     [[nodiscard]] bool IsClearOfTraffic(Vec2 pos, unsigned int fl) const;
+    // A departure rolling on a runway in use, if it is clear
+    bool SpawnDeparture();
 };

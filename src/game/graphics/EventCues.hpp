@@ -11,8 +11,8 @@ class EventCues : public sf::Drawable
 {
    public:
     EventCues();
-    // `strikes`: the session's strike count after this event
-    void Add(const GameEvent& event, int strikes);
+    // `session`: as it is after this event (its strikes, or Endless)
+    void Add(const GameEvent& event, const GameSession& session);
     // `area`: the part of the window that shows the scope
     void Update(float dt, const ScreenTransform& transform, sf::FloatRect area);
     void Clear();

@@ -29,7 +29,7 @@ std::uint8_t Alpha(float fraction)
 
 EventCues::EventCues() : mBanner(UiFont()) {}
 
-void EventCues::Add(const GameEvent& event, int strikes)
+void EventCues::Add(const GameEvent& event, const GameSession& session)
 {
     mCues.push_back({event.position, 0.f, event.IsStrike(), event.points,
                      event.kind == GameEvent::Kind::GoAround});
@@ -40,8 +40,12 @@ void EventCues::Add(const GameEvent& event, int strikes)
     if (reason.size() > kSuffix.size() &&
         reason.compare(reason.size() - kSuffix.size(), kSuffix.size(), kSuffix) == 0)
         reason.resize(reason.size() - kSuffix.size());
-    mBanner.setString("STRIKE " + std::to_string(strikes) + "/" +
-                      std::to_string(GameSession::MaxStrikes) + "  " + reason);
+    // Endless: "INCIDENT  Missed arrival 0002: -5"
+    if (session.mode == GameMode::Endless)
+        mBanner.setString("INCIDENT  " + event.text);
+    else
+        mBanner.setString("STRIKE " + std::to_string(session.strikes) + "/" +
+                          std::to_string(GameSession::MaxStrikes) + "  " + reason);
     mBannerTime = kBannerSec;
 }
 

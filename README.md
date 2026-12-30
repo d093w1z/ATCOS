@@ -3,8 +3,9 @@
 [![CI](https://github.com/d093w1z/atcos/actions/workflows/ci.yml/badge.svg)](https://github.com/d093w1z/atcos/actions/workflows/ci.yml)
 
 A real-time approach-control game in modern C++17 with SFML 3. Aircraft enter the
-sector from every edge. Arrivals must be vectored onto the ILS and landed; overflights
-must leave over their exit fix at their assigned level. You control them with the
+sector from every edge or take off from the runway in use. Arrivals must be vectored
+onto the ILS and landed; departures and overflights must leave over their exit fix at
+their assigned level. You control them with the
 mouse or typed ATC commands while keeping everyone separated.
 
 ![Playing recorded Heathrow traffic: BAW813C is cleared for the ILS and starts down the glideslope](docs/demo.gif)
@@ -21,11 +22,16 @@ mouse or typed ATC commands while keeping everyone separated.
   and the game is over.
 - **Saved games.** The game saves every minute and when you leave it; `Continue` on the
   start menu carries on where you were (games with real traffic aren't saved).
-- **Flight plans.** Every aircraft is either an arrival (`ARR` in its data block) or
-  an overflight with an exit clearance (`>BRA120` = leave over BRAVO at FL120).
-  Overflights enter at a different level than their exit level, so every aircraft
-  needs work from the controller. Generated aircraft fly for made-up airlines
+- **Flight plans.** Every aircraft is an arrival (`ARR` in its data block), an
+  overflight or a departure with an exit clearance (`>BRA120` = leave over BRAVO at
+  FL120). Overflights enter at a different level than their exit level. Departures
+  take off from the runway in use, climb straight ahead to 5000 ft and wait for a climb
+  and a `DCT` to their gate, so every aircraft needs work from the controller. Generated aircraft fly for made-up airlines
   (`NRV412`); real traffic keeps its real callsigns.
+- **Wind.** Shown in the sidebar and as an arrow at the top left of the scope. The
+  runway in use is the one facing it. Every 20–40 game minutes it shifts, with a warning
+  3 game minutes ahead that says whether the runway will change. After a change, ILS
+  clearances are only accepted for the new runway.
 - **Pacing.** New aircraft arrive on the game clock, every 3 game minutes at first,
   faster as the score rises and slower as it falls.
 - **Sidebar.** Score, strikes (Endless: incidents), game clock and speed (with `-`/`+`), traffic counts, Pause /
@@ -104,8 +110,8 @@ real airport instead. Its runways come from [OurAirports](https://ourairports.co
 spread around the airport. Compass-point gates (`NORTH`, `EAST`, ...) fill any directions
 with no suitable navaid. Then `DCT` takes the gate names and `ILS` the runway designators
 (`ILS 27L`). As at a real airport, only one landing direction is in use: the longest
-runway's end facing a westerly wind, plus the runways within 30° of it (both 27s at
-Heathrow). Only those runways have ILS cones and accept an ILS clearance. The bundled
+runway's end facing the wind, plus the runways within 30° of it (both 27s at Heathrow in
+the usual westerly, which every game starts with). Only those runways have ILS cones and accept an ILS clearance. The bundled
 database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 [`tools/make_airports.py`](tools/make_airports.py).
 
@@ -142,7 +148,7 @@ NRV412 SPD 220    set speed to 220 kt
 NRV412 FL 80      climb/descend to 8000 ft (FL 120: FL120)
 NRV412 DCT ALPHA  fly direct to fix ALPHA (the fixes are labelled on the scope)
 NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, ahead of the runway)
-NRV412 HND        hand off to the next sector (overflights, near the boundary)
+NRV412 HND        hand off to the next sector (overflights and departures, near the boundary)
 NRV412 FL 40 HDG 120 ILS 27   several at once, read back as one
 ```
 
@@ -151,8 +157,8 @@ Scoring:
 | Outcome | Points |
 |---|---|
 | Arrival landed on the ILS | +3 |
-| Overflight leaves over its exit fix at its exit level (±500 ft) | +2 |
-| Overflight leaves off its clearance | 0 |
+| Overflight or departure leaves over its exit fix at its exit level (±500 ft) | +2 |
+| Overflight or departure leaves off its clearance | 0 |
 | Go-around | Endless: -1 |
 | Arrival leaves the sector (incident) | Endless: -5, Challenge: strike |
 | Loss of separation lasting 5 s (incident) | Endless: -5, Challenge: strike |

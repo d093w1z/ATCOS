@@ -39,11 +39,13 @@ Simulation GameUnderWay()
 
 TEST(Save, RoundTripKeepsTheGame)
 {
-    const Simulation sim = GameUnderWay();
+    Simulation sim = GameUnderWay();
+    sim.SetWind({120.f, 18.f});
     std::istringstream in(Saved(sim));
     Simulation loaded(Rect{-1.f, 1.f, -1.f, 1.f}, 99);
     ASSERT_TRUE(loaded.Load(in));
     EXPECT_EQ(Saved(loaded), Saved(sim));
+    EXPECT_EQ(loaded.GetAirspace().ActiveRunways(), "09");
     EXPECT_EQ(loaded.GetSession().mode, GameMode::Endless);
     EXPECT_FLOAT_EQ(loaded.GetSector().maxX, Simulation::kDefaultSector.maxX);
     EXPECT_EQ(loaded.GetAircraft().size(), sim.GetAircraft().size());

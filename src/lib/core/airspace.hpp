@@ -41,6 +41,18 @@ struct Airspace
     [[nodiscard]] static const Airspace& Builtin();
 };
 
+// Where the wind blows from (true) and how hard
+struct Wind
+{
+    float fromDeg = 270.f;
+    float kt = 10.f;
+};
+
+// Marks the runways in use for wind from `windFromDeg`, as a real airport would: of the
+// longest strip, the end that lands most nearly into the wind, plus every runway within
+// 30° of it, e.g. both 27s at Heathrow
+void UseRunwaysForWind(Airspace& airspace, float windFromDeg);
+
 // Aerodrome reference point; arrivals are routed toward it on entry
 inline constexpr float kAirportX = 0.f;
 inline constexpr float kAirportY = 0.f;
@@ -81,9 +93,7 @@ struct AirportRecord
 [[nodiscard]] std::optional<AirportRecord> FindAirport(std::istream& db, std::string icao);
 
 // The airport's runways in the frame of `projection` (normally centred on the airport),
-// with no fixes. Like a real airport, only one landing direction is active: the end of
-// the longest runway that lands most nearly into a westerly wind (the prevailing one at
-// mid latitudes), plus every runway within 30° of it, e.g. both 27s at Heathrow
+// with no fixes, in use for a westerly wind (the prevailing one at mid latitudes)
 [[nodiscard]] Airspace AirportAirspace(const AirportRecord& airport,
                                        const LocalProjection& projection);
 

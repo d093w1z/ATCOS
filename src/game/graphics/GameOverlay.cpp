@@ -61,6 +61,10 @@ std::string BuildHelp(const Airspace& airspace)
     std::string leave = "leave over " + fix + " at FL120";
     leave += std::string(leave.size() < 27 ? 27 - leave.size() : 1, ' ') + "+2";
     h += row("  " + exit, 13, leave);
+    h += "  Departures (DEP in the panel) climb straight\n";
+    h += "    ahead to 5000 ft: climb them, DCT the gate\n";
+    h += "  The runway in use faces the wind (top left);\n";
+    h += "    a shift is announced 3 minutes ahead\n";
     h += "  ILS: armed anywhere ahead, joins in the cone\n";
     h += "    at or below the glideslope (the centreline\n";
     h += "    shows it); too high and it goes around\n";

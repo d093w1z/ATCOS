@@ -49,6 +49,65 @@ const char* LimitNote(float set, float asked)
 Simulation::Simulation(Rect sector, unsigned int seed, Airspace airspace)
     : mSector(sector), mAirspace(std::move(airspace)), mRng(seed)
 {
+    SetWind(mWind);
+}
+
+void Simulation::SetWind(Wind wind)
+{
+    mWind = wind;
+    UseRunwaysForWind(mAirspace, wind.fromDeg);
+}
+
+namespace
+{
+std::string WindName(const Wind& wind)
+{
+    return HeadingName(wind.fromDeg) + " at " + std::to_string(std::lround(wind.kt)) + " kt";
+}
+
+std::string RunwaysName(const Airspace& airspace)
+{
+    const std::string ids = airspace.ActiveRunways();
+    return (ids.find(' ') == std::string::npos ? "runway " : "runways ") + ids;
+}
+}  // namespace
+
+void Simulation::UpdateWind(float simDt)
+{
+    mWindTimer -= simDt;
+    if (!mNextWind && mWindTimer <= kWindWarningSec)
+    {
+        // Veers or backs by up to 150°, so about one shift in three changes the runway
+        std::uniform_real_distribution<float> turn(-150.f, 150.f);
+        std::uniform_int_distribution<int> kt(5, 25);
+        const float from = std::round((mWind.fromDeg + turn(mRng)) / 10.f) * 10.f;
+        mNextWind = Wind{std::fmod(from + 360.f, 360.f), static_cast<float>(kt(mRng))};
+        Airspace after = mAirspace;
+        UseRunwaysForWind(after, mNextWind->fromDeg);
+        const bool same = after.ActiveRunways() == mAirspace.ActiveRunways();
+        mEvents.push_back({GameEvent::Kind::WindWarning,
+                           {},
+                           {},
+                           0,
+                           "Wind changing to " + WindName(*mNextWind) +
+                               " in 3 min: " + RunwaysName(after) +
+                               (same ? " stays in use" : " in use from then")});
+    }
+    if (mNextWind && mWindTimer <= 0.f)
+    {
+        const std::string before = mAirspace.ActiveRunways();
+        SetWind(*mNextWind);
+        mNextWind.reset();
+        std::uniform_real_distribution<float> interval(1200.f, 2400.f);
+        mWindTimer = interval(mRng);
+        const bool same = mAirspace.ActiveRunways() == before;
+        mEvents.push_back({GameEvent::Kind::WindChange,
+                           {},
+                           {},
+                           0,
+                           "Wind " + WindName(mWind) + ": " + RunwaysName(mAirspace) +
+                               (same ? " stays in use" : " now in use")});
+    }
 }
 
 void Simulation::SetTimeScale(float scale)
@@ -68,6 +127,9 @@ void Simulation::Reset()
     mProximate.clear();
     mSession.Reset();
     mEvents.clear();
+    SetWind(Wind{});
+    mNextWind.reset();
+    mWindTimer = kFirstWindShiftSec;
     if (mAutoSpawn)
         for (int i = 0; i < kInitialAircraft; ++i) SpawnAircraft();
 }
@@ -79,6 +141,7 @@ void Simulation::Update(float dt)
     const float simDt = dt * mTimeScale;
     mSession.simSeconds += simDt;
     mSession.spawnTimer += simDt;
+    UpdateWind(simDt);
     for (auto& [squawk, aircraft] : mAircraft)
     {
         aircraft.Update(simDt);
@@ -323,8 +386,11 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
                 return {false, "Unable ILS: runway " + cmd.strValue + " not in use, active " +
                                    mAirspace.ActiveRunways()};
             if (!ac.GetFlightPlan().IsArrival())
-                return {false, "Unable ILS: " + sqwk + " is an overflight, exit via " +
-                                   ac.GetFlightPlan().exitFix};
+                return {false, "Unable ILS: " + sqwk +
+                                   (ac.GetFlightPlan().kind == FlightPlan::Kind::Departure
+                                        ? " is a departure"
+                                        : " is an overflight") +
+                                   ", exit via " + ac.GetFlightPlan().exitFix};
             if (!ac.ArmILS({rwy->headingDeg, rwy->thresholdX, rwy->thresholdY,
                             kGlideslopeFLPerNM}))
                 return {false, "Unable ILS " + cmd.strValue + ": " + sqwk + " is past the runway"};
@@ -422,6 +488,9 @@ bool Simulation::SpawnAircraft()
     std::bernoulli_distribution arrivalDist(kArrivalShare);
     // Without gates there is nowhere for an overflight to go
     const bool arrival = arrivalDist(mRng) || mAirspace.fixes.empty();
+    if (!arrival && std::bernoulli_distribution(kDepartureShare)(mRng) &&
+        !mAirspace.ActiveRunways().empty())
+        return SpawnDeparture();
     // Overflights cruise at FL80-150. Arrivals enter on or a little above the glideslope
     // for their distance out, so a direct descent can still make it (FL40-100).
     std::uniform_int_distribution<unsigned int> flDist(8U, 15U);
@@ -508,6 +577,65 @@ bool Simulation::SpawnAircraft()
     return true;
 }
 
+bool Simulation::SpawnDeparture()
+{
+    std::vector<const Runway*> inUse;
+    for (const auto& rwy : mAirspace.runways)
+        if (rwy.active) inUse.push_back(&rwy);
+    const Runway& rwy =
+        *inUse[std::uniform_int_distribution<std::size_t>(0, inUse.size() - 1)(mRng)];
+    const Vec2 start{rwy.thresholdX, rwy.thresholdY};
+    // Nothing low near the runway: a departure behind a slower one at the same level
+    // would be in conflict before the controller could act
+    static constexpr float kClearRadiusNM = 5.f;
+    const bool busy =
+        std::any_of(mAircraft.begin(), mAircraft.end(),
+                    [&](const auto& e)
+                    {
+                        return Distance(e.second.GetPosition(), start) < kClearRadiusNM &&
+                               e.second.GetFlightLevel() < kDepartureFL + kProximityMinima.vertical;
+                    });
+    if (busy)
+    {
+        ATCOS_LIB_DEBUG("Departure skipped: runway {} busy", rwy.id);
+        return false;
+    }
+
+    // Lifting off at its slowest, accelerating to a climb speed; the controller gives it
+    // a gate and a level
+    const AircraftType type =
+        kSpawnTypes[std::uniform_int_distribution<std::size_t>(0, kSpawnTypes.size() - 1)(mRng)];
+    const auto& perf = GetPerformance(type);
+    const float kt = std::uniform_real_distribution<float>(perf.minSpeedKt * 1.2f,
+                                                           perf.maxSpeedKt * 0.85f)(mRng);
+    const Waypoint& exit =
+        mAirspace
+            .fixes[std::uniform_int_distribution<std::size_t>(0, mAirspace.fixes.size() - 1)(mRng)];
+    FlightPlan plan;
+    plan.kind = FlightPlan::Kind::Departure;
+    plan.exitFix = exit.name;
+    plan.exitFixPos = {exit.x, exit.y};
+    plan.exitFL = std::uniform_int_distribution<unsigned int>(8U, 15U)(mRng) * 10U;
+
+    const SquawkCode squawk = NextFreeSquawk();
+    Aircraft ac;
+    ac.SetType(type);
+    ac.SetSquawkCode(squawk.GetString());
+    ac.SetCallsign(NewCallsign());
+    ac.SetPosition(start.x, start.y);
+    ac.SetHeading(rwy.headingDeg);
+    ac.SetTargetHeading(rwy.headingDeg);
+    ac.SetSpeed(perf.minSpeedKt);
+    ac.SetTargetSpeed(kt);
+    ac.SetFlightLevel(0U);
+    ac.SetTargetFlightLevel(kDepartureFL);
+    ac.SetFlightPlan(plan);
+    AddAircraft(squawk, ac);
+    ATCOS_LIB_INFO("Departure {} {} RWY {} {}/{}", perf.icaoCode, ac.GetCallsign(), rwy.id,
+                   plan.exitFix, plan.exitFL);
+    return true;
+}
+
 Aircraft& Simulation::AddAircraft(const SquawkCode& squawk, const Aircraft& aircraft)
 {
     return mAircraft[squawk] = aircraft;
@@ -581,7 +709,10 @@ void Simulation::Save(std::ostream& out) const
         << ' ' << g.stats.offClearanceExits << ' ' << g.stats.missedArrivals << ' '
         << g.stats.conflictStrikes << ' ' << g.stats.goArounds << "\n"
         << "next " << mNextSquawk << "\n"
-        << "rng " << mRng << "\n";
+        << "rng " << mRng << "\n"
+        << "wind " << mWind.fromDeg << ' ' << mWind.kt << ' ' << mWindTimer << ' '
+        << mNextWind.has_value() << ' ' << mNextWind.value_or(Wind{}).fromDeg << ' '
+        << mNextWind.value_or(Wind{}).kt << "\n";
     for (const auto& [squawk, aircraft] : mAircraft)
     {
         out << "aircraft " << squawk << ' ';
@@ -601,6 +732,9 @@ bool Simulation::Load(std::istream& in)
     std::mt19937 rng;
     std::map<SquawkCode, Aircraft> aircraft;
     bool sawSession = false;
+    Wind wind;  // games saved before there was wind had the westerly
+    std::optional<Wind> nextWind;
+    float windTimer = kFirstWindShiftSec;
     while (std::getline(in, line))
     {
         std::istringstream words(line);
@@ -629,6 +763,13 @@ bool Simulation::Load(std::istream& in)
         {
             words >> rng;
         }
+        else if (key == "wind")
+        {
+            bool hasNext = false;
+            Wind next;
+            words >> wind.fromDeg >> wind.kt >> windTimer >> hasNext >> next.fromDeg >> next.kt;
+            if (hasNext) nextWind = next;
+        }
         else if (key == "aircraft")
         {
             SquawkCode squawk;
@@ -649,6 +790,9 @@ bool Simulation::Load(std::istream& in)
     mNextSquawk = nextSquawk;
     mRng = rng;
     mAircraft = std::move(aircraft);
+    SetWind(wind);
+    mNextWind = nextWind;
+    mWindTimer = windTimer;
     mEvents.clear();
     UpdateSeparation();
     return true;

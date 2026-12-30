@@ -514,7 +514,8 @@ std::optional<Aircraft> Aircraft::Load(std::istream& in)
         ils.localiserHeadingDeg >> ils.thresholdX >> ils.thresholdY >> ils.glideslopeFLPerNM >>
         callsign >> exitFix;
     const bool known = type >= 0 && type < static_cast<int>(kAircraftTypeCount) && mode >= 0 &&
-                       mode <= static_cast<int>(ApproachMode::Landed) && (kind == 0 || kind == 1);
+                       mode <= static_cast<int>(ApproachMode::Landed) && kind >= 0 &&
+                       kind <= static_cast<int>(FlightPlan::Kind::Departure);
     if (!in || !known) return std::nullopt;
     a.mType = static_cast<AircraftType>(type);
     a.mApproachMode = static_cast<ApproachMode>(mode);

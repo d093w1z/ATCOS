@@ -3,6 +3,7 @@
 #include <SFML/Window/Event.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iomanip>
 #include <sstream>
 
@@ -132,6 +133,17 @@ void GameSidebar::Update(const Status& status)
     text(std::to_string(st.landed) + " landed  " +
              std::to_string(st.cleanExits + st.offClearanceExits) + " exited",
          {pad, y}, theme::kTextMuted, 11);
+    y += theme::Px(16.f);
+    // The wind, and the runway it puts in use
+    char wind[48];
+    std::snprintf(wind, sizeof wind, "WIND %03d/%dkt  RWY ",
+                  static_cast<int>(std::lround(status.wind.fromDeg)) % 360,
+                  static_cast<int>(std::lround(status.wind.kt)));
+    const std::string windLine = wind + status.runways;
+    sf::Text line(UiFont(), windLine, theme::TextPx(11));
+    line.setFillColor(theme::kText);
+    line.setPosition({pad, y});
+    mTexts.push_back(std::move(line));
     y += theme::Px(26.f);
 
     // Pause, help, menu

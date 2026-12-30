@@ -101,10 +101,13 @@ Airspace AirportAirspace(const AirportRecord& airport, const LocalProjection& pr
         airspace.runways.push_back({r.id1, a.x, a.y, BearingDeg(a, b), b.x, b.y});
         airspace.runways.push_back({r.id2, b.x, b.y, BearingDeg(b, a), a.x, a.y});
     }
-    if (airspace.runways.empty()) return airspace;
+    UseRunwaysForWind(airspace, Wind{}.fromDeg);
+    return airspace;
+}
 
-    // ponytail: fixed westerly flow; real wind (METAR) would pick the direction if wanted
-    static constexpr float kWindFromDeg = 270.f;
+void UseRunwaysForWind(Airspace& airspace, float windFromDeg)
+{
+    if (airspace.runways.empty()) return;
     static constexpr float kSameFlowDeg = 30.f;
     const auto length = [](const Runway& r)
     { return Distance({r.thresholdX, r.thresholdY}, {r.endX, r.endY}); };
@@ -114,13 +117,12 @@ Airspace AirportAirspace(const AirportRecord& airport, const LocalProjection& pr
     {
         // Strips come in pairs of equal length: of the longest, the end into the wind
         const float dl = length(r) - length(*main);
-        if (dl > 0.01f || (dl > -0.01f && HeadingDiff(r.headingDeg, kWindFromDeg) <
-                                              HeadingDiff(main->headingDeg, kWindFromDeg)))
+        if (dl > 0.01f || (dl > -0.01f && HeadingDiff(r.headingDeg, windFromDeg) <
+                                              HeadingDiff(main->headingDeg, windFromDeg)))
             main = &r;
     }
     const float flow = main->headingDeg;
     for (Runway& r : airspace.runways) r.active = HeadingDiff(r.headingDeg, flow) <= kSameFlowDeg;
-    return airspace;
 }
 
 void AddGates(Airspace& airspace, const AirportRecord& airport, const LocalProjection& projection,

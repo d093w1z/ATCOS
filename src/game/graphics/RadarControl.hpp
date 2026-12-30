@@ -130,6 +130,8 @@ class RadarControl
     bool mScoreRecorded = false;  // this game's score was checked against the best
     void RecordScore();
     void RebuildScope();  // static layers, after a zoom
+    std::shared_ptr<sf::VertexArray> mWindArrow;  // top left of the scope
+    std::shared_ptr<sf::Text> mWindText;
     void LayOutHud();     // command line, overlay, attribution: after a resize
     void DrawPredictivePath(const Aircraft& aircraft);
     void UpdateSeed(float dt);  // spawn from real traffic, rebuild ghosts

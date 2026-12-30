@@ -403,6 +403,7 @@ TEST(Simulation, SpawnedFlightPlansAreActionable)
         for (const auto& [squawk, ac] : sim.GetAircraft())
         {
             const FlightPlan& plan = ac.GetFlightPlan();
+            if (plan.kind == FlightPlan::Kind::Departure) continue;  // runway heading
             ASSERT_TRUE(ac.GetWaypoint().has_value());
             if (plan.IsArrival())
             {
@@ -514,6 +515,76 @@ TEST(Simulation, TrafficRateSpawnsMoreOften)
     sim.SetTrafficRate(2.f);
     sim.Update(GameSession::kFirstSpawnInterval / 2.f + 0.1f);
     EXPECT_EQ(sim.GetAircraft().size(), 1U);
+}
+
+TEST(Simulation, WindShiftIsWarnedAboutThenChangesTheRunway)
+{
+    Simulation sim(kSector, 3);
+    sim.SetTimeScale(1.f);
+    EXPECT_EQ(sim.GetAirspace().ActiveRunways(), "27");  // the prevailing westerly
+
+    // Seeds until one turns the wind round to the east
+    for (unsigned seed = 0;; ++seed)
+    {
+        sim = Simulation(kSector, seed);
+        sim.SetTimeScale(1.f);
+        sim.Update(1500.f - Simulation::kWindWarningSec + 1.f);
+        const auto warning = sim.ConsumeEvents();
+        ASSERT_EQ(warning.size(), 1U);
+        EXPECT_EQ(warning[0].kind, GameEvent::Kind::WindWarning);
+        if (warning[0].text.find("runway 09 in use from then") != std::string::npos) break;
+        ASSERT_LT(seed, 50U);
+    }
+    EXPECT_EQ(sim.GetAirspace().ActiveRunways(), "27");  // not yet
+    sim.Update(Simulation::kWindWarningSec);
+    const auto change = sim.ConsumeEvents();
+    ASSERT_EQ(change.size(), 1U);
+    EXPECT_EQ(change[0].kind, GameEvent::Kind::WindChange);
+    EXPECT_NE(change[0].text.find("runway 09 now in use"), std::string::npos);
+    EXPECT_EQ(sim.GetAirspace().ActiveRunways(), "09");
+    EXPECT_GT(HeadingDiff(sim.GetWind().fromDeg, 270.f), 90.f);
+}
+
+TEST(Simulation, DeparturesTakeOffFromTheRunwayInUse)
+{
+    for (unsigned seed = 0; seed < 50; ++seed)
+    {
+        Simulation sim(kSector, seed);
+        ASSERT_TRUE(sim.SpawnAircraft());
+        const auto& [squawk, ac] = *sim.GetAircraft().begin();
+        const FlightPlan& plan = ac.GetFlightPlan();
+        if (plan.kind != FlightPlan::Kind::Departure) continue;
+        const Runway* rwy = sim.GetAirspace().FindRunway("27");
+        EXPECT_FLOAT_EQ(ac.GetPosition().x, rwy->thresholdX);
+        EXPECT_FLOAT_EQ(ac.GetHeading(), 270.f);
+        EXPECT_EQ(ac.GetFlightLevel(), 0U);
+        EXPECT_EQ(ac.GetTargetFlightLevel(), Simulation::kDepartureFL);
+        EXPECT_FALSE(ac.GetWaypoint());  // runway heading until told otherwise
+        EXPECT_NE(sim.GetAirspace().FindFix(plan.exitFix), nullptr);
+        EXPECT_GE(plan.exitFL, 80U);
+        EXPECT_NE(sim.Execute(squawk.GetString() + " ILS 27").text.find("is a departure"),
+                  std::string::npos);
+
+        // Not while the last one is still climbing out ahead of it
+        Simulation busy(kSector, seed);
+        busy.AddAircraft(SquawkCode("1234"), MakeAc(rwy->thresholdX - 3.f, 0.f, 270.f, 30U));
+        EXPECT_FALSE(busy.SpawnAircraft());
+        return;
+    }
+    FAIL() << "no departure in 50 seeds";
+}
+
+TEST(Simulation, DepartureLeavingOverItsGateAtLevelScoresLikeAnOverflight)
+{
+    Simulation sim(kSector, 1);
+    const Waypoint* charlie = Airspace::Builtin().FindFix("CHARLIE");
+    FlightPlan plan = Overflight("CHARLIE", 120U);
+    plan.kind = FlightPlan::Kind::Departure;
+    sim.AddAircraft(SquawkCode("1234"),
+                    WithPlan(MakeAc(charlie->x - 4.f, charlie->y, 90.f, 120U, 250.f), plan));
+    Advance(sim, 15.f);
+    EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
 }
 
 TEST(GameSession, EndlessGoAroundsCostAPoint)
