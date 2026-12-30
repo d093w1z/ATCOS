@@ -958,10 +958,18 @@ Vec2 Simulation::EdgeBeyond(Vec2 point) const
 void Simulation::RerouteArrivals()
 {
     // The runway changed: arrivals still flying in to their IAF keep that part, the rest
-    // are routed to the new runway from where they are
+    // are routed to the new runway from where they are. One holding at a fix the old
+    // runway's procedures had (its old clearance limit) leaves the hold and flies the new
+    // route; a hold at a fix that is still there stands.
     for (auto& [squawk, ac] : mAircraft)
     {
         if (!ac.GetFlightPlan().IsArrival() || ac.IsOnILS() || ac.GetRoute().empty()) continue;
+        if (ac.IsHolding() && !mAirspace.FindFix(ac.GetHold()->fix))
+        {
+            ac.Reroute(mAirspace.ApproachRoute(ac.GetPosition()));
+            (void) ac.Resume();
+            continue;
+        }
         const auto remaining = ac.RemainingRoute();
         if (remaining.empty()) continue;
         auto route = mAirspace.ArrivalRoute(ac.GetFlightPlan().entryFix);
