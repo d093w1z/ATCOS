@@ -46,6 +46,13 @@ Aircraft WithPlan(Aircraft a, FlightPlan plan)
     return a;
 }
 
+// Already handed on to the next sector
+Aircraft Transferred(Aircraft a)
+{
+    a.SetControl(FlightPlan::Control::Transferred);
+    return a;
+}
+
 void Advance(Simulation& sim, float seconds)
 {
     constexpr float dt = 0.05f;
@@ -295,8 +302,40 @@ TEST(Simulation, HandoffNearBoundaryScores)
     Simulation sim(kSector, 1);
     sim.AddAircraft(SquawkCode("1234"), MakeAc(17.3f, 2.f, 90.f, 100U));
     EXPECT_EQ(sim.Execute("1234 HND").text, "1234, contact centre, good day");
+    // Still on the scope until it leaves, but no longer ours to talk to
+    ASSERT_NE(sim.Find(SquawkCode("1234")), nullptr);
+    EXPECT_EQ(sim.Execute("1234 FL 120").text, "1234 is with centre now");
+    Advance(sim, 15.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
+}
+
+TEST(Simulation, LeavingWithoutAHandoffCostsAPoint)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(19.3f, 2.f, 90.f, 100U, 250.f));
+    Advance(sim, 5.f);
+    EXPECT_EQ(sim.GetSession().score,
+              GameSession::CleanExitPoints + GameSession::MissedTransferPoints);
+    EXPECT_EQ(sim.GetSession().stats.missedTransfers, 1);
+    const auto events = sim.ConsumeEvents();
+    ASSERT_EQ(events.size(), 1U);
+    EXPECT_NE(events[0].text.find("no hand-off"), std::string::npos);
+}
+
+TEST(Simulation, TalkingToAPendingAircraftTakesItOver)
+{
+    Simulation sim(kSector, 1);
+    Aircraft a = MakeAc(0.f, 10.f, 90.f, 100U);
+    a.SetControl(FlightPlan::Control::Pending);
+    sim.AddAircraft(SquawkCode("1234"), a);
+    EXPECT_EQ(sim.Execute("1234 ACC").text, "1234, radar contact");
+    EXPECT_EQ(sim.Find(SquawkCode("1234"))->GetFlightPlan().control, FlightPlan::Control::Assumed);
+
+    a.SetControl(FlightPlan::Control::Pending);
+    sim.AddAircraft(SquawkCode("2345"), a);
+    EXPECT_TRUE(sim.Execute("2345 FL 80").ok);
+    EXPECT_EQ(sim.Find(SquawkCode("2345"))->GetFlightPlan().control, FlightPlan::Control::Assumed);
 }
 
 // ─── Exits, landings, conflicts ──────────────────────────────────────────────
@@ -304,7 +343,7 @@ TEST(Simulation, HandoffNearBoundaryScores)
 TEST(Simulation, UnconstrainedExitIsClean)
 {
     Simulation sim(kSector, 1);
-    sim.AddAircraft(SquawkCode("1234"), MakeAc(19.3f, 2.f, 90.f, 100U, 250.f));
+    sim.AddAircraft(SquawkCode("1234"), Transferred(MakeAc(19.3f, 2.f, 90.f, 100U, 250.f)));
     Advance(sim, 5.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
@@ -316,9 +355,9 @@ TEST(Simulation, OverflightExitOverFixAtLevelScoresTwo)
 {
     Simulation sim(kSector, 1);
     const Waypoint* charlie = Airspace::Builtin().FindFix("CHARLIE");  // (540, 380), near the right edge
-    sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(charlie->x - 4.f, charlie->y, 90.f,
-                                                         120U, 250.f),
-                                                  Overflight("CHARLIE", 120U)));
+    sim.AddAircraft(SquawkCode("1234"),
+                    Transferred(WithPlan(MakeAc(charlie->x - 4.f, charlie->y, 90.f, 120U, 250.f),
+                                         Overflight("CHARLIE", 120U))));
     Advance(sim, 15.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
@@ -433,6 +472,7 @@ TEST(Simulation, LandingScoresThree)
     sim.AddAircraft(SquawkCode("1234"),
                     WithPlan(MakeAc(13.3f, 0.f, 270.f, 30U, 140.f), Arrival()));
     EXPECT_EQ(sim.Execute("1234 ILS 27").text, "1234, cleared ILS 27");
+    EXPECT_EQ(sim.Execute("1234 TWR").text, "1234, contact tower, good day");
     Advance(sim, 40.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::LandingPoints);
@@ -459,6 +499,25 @@ TEST(Simulation, IlsTooHighWarnsThenGoesAround)
     EXPECT_TRUE(wentAround);
     EXPECT_NE(sim.Find(SquawkCode("1234")), nullptr);  // still there to try again
     EXPECT_FALSE(sim.GetSession().strikes > 0);
+}
+
+TEST(Simulation, TowerOnlyOnTheLocaliser)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(0.f, 12.f, 90.f, 50U), Arrival()));
+    EXPECT_NE(sim.Execute("1234 TWR").text.find("not on the localiser"), std::string::npos);
+    sim.AddAircraft(SquawkCode("2345"), MakeAc(0.f, -12.f, 90.f, 50U));
+    EXPECT_NE(sim.Execute("2345 TWR").text.find("not landing here"), std::string::npos);
+}
+
+TEST(Simulation, LandingWithoutTowerCostsAPoint)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(13.3f, 0.f, 270.f, 30U, 140.f), Arrival()));
+    sim.Execute("1234 ILS 27");
+    Advance(sim, 40.f);
+    EXPECT_EQ(sim.GetSession().score,
+              GameSession::LandingPoints + GameSession::MissedTransferPoints);
 }
 
 TEST(Simulation, IlsRejectedPastTheRunway)
@@ -584,8 +643,9 @@ TEST(Simulation, DepartureLeavingOverItsGateAtLevelScoresLikeAnOverflight)
     const Waypoint* charlie = Airspace::Builtin().FindFix("CHARLIE");
     FlightPlan plan = Overflight("CHARLIE", 120U);
     plan.kind = FlightPlan::Kind::Departure;
-    sim.AddAircraft(SquawkCode("1234"),
-                    WithPlan(MakeAc(charlie->x - 4.f, charlie->y, 90.f, 120U, 250.f), plan));
+    sim.AddAircraft(
+        SquawkCode("1234"),
+        Transferred(WithPlan(MakeAc(charlie->x - 4.f, charlie->y, 90.f, 120U, 250.f), plan)));
     Advance(sim, 15.f);
     EXPECT_EQ(sim.Find(SquawkCode("1234")), nullptr);
     EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);

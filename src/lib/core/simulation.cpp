@@ -211,13 +211,15 @@ void Simulation::RemoveLandedAndExited()
         const bool exited = mSector.EdgeDistance(pos) < -kExitMarginNM;
         if (it->second.IsLanded())
         {
-            mSession.RegisterLanding();
+            const bool transferred = IsTransferred(it->second);
+            const int points = mSession.RegisterLanding(transferred);
             mEvents.push_back({GameEvent::Kind::Landed,
                                {it->first},
                                pos,
-                               GameSession::LandingPoints,
-                               DisplayName(it->first, it->second) + " landed  +" +
-                                   std::to_string(GameSession::LandingPoints)});
+                               points,
+                               DisplayName(it->first, it->second) + " landed" +
+                                   (transferred ? "" : ", not sent to tower") + "  +" +
+                                   std::to_string(points)});
         }
         else if (exited)
             ScoreExit(it->first, it->second);
@@ -246,24 +248,31 @@ void Simulation::ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft)
     }
     else if (aircraft.MeetsExitClearance())
     {
-        mSession.RegisterExit(true);
+        const bool transferred = IsTransferred(aircraft);
+        const int points = mSession.RegisterExit(true, transferred);
         mEvents.push_back({Kind::CleanExit,
                            {squawk},
                            pos,
-                           GameSession::CleanExitPoints,
-                           sqwk + " clean exit  +" + std::to_string(GameSession::CleanExitPoints)});
+                           points,
+                           sqwk + " clean exit" + (transferred ? "" : ", no hand-off") + "  +" +
+                               std::to_string(points)});
     }
     else
     {
-        mSession.RegisterExit(false);
+        const int points = mSession.RegisterExit(false, IsTransferred(aircraft));
         const FlightPlan& plan = aircraft.GetFlightPlan();
         mEvents.push_back({Kind::OffClearanceExit,
                            {squawk},
                            pos,
-                           GameSession::ExitPoints,
+                           points,
                            sqwk + " left off clearance (" + plan.exitFix + " FL" +
-                               std::to_string(plan.exitFL) + ")  +0"});
+                               std::to_string(plan.exitFL) + ")  +" + std::to_string(points)});
     }
+}
+
+bool Simulation::IsTransferred(const Aircraft& aircraft)
+{
+    return aircraft.GetFlightPlan().control == FlightPlan::Control::Transferred;
 }
 
 std::string Simulation::DisplayName(const SquawkCode& squawk, const Aircraft& aircraft)
@@ -312,13 +321,19 @@ Simulation::CommandResult Simulation::Execute(const std::vector<ParsedCommand>& 
     const auto it = mAircraft.find(target);
     if (it == mAircraft.end()) return {false, "No aircraft: " + target.GetString()};
     const std::string name = DisplayName(target, it->second);
+    // Transferred: on another frequency now. Pending: talking to it takes it over.
+    if (IsTransferred(it->second))
+        return {false, name + " is with " +
+                           (it->second.GetFlightPlan().IsArrival() ? "tower" : "centre") + " now"};
+    if (it->second.GetFlightPlan().control == FlightPlan::Control::Pending)
+        it->second.SetControl(FlightPlan::Control::Assumed);
 
-    // In the order given; a hand-off ends the list (the aircraft is gone)
+    // In the order given; a transfer ends the list
     std::string readback;
     std::string refused;
     for (const auto& cmd : commands)
     {
-        if (!mAircraft.count(target)) break;
+        if (IsTransferred(it->second)) break;
         const auto clause = Apply(cmd);
         std::string& to = clause.ok ? readback : refused;
         to += (to.empty() ? "" : clause.ok ? ", " : "; ") + clause.text;
@@ -438,12 +453,22 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
                 return {false, "Unable HND: " + sqwk + " is an arrival, clear it for the ILS"};
             if (mSector.EdgeDistance(ac.GetPosition()) > kHandoffZoneNM)
                 return {false, "Unable HND: " + sqwk + " not near the sector boundary"};
-            ScoreExit(cmd.target, ac);
-            mAircraft.erase(it);
-            mConflicting.erase(cmd.target);
-            mProximate.erase(cmd.target);
+            ac.SetControl(FlightPlan::Control::Transferred);
             return {true, "contact centre, good day"};
         }
+
+        case CommandType::Accept:
+            return {true, "radar contact"};  // Execute took it over
+
+        case CommandType::Tower:
+            if (!ac.GetFlightPlan().IsArrival())
+                return {false, "Unable TWR: " + sqwk + " is not landing here"};
+            if (const auto mode = ac.GetApproachMode();
+                mode != Aircraft::ApproachMode::Intercepting &&
+                mode != Aircraft::ApproachMode::OnGlideslope)
+                return {false, "Unable TWR: " + sqwk + " is not on the localiser yet"};
+            ac.SetControl(FlightPlan::Control::Transferred);
+            return {true, "contact tower, good day"};
     }
     return {false, "Unknown command"};
 }
@@ -721,7 +746,9 @@ std::optional<SquawkCode> Simulation::AddSeeded(const Aircraft& aircraft)
         !IsClearOfTraffic(aircraft.GetPosition(), aircraft.GetFlightLevel()))
         return std::nullopt;
     const SquawkCode squawk = NextFreeSquawk();
-    AddAircraft(squawk, aircraft).SetSquawkCode(squawk.GetString());
+    Aircraft& added = AddAircraft(squawk, aircraft);
+    added.SetSquawkCode(squawk.GetString());
+    added.SetControl(FlightPlan::Control::Pending);
     return squawk;
 }
 
