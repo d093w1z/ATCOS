@@ -107,7 +107,16 @@ std::optional<AirportRecord> LookupAirport(const std::string& icao)
     if (icao.empty()) return std::nullopt;
     std::ifstream db(kAirportDb);
     auto airport = FindAirport(db, icao);
-    if (!airport) ATCOS_WARN("Airport '{}' not in {}", icao, kAirportDb);
+    if (!airport)
+    {
+        ATCOS_WARN("Airport '{}' not in {}", icao, kAirportDb);
+        return airport;
+    }
+    // Where its flights come from and go to
+    static constexpr std::size_t kNeighbours = 12;
+    db.clear();
+    db.seekg(0);
+    airport->nearby = NearbyAirports(db, airport->reference, kNeighbours);
     return airport;
 }
 

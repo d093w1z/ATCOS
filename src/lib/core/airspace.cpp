@@ -191,8 +191,48 @@ const Airspace& Airspace::Builtin()
             {"27", 0.8f, 0.f, 270.f, -0.8f, 0.f},
             {"09", -0.8f, 0.f, 90.f, 0.8f, 0.f},
         },
+        {},
+        {{"EHAM", 340.f},
+         {"EDDF", 60.f},
+         {"LOWW", 100.f},
+         {"LIRF", 150.f},
+         {"LEMD", 220.f},
+         {"LFPG", 265.f},
+         {"EGLL", 300.f}},
     };
     return kBuiltin;
+}
+
+std::string Airspace::NeighbourToward(float bearingDeg) const
+{
+    const auto best = std::min_element(
+        neighbours.begin(), neighbours.end(), [&](const Neighbour& a, const Neighbour& b)
+        { return HeadingDiff(a.bearingDeg, bearingDeg) < HeadingDiff(b.bearingDeg, bearingDeg); });
+    return best == neighbours.end() ? "" : best->icao;
+}
+
+std::vector<Airspace::Neighbour> NearbyAirports(std::istream& db, GeoPoint from, std::size_t count)
+{
+    static constexpr double kMinNM = 80.0, kMaxNM = 500.0;
+    const LocalProjection projection(from);
+    std::vector<std::pair<double, Airspace::Neighbour>> found;
+    std::string line;
+    while (std::getline(db, line))
+    {
+        if (line.rfind("A ", 0) != 0) continue;
+        std::istringstream ss(line.substr(2));
+        std::string icao;
+        GeoPoint p;
+        if (!(ss >> icao >> p.lat >> p.lon)) continue;
+        const double nm = GreatCircleNM(from, p);
+        if (nm >= kMinNM && nm <= kMaxNM)
+            found.push_back({nm, {icao, BearingDeg({0.f, 0.f}, projection.ToLocal(p))}});
+    }
+    std::sort(found.begin(), found.end(),
+              [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<Airspace::Neighbour> nearest;
+    for (std::size_t i = 0; i < found.size() && i < count; ++i) nearest.push_back(found[i].second);
+    return nearest;
 }
 
 std::optional<AirportRecord> FindAirport(std::istream& db, std::string icao)
@@ -240,6 +280,7 @@ std::optional<AirportRecord> FindAirport(std::istream& db, std::string icao)
 Airspace AirportAirspace(const AirportRecord& airport, const LocalProjection& projection)
 {
     Airspace airspace{airport.icao, {}, {}};
+    airspace.neighbours = airport.nearby;
     for (const auto& r : airport.runways)
     {
         const Vec2 a = projection.ToLocal(r.threshold1);

@@ -47,6 +47,27 @@ TEST(AirportDb, FindsAirportWithItsRunwaysAndNavaidsOnly)
     EXPECT_FALSE(FindAirport(db, "KJFK"));
 }
 
+TEST(AirportDb, NearbyAirportsWithTheirBearings)
+{
+    std::istringstream db(std::string(kDb) +
+                          "A LFPG 49.0097 2.5479 Paris Charles de Gaulle Airport\n"
+                          "A EHAM 52.3086 4.7639 Amsterdam Airport Schiphol\n"
+                          "A KJFK 40.6398 -73.7789 John F Kennedy International Airport\n");
+    // Gatwick and Stansted are too close, New York too far; Paris is nearer
+    const auto near = NearbyAirports(db, Heathrow().reference, 8);
+    ASSERT_EQ(near.size(), 2u);
+    EXPECT_EQ(near[0].icao, "LFPG");
+    EXPECT_NEAR(near[0].bearingDeg, 143.f, 3.f);
+    EXPECT_EQ(near[1].icao, "EHAM");
+    EXPECT_NEAR(near[1].bearingDeg, 76.f, 3.f);
+
+    Airspace a;
+    a.neighbours = near;
+    EXPECT_EQ(a.NeighbourToward(100.f), "EHAM");
+    EXPECT_EQ(a.NeighbourToward(200.f), "LFPG");
+    EXPECT_EQ(Airspace{}.NeighbourToward(0.f), "");
+}
+
 TEST(AirportDb, OneLandingDirectionIsActive)
 {
     // Heathrow: both westerly runways
