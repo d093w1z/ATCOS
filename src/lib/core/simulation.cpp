@@ -352,7 +352,7 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
             const auto& perf = ac.GetPerf();
             const float kt = std::clamp(cmd.value, perf.minSpeedKt, perf.maxSpeedKt);
             const float now = ac.GetSpeed();
-            ac.SetTargetSpeed(kt);
+            ac.AssignSpeed(kt);
             const char* verb = std::fabs(kt - now) < 1.f ? "maintain "
                                : kt < now                ? "reduce speed "
                                                          : "increase speed ";
@@ -365,7 +365,7 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
             const float fl = std::clamp(cmd.value, static_cast<float>(kMinAssignedFL),
                                         static_cast<float>(ac.GetPerf().maxFL));
             const auto now = static_cast<float>(ac.GetFlightLevel());
-            ac.SetTargetFlightLevel(static_cast<unsigned int>(fl));
+            ac.AssignLevel(std::round(fl));
             const char* verb = std::fabs(fl - now) < 1.f ? "maintain "
                                : fl < now                ? "descend "
                                                          : "climb ";
@@ -373,6 +373,9 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
         }
 
         case CommandType::Dct: {
+            // A fix ahead on its route: straight there, then on along the route
+            if (ac.DirectTo(cmd.strValue))
+                return {true, "direct " + cmd.strValue + ", then the route"};
             const Waypoint* wp = mAirspace.FindFix(cmd.strValue);
             if (!wp) return {false, "Unknown waypoint '" + cmd.strValue + "'"};
             ac.SetWaypoint({wp->x, wp->y});
@@ -406,6 +409,12 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
                              ", it may go around)";
                 return {true, reply};
             }
+        }
+
+        case CommandType::Resume:
+        {
+            if (!ac.Resume()) return {false, "Unable RES: " + sqwk + " has no route ahead"};
+            return {true, "resume own navigation, direct " + ac.NextFix()->fix};
         }
 
         case CommandType::Handoff: {
