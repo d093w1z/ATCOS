@@ -62,7 +62,9 @@ mouse or typed ATC commands while keeping everyone separated.
   runway needs them (`DN27`, `BN27`), and the intermediate fix 10 NM out on the
   centreline (`IF27`). They descend for each fix's level (at or below 8000 ft at the IAF,
   3000 ft at the IF) and slow for its speed, and hold over the IF, their clearance
-  limit, until cleared for the ILS. A heading takes an aircraft off its route, `DCT` to
+  limit, until cleared for the ILS. Arrivals bound for the same fix are stacked 1000 ft
+  apart in the order they will get there, and the stack steps down as the bottom one
+  leaves (a level you give takes it out of the stack). A heading takes an aircraft off its route, `DCT` to
   a fix on it skips ahead, and `RES` puts it back on. A level or speed you give stands
   over the route's. The procedures are generated from the runway in use (real ones
   aren't in the open data), and change with it.

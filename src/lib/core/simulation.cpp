@@ -166,6 +166,7 @@ void Simulation::Update(float dt)
                 (void) Apply(cmd);
         d = mDelayed.erase(d);
     }
+    StackHolds();
     for (auto& [squawk, aircraft] : mAircraft)
     {
         aircraft.SetWind(WindAt(mWind, static_cast<float>(aircraft.GetFlightLevel())));
@@ -478,6 +479,52 @@ void Simulation::ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft)
                            points,
                            sqwk + " left off clearance (" + plan.exitFix + " FL" +
                                std::to_string(plan.exitFL) + ")  +" + std::to_string(points)});
+    }
+}
+
+void Simulation::StackHolds()
+{
+    struct Member
+    {
+        Aircraft* aircraft;
+        bool holding;
+        float key;  // holding: its level, lowest first; inbound: the distance it has left
+    };
+    std::map<std::string, std::vector<Member>> stacks;
+    std::map<std::string, float> baseFL;
+    for (auto& [squawk, ac] : mAircraft)
+    {
+        const auto& route = ac.GetRoute();
+        if (!ac.GetFlightPlan().IsArrival() || route.empty() || ac.IsLevelAssigned() ||
+            ac.GetApproachMode() != Aircraft::ApproachMode::None || route.back().maxFL <= 0.f)
+            continue;
+        const RouteLeg& limit = route.back();
+        const bool holding = ac.IsHolding() && ac.GetHold()->fix == limit.fix;
+        if (!holding && !ac.IsOwnNav()) continue;
+        float key = static_cast<float>(ac.GetFlightLevel());
+        if (!holding)
+        {
+            Vec2 from = ac.GetPosition();
+            key = 0.f;
+            for (const RouteLeg& leg : ac.RemainingRoute())
+            {
+                key += Distance(from, leg.pos);
+                from = leg.pos;
+            }
+        }
+        stacks[limit.fix].push_back({&ac, holding, key});
+        baseFL[limit.fix] = limit.maxFL;
+    }
+    for (auto& [fix, members] : stacks)
+    {
+        std::sort(members.begin(), members.end(), [](const Member& a, const Member& b)
+                  { return a.holding != b.holding ? a.holding : a.key < b.key; });
+        float level = baseFL[fix];
+        for (const Member& m : members)
+        {
+            m.aircraft->SetTargetFlightLevel(static_cast<unsigned>(level));
+            level += kStackStepFL;
+        }
     }
 }
 

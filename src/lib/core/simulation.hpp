@@ -254,6 +254,13 @@ class Simulation
     std::vector<GameEvent> mEvents;
 
     void UpdateSeparation();
+    // Arrivals holding at the end of their route, or flying it on their own, are stacked
+    // 1000 ft apart for it: those holding lowest, at the fix's level, then the rest in
+    // the order they will get there. One the controller gave a
+    // level, or cleared for the ILS, is left alone; when the bottom one leaves, the stack
+    // steps down.
+    void StackHolds();
+    static constexpr float kStackStepFL = 10.f;
     void UpdateStca();
     void UpdateWake();
     void RemoveLandedAndExited();
