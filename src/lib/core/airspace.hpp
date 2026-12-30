@@ -56,6 +56,9 @@ struct Airspace
     // From `from` to the landing runway's IF: downwind first when `from` is beside or
     // beyond the runway, then base unless already lined up far out, then the IF
     [[nodiscard]] std::vector<RouteLeg> ApproachRoute(Vec2 from) const;
+    // The inbound course of the hold at `fix`: published at an IAF (toward the airport)
+    // and an IF (the landing direction); anywhere else, the way in from `from`
+    [[nodiscard]] float HoldInboundDeg(const Waypoint& fix, Vec2 from) const;
     [[nodiscard]] const Runway* FindRunway(std::string_view id) const;
     // The active runways' designators, space-separated, e.g. "27L 27R"
     [[nodiscard]] std::string ActiveRunways() const;

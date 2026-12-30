@@ -115,6 +115,16 @@ std::vector<RouteLeg> Airspace::ArrivalRoute(std::string_view gate) const
     return route;
 }
 
+float Airspace::HoldInboundDeg(const Waypoint& fix, Vec2 from) const
+{
+    const Vec2 pos{fix.x, fix.y};
+    for (const auto& gate : fixes)
+        if (fix.name == IafName(gate.name)) return BearingDeg(pos, {kAirportX, kAirportY});
+    if (const Runway* rwy = LandingRunway(); rwy && fix.name == "IF" + rwy->id)
+        return rwy->headingDeg;
+    return BearingDeg(from, pos);
+}
+
 void BuildProcedures(Airspace& airspace)
 {
     airspace.points.clear();

@@ -60,6 +60,22 @@ struct AircraftTargetState
     float flightLevel = 0;
 };
 
+// A holding pattern: a racetrack with one end over `pos`, flown inbound on `inboundDeg`
+// to the fix, then a 180° turn (right by default), an outbound leg of `legSec`, and a turn
+// back in
+struct Hold
+{
+    std::string fix;
+    Vec2 pos;
+    float inboundDeg = 0.f;
+    bool rightTurns = true;
+    float legSec = 60.f;
+};
+
+// ICAO holding: 1-minute legs at or below FL140, 1.5 minutes above; speed limits by level
+[[nodiscard]] float HoldLegSec(float fl);
+[[nodiscard]] float HoldMaxSpeedKt(float fl);
+
 // What the controller must do with an aircraft before it leaves the sector
 struct FlightPlan
 {
@@ -129,9 +145,8 @@ class Aircraft
 
     // Own navigation along a route: it steers for each fix in turn, descending for the
     // lowest level constraint ahead and slowing for the next fix's speed (unless given a
-    // level or speed). The last fix is its
-    // clearance limit: it circles there (IsHolding). A heading or a direct-to off the
-    // route stops it.
+    // level or speed). The last fix is its clearance limit: it holds there, inbound on
+    // the last leg's course. A heading or a direct-to off the route stops it.
     void SetRoute(std::vector<RouteLeg> route);
     [[nodiscard]] const std::vector<RouteLeg>& GetRoute() const
     {
@@ -141,9 +156,17 @@ class Aircraft
     {
         return mOwnNav;
     }
+    // Holding: to the fix, the entry its heading calls for (direct, parallel or teardrop),
+    // then round the racetrack until given a heading, a direct-to, RES (on along its
+    // route, if the fix was on it) or the ILS (it joins from the hold)
+    void EnterHold(Hold hold);
     [[nodiscard]] bool IsHolding() const
     {
-        return mOwnNav && !mRoute.empty() && mLeg >= mRoute.size();
+        return mHold.has_value();
+    }
+    [[nodiscard]] const std::optional<Hold>& GetHold() const
+    {
+        return mHold;
     }
     // The fix it is flying to on its own (nullptr when not), and the ones after it
     [[nodiscard]] const RouteLeg* NextFix() const;
@@ -233,6 +256,21 @@ class Aircraft
     std::vector<RouteLeg> mRoute;
     std::size_t mLeg = 0;  // the route's next fix
     bool mOwnNav = false;
+    // Holding: where in the pattern, and seconds left on a timed leg
+    enum class HoldPhase
+    {
+        ToFix,         // flying to the fix to enter
+        EntryLeg,      // parallel or teardrop: away from the fix
+        ParallelBack,  // parallel: turning back the other way, then to the fix
+        TurnOut,       // turning onto the outbound heading
+        Outbound,
+        TurnIn,  // turning back toward the fix
+        Inbound
+    };
+    std::optional<Hold> mHold;
+    HoldPhase mHoldPhase = HoldPhase::ToFix;
+    float mHoldTimer = 0.f;
+    bool mTeardrop = false;
     bool mLevelAssigned = false;
     bool mSpeedAssigned = false;
     std::optional<std::string> mGoAround;  // reason, until taken
@@ -241,6 +279,9 @@ class Aircraft
 
     void UpdateWaypoint();
     void UpdateRoute();
+    void UpdateHold(float dt);
+    // Toward `heading`, turning the given way (+1 right, -1 left) even past 180°
+    void TurnToward(float heading, int dir);
     void ApplyLegConstraints();  // the next fix's level and speed, unless assigned
     void Capture();  // armed -> intercepting
     void UpdateExitFix();

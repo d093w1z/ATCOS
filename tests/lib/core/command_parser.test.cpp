@@ -158,6 +158,15 @@ TEST(CommandParser, DctNameCheckedLater)
     EXPECT_EQ(r.command->strValue, "FOXTROT");
 }
 
+TEST(CommandParser, HoldAtAFix)
+{
+    auto r = CommandParser::Parse("1234 hold alpar");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Hold);
+    EXPECT_EQ(r.command->strValue, "ALPAR");
+    EXPECT_FALSE(CommandParser::Parse("1234 HOLD").command.has_value());
+}
+
 TEST(CommandParser, DctMissingWaypointName)
 {
     auto r = CommandParser::Parse("1234 DCT");

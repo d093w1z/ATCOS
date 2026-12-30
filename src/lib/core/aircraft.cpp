@@ -131,7 +131,9 @@ static float step_toward(float current, float target, float maxChange)
 void Aircraft::Update(float dt)
 {
     // Autopilot modes set target heading / FL before the flight model runs
-    if (mOwnNav)
+    if (mHold)
+        UpdateHold(dt);
+    else if (mOwnNav)
         UpdateRoute();
     else if (mWaypoint)
         UpdateWaypoint();
@@ -203,16 +205,130 @@ void Aircraft::UpdateRoute()
     }
     if (mLeg >= mRoute.size())
     {
-        // The end of the route is its clearance limit: it circles right over the last fix
-        // until it gets a heading or joins the ILS
-        const Vec2 limit = mRoute.back().pos;
-        if (Distance(mState.position, limit) > 2.f * kArrivalRadiusNM)
-            SetTargetHeading(BearingDeg(mState.position, limit));
-        else
-            SetTargetHeading(mState.heading + 90.f);
+        // The end of the route is its clearance limit: it holds there, inbound on the
+        // course it came in on
+        const RouteLeg& limit = mRoute.back();
+        const Vec2 from = mRoute.size() > 1 ? mRoute[mRoute.size() - 2].pos : mState.position;
+        EnterHold({limit.fix, limit.pos, BearingDeg(from, limit.pos), true,
+                   HoldLegSec(mState.flightLevel)});
         return;
     }
     SetTargetHeading(BearingDeg(mState.position, mRoute[mLeg].pos));
+}
+
+float HoldLegSec(float fl)
+{
+    return fl <= 140.f ? 60.f : 90.f;
+}
+
+float HoldMaxSpeedKt(float fl)
+{
+    return fl <= 140.f ? 230.f : fl <= 200.f ? 240.f : 265.f;
+}
+
+void Aircraft::EnterHold(Hold hold)
+{
+    // A fix on its route counts as flown: RES carries on from the one after
+    for (std::size_t i = mLeg; i < mRoute.size(); ++i)
+        if (mRoute[i].fix == hold.fix) mLeg = i + 1;
+    mHold = std::move(hold);
+    mHoldPhase = HoldPhase::ToFix;
+    mWaypoint.reset();
+    mOwnNav = false;
+    if (mApproachMode != ApproachMode::Armed) CancelILS();
+    // At or below the holding speed for its level, unless given a speed
+    const float limit = std::max(HoldMaxSpeedKt(mState.flightLevel), GetPerf().minSpeedKt);
+    if (!mSpeedAssigned && mTargetState.speed > limit) SetTargetSpeed(limit);
+}
+
+void Aircraft::TurnToward(float heading, int dir)
+{
+    const float left = std::fmod(
+        dir > 0 ? heading - mState.heading + 720.f : mState.heading - heading + 720.f, 360.f);
+    // More than a quarter turn to go: aim a quarter turn on, so it can't turn the short way
+    SetTargetHeading(left > 90.f ? mState.heading + static_cast<float>(dir) * 90.f : heading);
+}
+
+void Aircraft::UpdateHold(float dt)
+{
+    const Hold& h = *mHold;
+    const int dir = h.rightTurns ? 1 : -1;
+    const float outbound = WrapHeading(h.inboundDeg + 180.f);
+    const float toFix = BearingDeg(mState.position, h.pos);
+    const float dist = Distance(mState.position, h.pos);
+    // Over the fix: close, or passing it close by
+    static constexpr float kOverFixNM = 0.6f;
+    const bool overFix =
+        dist < kOverFixNM || (dist < 2.f && HeadingDiff(mState.heading, toFix) > 90.f);
+    // Inbound: the inbound course, cutting in at up to 30° when off it
+    const Vec2 u = HeadingVector(h.inboundDeg);
+    const Vec2 d = mState.position - h.pos;
+    static constexpr float kInterceptDegPerNM = 30.f;
+    const float intercept = WrapHeading(
+        h.inboundDeg + std::clamp((u.x * d.y - u.y * d.x) * kInterceptDegPerNM, -30.f, 30.f));
+
+    switch (mHoldPhase)
+    {
+        case HoldPhase::ToFix:
+        {
+            SetTargetHeading(toFix);
+            if (!overFix) return;
+            // The entry, from its heading against the inbound course (for right turns:
+            // direct from 110° left to 70° right of it, teardrop beyond 70° right,
+            // parallel beyond 110° left; mirrored for left turns)
+            const float rel =
+                std::remainder(mState.heading - h.inboundDeg, 360.f) * static_cast<float>(dir);
+            if (rel >= -110.f && rel <= 70.f)
+            {
+                mHoldPhase = HoldPhase::TurnOut;
+                return;
+            }
+            mTeardrop = rel > 70.f;
+            mHoldPhase = HoldPhase::EntryLeg;
+            mHoldTimer = h.legSec;
+            return;
+        }
+        case HoldPhase::EntryLeg:
+            // Teardrop: 30° off the outbound heading, into the holding side. Parallel:
+            // outbound heading, on the other side.
+            SetTargetHeading(mTeardrop ? outbound - 30.f * static_cast<float>(dir) : outbound);
+            mHoldTimer -= dt;
+            if (mHoldTimer > 0.f) return;
+            mHoldPhase = mTeardrop ? HoldPhase::TurnIn : HoldPhase::ParallelBack;
+            return;
+        case HoldPhase::ParallelBack:
+            // Back the other way round, more than 180°, then to the fix
+            if (HeadingDiff(mState.heading, toFix) > 45.f)
+                TurnToward(toFix, -dir);
+            else
+                SetTargetHeading(toFix);
+            if (overFix) mHoldPhase = HoldPhase::TurnOut;
+            return;
+        case HoldPhase::TurnOut:
+            TurnToward(outbound, dir);
+            if (HeadingDiff(mState.heading, outbound) < 5.f)
+            {
+                mHoldPhase = HoldPhase::Outbound;
+                mHoldTimer = h.legSec;
+            }
+            return;
+        case HoldPhase::Outbound:
+            SetTargetHeading(outbound);
+            mHoldTimer -= dt;
+            if (mHoldTimer <= 0.f) mHoldPhase = HoldPhase::TurnIn;
+            return;
+        case HoldPhase::TurnIn:
+            if (HeadingDiff(mState.heading, intercept) > 45.f)
+                TurnToward(intercept, dir);
+            else
+                SetTargetHeading(intercept);
+            if (HeadingDiff(mState.heading, intercept) < 10.f) mHoldPhase = HoldPhase::Inbound;
+            return;
+        case HoldPhase::Inbound:
+            SetTargetHeading(intercept);
+            if (overFix) mHoldPhase = HoldPhase::TurnOut;
+            return;
+    }
 }
 
 void Aircraft::ApplyLegConstraints()
@@ -245,6 +361,7 @@ void Aircraft::SetRoute(std::vector<RouteLeg> route)
     mLeg = 0;
     mOwnNav = !mRoute.empty();
     mWaypoint.reset();
+    mHold.reset();
     if (mOwnNav) ApplyLegConstraints();
 }
 
@@ -267,6 +384,7 @@ bool Aircraft::DirectTo(std::string_view fix)
         // An ILS clearance waiting to be joined stays; a joined one gives way
         if (mApproachMode != ApproachMode::Armed) CancelILS();
         mWaypoint.reset();
+        mHold.reset();
         mLeg = i;
         mOwnNav = true;
         ApplyLegConstraints();
@@ -289,6 +407,7 @@ bool Aircraft::Resume()
     if (mLeg >= mRoute.size()) return false;
     if (mApproachMode != ApproachMode::Armed) CancelILS();
     mWaypoint.reset();
+    mHold.reset();
     mOwnNav = true;
     ApplyLegConstraints();
     return true;
@@ -440,6 +559,7 @@ bool Aircraft::ArmILS(const ILSTarget& ils)
 void Aircraft::Capture()
 {
     mWaypoint.reset();
+    mHold.reset();
     mOwnNav = false;
     mApproachMode = ApproachMode::Intercepting;
     // Reduce to approach speed for this aircraft type
@@ -449,6 +569,7 @@ void Aircraft::Capture()
 void Aircraft::AssignHeading(float deg)
 {
     ClearWaypoint();
+    mHold.reset();
     mOwnNav = false;
     if (mApproachMode != ApproachMode::Armed) CancelILS();
     SetTargetHeading(deg);
@@ -457,6 +578,7 @@ void Aircraft::AssignHeading(float deg)
 void Aircraft::SetWaypoint(Vec2 point)
 {
     CancelILS();
+    mHold.reset();
     mOwnNav = false;
     mWaypoint = point;
 }
@@ -615,6 +737,10 @@ void Aircraft::Save(std::ostream& out) const
     for (const RouteLeg& leg : mRoute)
         out << ' ' << leg.fix << ' ' << leg.pos.x << ' ' << leg.pos.y << ' ' << leg.maxFL << ' '
             << leg.maxSpeedKt;
+    if (mHold)
+        out << " hold " << mHold->fix << ' ' << mHold->pos.x << ' ' << mHold->pos.y << ' '
+            << mHold->inboundDeg << ' ' << mHold->rightTurns << ' ' << mHold->legSec << ' '
+            << static_cast<int>(mHoldPhase) << ' ' << mHoldTimer << ' ' << mTeardrop;
     out.precision(precision);
 }
 
@@ -645,24 +771,38 @@ std::optional<Aircraft> Aircraft::Load(std::istream& in)
     a.mPlan.kind = static_cast<FlightPlan::Kind>(kind);
     if (hasWp) a.mWaypoint = wp;
     if (hasIls) a.mILSTarget = ils;
-    std::string tag;
-    if (in >> tag)
+    // Then optional sections (older saves stop before them): "route ...", "hold ..."
+    for (std::string tag; in >> tag;)
     {
-        std::size_t legs = 0;
-        static constexpr std::size_t kMaxLegs = 64;
-        std::string entry;
-        if (tag != "route" ||
-            !(in >> entry >> a.mLeg >> a.mOwnNav >> a.mLevelAssigned >> a.mSpeedAssigned >> legs) ||
-            legs > kMaxLegs || a.mLeg > legs)
+        if (tag == "route")
+        {
+            std::size_t legs = 0;
+            static constexpr std::size_t kMaxLegs = 64;
+            std::string entry;
+            if (!(in >> entry >> a.mLeg >> a.mOwnNav >> a.mLevelAssigned >> a.mSpeedAssigned >>
+                  legs) ||
+                legs > kMaxLegs || a.mLeg > legs)
+                return std::nullopt;
+            a.mRoute.resize(legs);
+            for (RouteLeg& leg : a.mRoute)
+                in >> leg.fix >> leg.pos.x >> leg.pos.y >> leg.maxFL >> leg.maxSpeedKt;
+            a.mPlan.entryFix = Unword(entry);
+        }
+        else if (tag == "hold")
+        {
+            Hold h;
+            int phase = 0;
+            in >> h.fix >> h.pos.x >> h.pos.y >> h.inboundDeg >> h.rightTurns >> h.legSec >>
+                phase >> a.mHoldTimer >> a.mTeardrop;
+            if (phase < 0 || phase > static_cast<int>(HoldPhase::Inbound)) return std::nullopt;
+            a.mHoldPhase = static_cast<HoldPhase>(phase);
+            a.mHold = h;
+        }
+        else
             return std::nullopt;
-        a.mRoute.resize(legs);
-        for (RouteLeg& leg : a.mRoute)
-            in >> leg.fix >> leg.pos.x >> leg.pos.y >> leg.maxFL >> leg.maxSpeedKt;
         if (!in) return std::nullopt;
-        a.mPlan.entryFix = Unword(entry);
     }
-    else
-        in.clear();  // saved before routes
+    in.clear();  // the end of the line
     a.mCallsign = Unword(callsign);
     a.mPlan.exitFix = Unword(exitFix);
     return a;

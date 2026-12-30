@@ -246,7 +246,9 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
                                  : std::string(departure ? "DEP  " : "") + "EXIT " + plan.exitFix +
                                        " " + LevelName(static_cast<float>(plan.exitFL));
     std::string mode;
-    if (aircraft.IsOnILS())
+    if (aircraft.IsHolding())
+        mode = "holding " + aircraft.GetHold()->fix;
+    else if (aircraft.IsOnILS())
     {
         switch (aircraft.GetApproachMode())
         {
@@ -348,6 +350,10 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
     if (!fixes.empty()) buttonRow("DCT", fixes, "DCT", Kind::Route);
     if (!aircraft.IsOwnNav() && !aircraft.RemainingRoute().empty())
         buttonRow("", {"RESUME ROUTE"}, "RES", Kind::Command);
+    // Hold at the next fix on its route, or the one it is going direct to
+    if (!aircraft.IsHolding() && !aircraft.IsOnILS())
+        if (const RouteLeg* next = aircraft.NextFix())
+            buttonRow("", {"HOLD AT " + next->fix}, "HOLD " + next->fix, Kind::Command);
     if (plan.IsArrival())
     {
         std::vector<std::string> runways;

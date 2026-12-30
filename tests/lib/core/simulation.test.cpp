@@ -666,6 +666,55 @@ TEST(Simulation, ResumeOwnNavigationAfterVectors)
     EXPECT_FALSE(sim.Execute("2345 RES").ok);
 }
 
+TEST(Simulation, HoldAtAFixThenResume)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), RoutedArrival(sim));
+    const Waypoint* iaf = sim.GetAirspace().FindFix("ALPAR");
+    ASSERT_NE(iaf, nullptr);
+    const auto reply = sim.Execute("1234 HOLD ALPAR");
+    ASSERT_TRUE(reply.ok) << reply.text;
+    const Aircraft* a = sim.Find(SquawkCode("1234"));
+    ASSERT_TRUE(a->IsHolding());
+    // The published hold at an IAF: inbound toward the airport
+    const float inbound = BearingDeg({iaf->x, iaf->y}, {kAirportX, kAirportY});
+    EXPECT_NEAR(a->GetHold()->inboundDeg, inbound, 0.5f);
+    EXPECT_NE(reply.text.find("hold at ALPAR, inbound"), std::string::npos);
+    EXPECT_NE(reply.text.find("right turns"), std::string::npos);
+
+    for (int i = 0; i < 40; ++i) sim.Update(1.f);  // 10 game minutes
+    a = sim.Find(SquawkCode("1234"));
+    ASSERT_NE(a, nullptr);
+    EXPECT_TRUE(a->IsHolding());
+    EXPECT_LT(Distance(a->GetPosition(), {iaf->x, iaf->y}), 7.f);
+
+    ASSERT_TRUE(sim.Execute("1234 RES").ok);  // on along the route from the fix
+    a = sim.Find(SquawkCode("1234"));
+    EXPECT_FALSE(a->IsHolding());
+    EXPECT_TRUE(a->IsOwnNav());
+    EXPECT_NE(a->NextFix()->fix, "ALPAR");
+
+    EXPECT_FALSE(sim.Execute("1234 HOLD NOWHERE").ok);
+}
+
+TEST(Simulation, ClearedForTheIlsFromTheHold)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(18.f, 0.f, 270.f, 30U, 180.f), Arrival()));
+    ASSERT_TRUE(sim.Execute("1234 HOLD IF27").ok);
+    for (int i = 0; i < 20; ++i) sim.Update(1.f);  // 5 game minutes: in the hold
+    ASSERT_TRUE(sim.Find(SquawkCode("1234"))->IsHolding());
+    ASSERT_TRUE(sim.Execute("1234 ILS 27").ok);
+    bool landed = false;
+    for (int i = 0; i < 200 && !landed; ++i)
+    {
+        sim.Update(1.f);
+        landed = sim.Find(SquawkCode("1234")) == nullptr;
+    }
+    EXPECT_TRUE(landed);
+    EXPECT_EQ(sim.GetSession().strikes, 0);
+}
+
 TEST(Simulation, AssignedLevelHoldsOverTheRoute)
 {
     Simulation sim(kSector, 1);

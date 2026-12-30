@@ -14,7 +14,8 @@ enum class CommandType
     Dct,      // DCT <WAYPOINT> — direct-to waypoint
     Ils,      // ILS <RWY>     — arm ILS approach
     Handoff,  // HND           — hand off to adjacent sector
-    Resume    // RES / RESUME  — resume own navigation on the route
+    Resume,   // RES / RESUME  — resume own navigation on the route
+    Hold      // HOLD <FIX>    — hold at a fix (published hold, or right turns)
 };
 
 struct ParsedCommand
@@ -22,7 +23,7 @@ struct ParsedCommand
     SquawkCode target;
     CommandType type;
     float value = 0.f;
-    std::string strValue;  // waypoint name (DCT) or runway id (ILS)
+    std::string strValue;  // waypoint name (DCT, HOLD) or runway id (ILS)
 };
 
 struct ParseResult

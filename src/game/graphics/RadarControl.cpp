@@ -55,6 +55,7 @@ RadarControl::RadarControl()
       mWindText(std::make_shared<sf::Text>(UiFont())),
       mRangeVerts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mRouteVerts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::LineStrip)),
+      mHoldVerts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mPromptBg(std::make_shared<sf::RectangleShape>()),
       mPromptText(std::make_shared<sf::Text>(UiFont()))
 {
@@ -580,6 +581,7 @@ void RadarControl::Update(float dt)
     mRenderEngine->AddDrawables(mWindArrow);
     mRenderEngine->AddDrawables(mWindText);
     if (mSeed) mRenderEngine->AddDrawables(mGhosts);
+    DrawHolds();
     for (const auto& [squawk, shape] : mShapes) mRenderEngine->AddDrawables(shape);
     mEventCues->Update(dt, mTransform, mScope);
     mRenderEngine->AddDrawables(mEventCues);
@@ -723,6 +725,69 @@ void RadarControl::DrawRangeLines()
     if (mRangeDraft) draw(*mRangeDraft);
     mRenderEngine->AddDrawables(mRangeVerts);
     for (const auto& label : mRangeLabels) mRenderEngine->AddDrawables(label);
+}
+
+void RadarControl::DrawHolds()
+{
+    // The racetrack each holding aircraft flies: inbound to the fix, a rate-one turn to
+    // the holding side, the outbound leg, and the turn back
+    static constexpr int kArcSteps = 12;
+    static constexpr float kPi = 3.14159265f;
+    mHoldVerts->clear();
+    mStackLabels.clear();
+    std::map<std::string, std::pair<Vec2, std::vector<std::pair<float, std::string>>>> stacks;
+    for (const auto& [squawk, ac] : mSim.GetAircraft())
+    {
+        if (!ac.IsHolding()) continue;
+        const Hold& h = *ac.GetHold();
+        auto& stack = stacks[h.fix];
+        stack.first = h.pos;
+        stack.second.emplace_back(ac.GetFlightLevel(), Simulation::DisplayName(squawk, ac));
+        const sf::Color col = theme::Alpha(squawk == mSelected ? theme::kSelected : theme::kText,
+                                           squawk == mSelected ? 120 : 50);
+        const float kt = ac.GetSpeed();
+        const float r = kt / (60.f * kPi);  // NM, at 3 deg/s
+        const Vec2 u = HeadingVector(h.inboundDeg);
+        const Vec2 n = Vec2{u.y, -u.x} * (h.rightTurns ? 1.f : -1.f);
+        const Vec2 leg = u * DistanceFlown(kt, h.legSec);
+        const Vec2 c1 = h.pos + n * r, c2 = c1 - leg;
+        std::vector<Vec2> pts;
+        for (int i = 0; i <= kArcSteps; ++i)
+        {
+            const float t = kPi * static_cast<float>(i) / kArcSteps;
+            pts.push_back(c1 + (n * -std::cos(t) + u * std::sin(t)) * r);
+        }
+        for (int i = 0; i <= kArcSteps; ++i)
+        {
+            const float t = kPi * static_cast<float>(i) / kArcSteps;
+            pts.push_back(c2 + (n * std::cos(t) - u * std::sin(t)) * r);
+        }
+        pts.push_back(h.pos);
+        for (std::size_t i = 1; i < pts.size(); ++i)
+        {
+            mHoldVerts->append({mTransform.ToScreen(pts[i - 1]), col});
+            mHoldVerts->append({mTransform.ToScreen(pts[i]), col});
+        }
+    }
+    if (mHoldVerts->getVertexCount() > 0) mRenderEngine->AddDrawables(mHoldVerts);
+
+    // The stack at each fix, highest first, beside the fix
+    for (auto& [fix, stack] : stacks)
+    {
+        auto& [pos, levels] = stack;
+        std::sort(levels.rbegin(), levels.rend());
+        std::string text = "HOLD " + fix;
+        for (const auto& [fl, name] : levels) text += "\n" + LevelName(fl) + " " + name;
+        auto label = std::make_shared<sf::Text>(UiFont(), text, theme::TextPx(10));
+        label->setFillColor(theme::Alpha(theme::kText, 170));
+        label->setOutlineColor(theme::kBackground);
+        label->setOutlineThickness(theme::Px(2.f));
+        const sf::Vector2f p = mTransform.ToScreen(pos);
+        label->setPosition(
+            {p.x - label->getLocalBounds().size.x - theme::Px(10.f), p.y + theme::Px(6.f)});
+        mStackLabels.push_back(label);
+        mRenderEngine->AddDrawables(label);
+    }
 }
 
 void RadarControl::DrawRoute(const Aircraft& aircraft)
