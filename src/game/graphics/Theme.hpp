@@ -39,6 +39,7 @@ inline constexpr sf::Color kMapFeature{80, 140, 100};  // fixes, runways
 inline constexpr sf::Color kMapLabel{110, 175, 125};
 inline constexpr sf::Color kMapLabelActive{150, 225, 165};  // runways in use
 inline constexpr sf::Color kIls{40, 80, 120};
+inline constexpr sf::Color kUnconcerned{105, 115, 112};  // traffic that isn't ours
 inline constexpr sf::Color kGhost{150, 150, 170};  // real position of a seeded aircraft
 
 // UI scale: text, blips, bars and gaps are given in px at scale 1 and grow with it, so

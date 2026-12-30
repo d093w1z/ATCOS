@@ -57,7 +57,8 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     const Vec2 pos = blip.position;
     const sf::Vector2f center = transform.ToScreen(pos);
 
-    // Resolve display colour by priority: conflict > proximity > selected > normal
+    // Resolve display colour by priority: conflict > proximity > selected > whose it is
+    // (ours green, incoming white, handed on grey)
     sf::Color col;
     if (highlight.conflict)
         col = theme::kAlert;
@@ -65,6 +66,10 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
         col = theme::kWarning;
     else if (mSelected)
         col = theme::kSelected;
+    else if (highlight.transferred)
+        col = theme::kUnconcerned;
+    else if (highlight.pending)
+        col = theme::kText;
     else
         col = theme::kGood;
 
