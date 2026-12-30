@@ -48,7 +48,7 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
                          const ScreenTransform& transform, const Airspace* airspace)
 {
     Sync(Blip{aircraft.GetPosition(), aircraft.GetHeading(), aircraft.GetSpeed(),
-              StateLabel(aircraft, highlight.selected, airspace)},
+              StateLabel(aircraft, highlight.selected || highlight.expanded, airspace)},
          highlight, transform);
 }
 

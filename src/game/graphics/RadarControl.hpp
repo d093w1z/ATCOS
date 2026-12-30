@@ -91,6 +91,7 @@ class RadarControl
     bool mDragging = false;
     bool mSwallowRestartChar = false;
     sf::Vector2f mDragScreenPos;
+    sf::Vector2f mMouse{-1e6f, -1e6f};  // last mouse position: the block under it opens up
     std::shared_ptr<sf::VertexArray> mHeadingDragLine;
     std::shared_ptr<sf::Text> mDragLabel;  // the heading the drag will set
     // That heading, once the drag is long enough to count

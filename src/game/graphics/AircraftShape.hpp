@@ -19,6 +19,7 @@ class AircraftShape : public sf::Drawable
         bool selected = false;
         bool conflict = false;
         bool proximity = false;
+        bool expanded = false;  // full block, as when selected (under the mouse)
     };
 
     // What the scope shows for any target: a simulated aircraft or a real one

@@ -641,9 +641,12 @@ void RadarControl::SyncShapes(float dt)
         auto& shape = mShapes[squawk];
         if (!shape) shape = std::make_shared<AircraftShape>();
         shape->SetStyle(mTrailDots, mLabelPx);
-        shape->Sync(ac,
-                    {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk)},
-                    mTransform, &mSim.GetAirspace());
+        // The block under the mouse shows the full block, like the selected one
+        const bool hovered = shape->ContainsPoint(mMouse) || shape->BlockContains(mMouse);
+        shape->Sync(
+            ac,
+            {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk), hovered},
+            mTransform, &mSim.GetAirspace());
         shapes.push_back(shape.get());
     }
     // Data blocks stay on the scope
@@ -980,7 +983,8 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
     if (const auto* mm = event->getIf<sf::Event::MouseMoved>())
     {
-        if (mDragging) mDragScreenPos = window.mapPixelToCoords(mm->position);
+        mMouse = window.mapPixelToCoords(mm->position);
+        if (mDragging) mDragScreenPos = mMouse;
         if (mRangeDraft) mRangeDraft->to = RangeEndAt(window.mapPixelToCoords(mm->position));
         if (mBlockDrag)
         {
