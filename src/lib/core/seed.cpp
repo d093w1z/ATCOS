@@ -83,5 +83,21 @@ std::optional<Aircraft> AircraftFromTraffic(const TrafficTrack& track, const Air
         plan.exitFL = static_cast<unsigned int>(exitFL);
     }
     ac.SetFlightPlan(plan);
+    if (plan.IsArrival()) JoinApproach(ac, airspace, r.trackDeg);
     return ac;
+}
+
+void JoinApproach(Aircraft& ac, const Airspace& airspace, float trackDeg)
+{
+    // Already lined up on a runway in use (as a real arrival on final is): it carries on
+    // down the ILS. Anywhere else it flies the approach route from where it is.
+    static constexpr float kLinedUpDeg = 30.f;
+    for (const Runway& rwy : airspace.runways)
+    {
+        if (!rwy.active || HeadingDiff(trackDeg, rwy.headingDeg) > kLinedUpDeg) continue;
+        const Aircraft::ILSTarget ils{rwy.headingDeg, rwy.thresholdX, rwy.thresholdY,
+                                      kGlideslopeFLPerNM};
+        if (ac.CheckIls(ils).join == Aircraft::IlsJoin::Now && ac.ArmILS(ils)) return;
+    }
+    ac.SetRoute(airspace.ApproachRoute(ac.GetPosition()));
 }
