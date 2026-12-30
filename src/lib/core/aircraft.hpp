@@ -128,8 +128,9 @@ class Aircraft
     void AssignSpeed(float kt);
 
     // Own navigation along a route: it steers for each fix in turn, descending and slowing
-    // to the fix's constraints (unless given a level or speed). At the end of the route
-    // it keeps its heading. A heading or a direct-to off the route stops it.
+    // to the fix's constraints (unless given a level or speed). The last fix is its
+    // clearance limit: it circles there (IsHolding). A heading or a direct-to off the
+    // route stops it.
     void SetRoute(std::vector<RouteLeg> route);
     [[nodiscard]] const std::vector<RouteLeg>& GetRoute() const
     {
@@ -138,6 +139,10 @@ class Aircraft
     [[nodiscard]] bool IsOwnNav() const
     {
         return mOwnNav;
+    }
+    [[nodiscard]] bool IsHolding() const
+    {
+        return mOwnNav && !mRoute.empty() && mLeg >= mRoute.size();
     }
     // The fix it is flying to on its own (nullptr when not), and the ones after it
     [[nodiscard]] const RouteLeg* NextFix() const;

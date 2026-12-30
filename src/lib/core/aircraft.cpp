@@ -193,7 +193,13 @@ void Aircraft::UpdateRoute()
     }
     if (mLeg >= mRoute.size())
     {
-        mOwnNav = false;  // the end of the route: carry on on this heading
+        // The end of the route is its clearance limit: it circles right over the last fix
+        // until it gets a heading or joins the ILS
+        const Vec2 limit = mRoute.back().pos;
+        if (Distance(mState.position, limit) > 2.f * kArrivalRadiusNM)
+            SetTargetHeading(BearingDeg(mState.position, limit));
+        else
+            SetTargetHeading(mState.heading + 90.f);
         return;
     }
     SetTargetHeading(BearingDeg(mState.position, mRoute[mLeg].pos));

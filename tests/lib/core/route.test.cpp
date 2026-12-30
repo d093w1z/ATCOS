@@ -43,9 +43,16 @@ TEST(Route, FliesEachFixInTurnMeetingItsConstraints)
     EXPECT_EQ(a.GetTargetFlightLevel(), 50U);
     EXPECT_NEAR(a.GetTargetHeading(), BearingDeg(a.GetPosition(), {10.f, 10.f}), 0.5f);
 
-    Fly(a, 300.f);  // the end of the route: it keeps going as it is
-    EXPECT_FALSE(a.IsOwnNav());
+    Fly(a, 300.f);  // the end of the route, its clearance limit: it circles there
+    EXPECT_TRUE(a.IsHolding());
     EXPECT_EQ(a.NextFix(), nullptr);
+    for (int i = 0; i < 10; ++i)
+    {
+        Fly(a, 30.f);
+        EXPECT_LT(Distance(a.GetPosition(), {10.f, 10.f}), 5.f);
+    }
+    a.AssignHeading(90.f);  // until told otherwise
+    EXPECT_FALSE(a.IsHolding());
 }
 
 TEST(Route, AssignedLevelAndSpeedOutrankTheRoute)
