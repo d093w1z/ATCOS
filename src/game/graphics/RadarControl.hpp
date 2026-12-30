@@ -177,6 +177,8 @@ class RadarControl
     [[nodiscard]] Aircraft* Selected();
     void Select(const SquawkCode& squawk);  // and put its name in the command line
     void CycleSelection(int step);          // +1 next, -1 previous, in squawk order
+    // The fixes and active runways, for completion and hints
+    [[nodiscard]] std::pair<std::vector<std::string>, std::vector<std::string>> Names() const;
     void Complete();                        // Tab while typing: the verb, fix or runway
     void Deselect();
     void StepSpeed(int dir);

@@ -433,7 +433,7 @@ void RadarControl::CycleSelection(int step)
     Select(it->first);
 }
 
-void RadarControl::Complete()
+std::pair<std::vector<std::string>, std::vector<std::string>> RadarControl::Names() const
 {
     const Airspace& airspace = mSim.GetAirspace();
     std::vector<std::string> fixes;
@@ -442,6 +442,12 @@ void RadarControl::Complete()
         for (const auto& fix : *list) fixes.push_back(fix.name);
     for (const auto& rwy : airspace.runways)
         if (rwy.active) runways.push_back(rwy.id);
+    return {fixes, runways};
+}
+
+void RadarControl::Complete()
+{
+    const auto [fixes, runways] = Names();
     const auto completion = CompleteCommand(mCommandInput->Text(), fixes, runways);
     mCommandInput->SetText(completion.line);
     if (!completion.options.empty())
@@ -604,6 +610,8 @@ void RadarControl::Update(float dt)
         },
         mScope);
     mRenderEngine->AddDrawables(mAlertList);
+    const auto [fixes, runways] = Names();
+    mCommandInput->SetHint(CommandHint(mCommandInput->Text(), fixes, runways));
     if (const Aircraft* selected = Selected())
     {
         // Where it will go with what is set up in the panel

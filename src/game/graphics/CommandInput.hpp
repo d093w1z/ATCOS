@@ -48,6 +48,11 @@ class CommandInput : public sf::Drawable
         mLogTop = y;
     }
     void ClearBuffer();
+    // A muted line just above the bar: what can be typed next
+    void SetHint(std::string hint)
+    {
+        mHint = std::move(hint);
+    }
 
    private:
     sf::RectangleShape mBackground;
@@ -67,6 +72,7 @@ class CommandInput : public sf::Drawable
     sf::Vector2f mBarPos;
     float mWidth = 0.f;
     float mLogTop = 0.f;
+    std::string mHint;
 
     void draw(sf::RenderTarget& target, sf::RenderStates states) const override;
 };
