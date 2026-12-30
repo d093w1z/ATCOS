@@ -389,7 +389,7 @@ void RadarControl::Update(float dt)
             }
             continue;
         }
-        mEventCues->Add(event, mSim.GetSession().strikes);
+        mEventCues->Add(event, mSim.GetSession());
         mCommandInput->Post(
             event.text, event.IsStrike() ? CommandInput::Tone::Error : CommandInput::Tone::Info);
     }
