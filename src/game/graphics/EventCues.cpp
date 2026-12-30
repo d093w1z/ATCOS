@@ -31,8 +31,14 @@ EventCues::EventCues() : mBanner(UiFont()) {}
 
 void EventCues::Add(const GameEvent& event, const GameSession& session)
 {
-    mCues.push_back({event.position, 0.f, event.IsStrike(), event.points,
-                     event.kind == GameEvent::Kind::GoAround});
+    std::string warning;
+    if (event.kind == GameEvent::Kind::GoAround)
+        warning = "GO AROUND";
+    else if (event.kind == GameEvent::Kind::SafetyWarning)
+        warning = event.text.rfind("STCA", 0) == 0   ? "STCA"
+                  : event.text.rfind("Wake", 0) == 0 ? "WAKE"
+                                                     : "INTERCEPT";
+    mCues.push_back({event.position, 0.f, event.IsStrike(), event.points, warning});
     if (!event.IsStrike()) return;
     // "Missed arrival 0002: strike" -> "STRIKE 1/3  Missed arrival 0002"
     std::string reason = event.text;
@@ -100,11 +106,12 @@ void EventCues::Update(float dt, const ScreenTransform& transform, sf::FloatRect
             continue;
         }
         const float t = cue.age / kPopupSec;
-        sf::Text popup(UiFont(), cue.goAround ? "GO AROUND" : "+" + std::to_string(cue.points),
+        sf::Text popup(UiFont(),
+                       !cue.warning.empty() ? cue.warning : "+" + std::to_string(cue.points),
                        theme::TextPx(15));
-        sf::Color c = cue.goAround     ? theme::kWarning
-                      : cue.points > 0 ? kPointsColor
-                                       : kNoPointsColor;
+        sf::Color c = !cue.warning.empty() ? theme::kWarning
+                      : cue.points > 0     ? kPointsColor
+                                           : kNoPointsColor;
         c.a = Alpha((1.f - t) * 2.f);  // full for the first half, then fades
         popup.setFillColor(c);
         popup.setOrigin(popup.getLocalBounds().getCenter());

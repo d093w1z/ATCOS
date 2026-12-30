@@ -126,9 +126,9 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mSepRing.setOutlineColor({col.r, col.g, col.b, 110});
     mSepRing.setOutlineThickness(1.f);
 
-    // In conflict the data block says so too, on a line of its own above the fields
-    const std::string label = (highlight.conflict ? "CNF\n" : "") + blip.label;
-    mAlertLine = highlight.conflict;
+    // A safety net alert says so too, on a line of its own above the fields
+    const std::string label = (highlight.alert.empty() ? "" : highlight.alert + "\n") + blip.label;
+    mAlertLine = !highlight.alert.empty();
     mEditable = blip.editable;
     mLabel.setString(sf::String::fromUtf8(label.begin(), label.end()));
     mLabel.setCharacterSize(theme::TextPx(mLabelPx));

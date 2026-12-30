@@ -559,12 +559,15 @@ void RadarControl::Update(float dt)
         mEventCues->Add(event, mSim.GetSession());
         if (event.IsStrike())
             mSound.Play(SoundCues::Cue::Incident);
-        else if (event.kind == GameEvent::Kind::GoAround)
+        else if (event.kind == GameEvent::Kind::GoAround ||
+                 event.kind == GameEvent::Kind::SafetyWarning)
             mSound.Play(SoundCues::Cue::Warning);
         else if (event.points > 0)
             mSound.Play(SoundCues::Cue::Score);
-        mCommandInput->Post(
-            event.text, event.IsStrike() ? CommandInput::Tone::Error : CommandInput::Tone::Info);
+        mCommandInput->Post(event.text, event.IsStrike() ? CommandInput::Tone::Error
+                                        : event.kind == GameEvent::Kind::SafetyWarning
+                                            ? CommandInput::Tone::Warning
+                                            : CommandInput::Tone::Info);
     }
     if (auto cmd = mCommandInput->ConsumePendingCommand())
     {
@@ -671,11 +674,21 @@ void RadarControl::SyncShapes(float dt)
         // The block under the mouse shows the full block, like the selected one
         const bool hovered = shape->ContainsPoint(mMouse) || shape->BlockContains(mMouse);
         const auto control = ac.GetFlightPlan().control;
-        shape->Sync(
-            ac,
-            {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk), hovered,
-             control == FlightPlan::Control::Pending, control == FlightPlan::Control::Transferred},
-            mTransform, &mSim.GetAirspace());
+        // Safety nets: a tag over the block, the worst first
+        const auto wake = mSim.WakeInfringement(squawk);
+        std::string alert = mSim.IsInConflict(squawk) ? "CNF" : mSim.IsStca(squawk) ? "STCA" : "";
+        if (alert.empty() && wake)
+        {
+            char text[24];
+            std::snprintf(text, sizeof text, "WAKE %.1f/%.0f", wake->nm, wake->neededNM);
+            alert = text;
+        }
+        shape->Sync(ac,
+                    {mSelected == squawk, mSim.IsInConflict(squawk),
+                     mSim.IsInProximity(squawk) || mSim.IsStca(squawk) || wake.has_value(), hovered,
+                     control == FlightPlan::Control::Pending,
+                     control == FlightPlan::Control::Transferred, alert},
+                    mTransform, &mSim.GetAirspace());
         shapes.push_back(shape.get());
     }
     // Data blocks stay on the scope
