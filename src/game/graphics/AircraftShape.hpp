@@ -65,6 +65,10 @@ class AircraftShape : public sf::Drawable
     sf::RectangleShape mDataBg;      // dark background behind the data block
     sf::Text mLabel;                 // data block text
     sf::CircleShape mRing;           // selection ring (drawn only when selected)
+    // Half the separation minimum around an aircraft in proximity or conflict: two rings
+    // touching = minimum separation
+    sf::CircleShape mSepRing;
+    bool mShowSepRing = false;
     std::deque<Vec2> mTrailWorld;         // history positions (world NM), newest first
     std::vector<sf::CircleShape> mTrail;  // trail dots for the current frame
 

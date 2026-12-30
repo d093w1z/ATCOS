@@ -1,4 +1,5 @@
 #include "AircraftShape.hpp"
+#include "core/conflict_detector.hpp"
 
 #include <algorithm>
 #include <iomanip>
@@ -24,11 +25,14 @@ AircraftShape::AircraftShape(float size)
       mLabel(UiFont())
 {
     mRing.setFillColor(sf::Color::Transparent);
+    mSepRing.setFillColor(sf::Color::Transparent);
+    mSepRing.setPointCount(64);
     mDataBg.setOutlineThickness(0.5f);
 }
 
 void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) const
 {
+    if (mShowSepRing) target.draw(mSepRing, states);
     for (const auto& dot : mTrail) target.draw(dot, states);
     target.draw(mVelocityVector, states);
     target.draw(mLeaderLine, states);
@@ -110,6 +114,14 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mRing.setPosition(center);
     mRing.setOutlineColor({col.r, col.g, col.b, 160});
     mRing.setOutlineThickness(highlight.conflict ? 2.f : 1.f);
+
+    mShowSepRing = highlight.conflict || highlight.proximity;
+    const float sepR = SeparationMinima{}.horizontal / 2.f * transform.pxPerNM;
+    mSepRing.setRadius(sepR);
+    mSepRing.setOrigin({sepR, sepR});
+    mSepRing.setPosition(center);
+    mSepRing.setOutlineColor({col.r, col.g, col.b, 110});
+    mSepRing.setOutlineThickness(1.f);
 
     // In conflict the data block says so too, at the end of its first line
     std::string label = blip.label;
