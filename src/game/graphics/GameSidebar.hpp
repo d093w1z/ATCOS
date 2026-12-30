@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Widgets.hpp"
+#include "core/airspace.hpp"
 #include "core/game_session.hpp"
 
 // The column on the left of the game screen: how the game is going at the top, then
@@ -32,6 +33,8 @@ class GameSidebar : public sf::Drawable
         int arrivals = 0;
         bool paused = false;
         bool settingsOpen = false;
+        Wind wind;
+        std::string runways;  // in use, e.g. "27L 27R"
     };
 
     GameSidebar();

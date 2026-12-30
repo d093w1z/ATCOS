@@ -31,7 +31,9 @@ RadarControl::RadarControl()
       mEventCues(std::make_shared<EventCues>()),
       mPanel(std::make_shared<ClearancePanel>()),
       mSidebar(std::make_shared<GameSidebar>()),
-      mSettings(std::make_shared<SettingsPanel>())
+      mSettings(std::make_shared<SettingsPanel>()),
+      mWindArrow(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
+      mWindText(std::make_shared<sf::Text>(UiFont()))
 {
     mDragLabel->setFillColor(theme::kSelected);
     mDragLabel->setOutlineColor(theme::kPanel);
@@ -217,6 +219,32 @@ void RadarControl::RebuildScope()
 {
     mRadarBackground->Build(mWindowSize, mTransform, mSim.GetSector(), mRings);
     mAirspaceShape->Build(mTransform, mSim.GetAirspace());
+
+    // The wind: an arrow blowing the way it goes, its direction and speed under it
+    const Wind& wind = mSim.GetWind();
+    const float len = theme::Px(14.f);
+    const sf::Vector2f centre{mScope.position.x + theme::Px(30.f), theme::Px(28.f)};
+    const auto dir = [](float deg)
+    {
+        const Vec2 v = HeadingVector(deg);
+        return sf::Vector2f{v.x, -v.y};  // screen y is down
+    };
+    const sf::Vector2f to = dir(wind.fromDeg + 180.f);
+    const sf::Vector2f tip = centre + to * len;
+    const sf::Color col = theme::Alpha(theme::kText, 200);
+    mWindArrow->clear();
+    for (const sf::Vector2f& p :
+         {centre - to * len, tip, tip, tip + dir(wind.fromDeg + 30.f) * len * 0.5f, tip,
+          tip + dir(wind.fromDeg - 30.f) * len * 0.5f})
+        mWindArrow->append({p, col});
+    char text[24];
+    std::snprintf(text, sizeof text, "%03d/%d", static_cast<int>(std::lround(wind.fromDeg)) % 360,
+                  static_cast<int>(std::lround(wind.kt)));
+    mWindText->setString(text);
+    mWindText->setCharacterSize(theme::TextPx(11));
+    mWindText->setFillColor(col);
+    const float textW = mWindText->getLocalBounds().size.x;
+    mWindText->setPosition({centre.x - textW / 2.f, centre.y + len + theme::Px(4.f)});
 }
 
 Aircraft* RadarControl::Selected()
@@ -377,6 +405,8 @@ void RadarControl::Update(float dt)
     mRenderEngine->ClearDrawables();
     mRenderEngine->AddDrawables(mRadarBackground);
     mRenderEngine->AddDrawables(mAirspaceShape);
+    mRenderEngine->AddDrawables(mWindArrow);
+    mRenderEngine->AddDrawables(mWindText);
     if (mSeed) mRenderEngine->AddDrawables(mGhosts);
     for (const auto& [squawk, shape] : mShapes) mRenderEngine->AddDrawables(shape);
     mEventCues->Update(dt, mTransform, mScope);
@@ -414,7 +444,7 @@ void RadarControl::Update(float dt)
          mSeed && mSeed->Duration() <= 0.0, static_cast<int>(aircraft.size()),
          static_cast<int>(std::count_if(aircraft.begin(), aircraft.end(), [](const auto& e)
                                         { return e.second.GetFlightPlan().IsArrival(); })),
-         mPaused, mSettingsOpen});
+         mPaused, mSettingsOpen, mSim.GetWind(), mSim.GetAirspace().ActiveRunways()});
     mRenderEngine->AddDrawables(mSidebar);
     const sf::Vector2f panelAt{0.f, mSidebar->ContentTop()};
     const float panelWidth = mSidebar->Bounds().size.x - 1.f;
