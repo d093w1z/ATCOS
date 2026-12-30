@@ -44,6 +44,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += "\n";
     h += row("  Mouse wheel", 23, "Zoom");
     h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
+    h += row("  Shift+Home", 23, "Centre on the selected aircraft");
+    h += row("  Alert list", 23, "Bottom right; click: select");
     h += row("  Ctrl+drag", 23, "Range line (right-click: clear)");
     h += row("  Drag a data block", 23, "Move it (Ctrl+arrows: its leader)");
     h += row("  Click a block value", 23, "Type it (the wheel steps it)");
