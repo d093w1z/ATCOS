@@ -616,6 +616,13 @@ bool Simulation::SpawnAircraft()
         while (plan.exitFL == fl);
     }
     const float heading = BearingDeg(entry, route) + (gate ? 0.f : deviationDeg(mRng));
+    // From the airport that lies the way it came in, to here or the way it goes out;
+    // the approach sector before ours has it until it is accepted
+    const Vec2 home{kAirportX, kAirportY};
+    plan.origin = mAirspace.NeighbourToward(BearingDeg(home, entry));
+    plan.destination =
+        arrival ? mAirspace.name : mAirspace.NeighbourToward(BearingDeg(home, route));
+    plan.control = FlightPlan::Control::Pending;
 
     const SquawkCode squawk = NextFreeSquawk();
     Aircraft ac;
@@ -715,6 +722,10 @@ bool Simulation::SpawnDeparture()
     plan.exitFix = exit.name;
     plan.exitFixPos = {exit.x, exit.y};
     plan.exitFL = std::uniform_int_distribution<unsigned int>(8U, 15U)(mRng) * 10U;
+    plan.origin = mAirspace.name;
+    plan.destination =
+        mAirspace.NeighbourToward(BearingDeg({kAirportX, kAirportY}, {exit.x, exit.y}));
+    plan.control = FlightPlan::Control::Pending;  // tower has it until it is airborne
 
     const SquawkCode squawk = NextFreeSquawk();
     Aircraft ac;

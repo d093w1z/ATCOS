@@ -93,6 +93,23 @@ TEST(GameSession, SpawnsComeFasterAsTheScoreRises)
     EXPECT_FLOAT_EQ(session.SpawnInterval(), GameSession::kFastestSpawnInterval);
 }
 
+TEST(Simulation, SpawnedAircraftFileWhereFromAndToAndStartPending)
+{
+    Simulation sim(kSector, 3);
+    while (sim.SpawnAircraft())
+    {
+    }
+    for (const auto& [squawk, ac] : sim.GetAircraft())
+    {
+        const FlightPlan& plan = ac.GetFlightPlan();
+        EXPECT_EQ(plan.control, FlightPlan::Control::Pending);
+        EXPECT_FALSE(plan.origin.empty());
+        EXPECT_FALSE(plan.destination.empty());
+        EXPECT_EQ(plan.IsArrival(), plan.destination == "ATCOS");
+        EXPECT_NE(plan.origin, plan.destination);
+    }
+}
+
 TEST(Simulation, SpawnedAircraftHaveTheirOwnCallsigns)
 {
     Simulation sim(kSector, 3);
