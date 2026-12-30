@@ -234,38 +234,126 @@ ParseAllResult CommandParser::ParseAll(std::string_view input)
     return result;
 }
 
+namespace
+{
+const std::vector<std::string> kVerbs{"HDG",  "SPD", "FL",  "DCT", "ILS",
+                                      "HOLD", "RES", "HND", "ACC", "TWR"};
+
+bool TakesArgument(const std::string& verb)
+{
+    return verb == "HDG" || verb == "SPD" || verb == "FL" || verb == "DCT" || verb == "ILS" ||
+           verb == "HOLD";
+}
+
+// What the word at `index` is: "" = a verb, a verb = that verb's argument, nullopt = the
+// callsign or past something unknown. Clauses follow each other: FL 40 HDG 120 ...
+std::optional<std::string> Slot(const std::vector<std::string>& words, std::size_t index)
+{
+    if (index == 0) return std::nullopt;
+    std::size_t i = 1;
+    while (i < index)
+    {
+        if (std::find(kVerbs.begin(), kVerbs.end(), words[i]) == kVerbs.end()) return std::nullopt;
+        if (!TakesArgument(words[i]))
+        {
+            ++i;
+            continue;
+        }
+        if (i + 1 == index) return words[i];
+        i += 2;
+    }
+    return std::string{};
+}
+
+struct Word
+{
+    std::vector<std::string> words;
+    std::size_t index;
+    std::string word;  // the part typed so far
+};
+
+Word LastWord(std::string_view line)
+{
+    Word w;
+    std::istringstream stream{std::string(line)};
+    for (std::string s; stream >> s;) w.words.push_back(ToUpper(s));
+    const bool newWord = line.empty() || line.back() == ' ';
+    w.index = newWord ? w.words.size() : w.words.size() - 1;
+    w.word = newWord ? std::string{} : w.words.back();
+    return w;
+}
+
+std::vector<std::string> Matches(const std::vector<std::string>& candidates,
+                                 const std::string& word)
+{
+    std::vector<std::string> out;
+    for (const auto& c : candidates)
+        if (c.rfind(word, 0) == 0) out.push_back(c);
+    return out;
+}
+
+const std::vector<std::string>* Candidates(const std::optional<std::string>& slot,
+                                           const std::vector<std::string>& fixes,
+                                           const std::vector<std::string>& runways)
+{
+    if (!slot) return nullptr;
+    if (slot->empty()) return &kVerbs;
+    if (*slot == "DCT" || *slot == "HOLD") return &fixes;
+    if (*slot == "ILS") return &runways;
+    return nullptr;
+}
+
+std::string Join(const std::vector<std::string>& items, std::size_t max)
+{
+    std::string out;
+    for (std::size_t i = 0; i < items.size() && i < max; ++i) out += (i ? " " : "") + items[i];
+    if (items.size() > max) out += " ...";
+    return out;
+}
+}  // namespace
+
 Completion CompleteCommand(std::string_view line, const std::vector<std::string>& fixes,
                            const std::vector<std::string>& runways)
 {
-    static const std::vector<std::string> kVerbs{"HDG",  "SPD", "FL",  "DCT", "ILS",
-                                                 "HOLD", "RES", "HND", "ACC", "TWR"};
-    std::vector<std::string> words;
-    std::istringstream stream{std::string(line)};
-    for (std::string w; stream >> w;) words.push_back(ToUpper(w));
-    const bool newWord = line.empty() || line.back() == ' ';
-    const std::size_t index = newWord ? words.size() : words.size() - 1;
-    const std::string word = newWord ? std::string{} : words.back();
-
-    const std::vector<std::string>* candidates = nullptr;
-    if (index == 1)
-        candidates = &kVerbs;
-    else if (index == 2 && (words[1] == "DCT" || words[1] == "HOLD"))
-        candidates = &fixes;
-    else if (index == 2 && words[1] == "ILS")
-        candidates = &runways;
+    const Word w = LastWord(line);
+    const auto* candidates = Candidates(Slot(w.words, w.index), fixes, runways);
     if (!candidates) return {std::string(line), {}};
 
-    std::vector<std::string> matches;
-    for (const auto& c : *candidates)
-        if (c.rfind(word, 0) == 0) matches.push_back(c);
+    const std::vector<std::string> matches = Matches(*candidates, w.word);
     if (matches.empty()) return {std::string(line), {}};
 
     std::string common = matches.front();
     for (const auto& m : matches)
         common.resize(std::mismatch(common.begin(), common.end(), m.begin(), m.end()).first -
                       common.begin());
-    std::string out(line.substr(0, line.size() - word.size()));
+    std::string out(line.substr(0, line.size() - w.word.size()));
     out += common;
     if (matches.size() == 1) return {out + " ", {}};
     return {out, matches};
+}
+
+std::string CommandHint(std::string_view line, const std::vector<std::string>& fixes,
+                        const std::vector<std::string>& runways)
+{
+    const Word w = LastWord(line);
+    if (w.index == 0) return {};  // the strip bay says how to pick an aircraft
+    const auto slot = Slot(w.words, w.index);
+    if (!slot) return {};  // spoken phraseology or a typo: the parser will say
+    if (slot->empty())
+    {
+        const auto matches = Matches(kVerbs, w.word);
+        if (matches.empty()) return {};
+        std::string hint = Join(matches, kVerbs.size());
+        if (w.index == 1 && w.word.empty())
+            hint += "  or say it: DESCEND 4000, TURN LEFT HEADING 250";
+        else if (w.index > 1 && w.word.empty())
+            hint = "Enter sends, or add " + hint;
+        return hint;
+    }
+    if (*slot == "HDG") return "heading 0-360, e.g. HDG 090";
+    if (*slot == "SPD") return "speed in knots, e.g. SPD 210";
+    if (*slot == "FL") return "level: FL 40 = 4000 ft, FL 120 = FL120";
+    const auto* candidates = Candidates(slot, fixes, runways);
+    const auto matches = Matches(*candidates, w.word);
+    return matches.empty() ? std::string{} : Join(matches, 8);
 }
