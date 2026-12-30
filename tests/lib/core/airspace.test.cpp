@@ -61,6 +61,20 @@ TEST(AirportDb, OneLandingDirectionIsActive)
     EXPECT_EQ(AirportAirspace(a, LocalProjection(a.reference)).ActiveRunways(), "31");
 }
 
+TEST(AirportDb, RunwaysInUseFollowTheWind)
+{
+    const AirportRecord egll = Heathrow();
+    Airspace a = AirportAirspace(egll, LocalProjection(egll.reference));
+    UseRunwaysForWind(a, 60.f);
+    EXPECT_EQ(a.ActiveRunways(), "09L 09R");
+
+    Airspace builtin = Airspace::Builtin();
+    UseRunwaysForWind(builtin, 120.f);
+    EXPECT_EQ(builtin.ActiveRunways(), "09");
+    UseRunwaysForWind(builtin, 350.f);  // a crosswind: the end with less tailwind
+    EXPECT_EQ(builtin.ActiveRunways(), "27");
+}
+
 TEST(AirportDb, RunwaysGetBothLandingDirections)
 {
     const AirportRecord a = Heathrow();
