@@ -33,8 +33,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += "  ----------------------------------------\n\n";
     h += row("  Click aircraft", 23, "Select (or its label)");
     h += row("  Tab / Shift+Tab", 23, "Next / previous aircraft");
-    h += row("  Drag from aircraft", 23, "Turn to that heading now");
-    h += row("  Right-click", 23, "Turn toward the cursor now");
+    h += row("  Drag from aircraft", 23, "Heading now; onto a fix: DCT");
+    h += row("  Right-click", 23, "The same, to the cursor");
     h += "\n  SET UP A CLEARANCE, then Enter sends it (Esc drops it):\n";
     h += row("  Sidebar panel", 23, "-/+, wheel, click a value, DCT/ILS");
 
