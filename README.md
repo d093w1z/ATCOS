@@ -92,7 +92,7 @@ mouse or typed ATC commands while keeping everyone separated.
   value, the arrow keys and the DCT / ILS buttons all change
   the new clearance, and its predicted path shows where it would go. `SEND` (Enter) gives
   it as one command, `CANCEL` (Esc) drops it. Or type it: `NRV412 FL 40 HDG 120 ILS 27`
-  works too. Dragging from an aircraft or right-clicking turns it at once. Either way the reply is a plain readback ("NRV412, descend 4000 ft, turn
+  works too. Dragging from an aircraft or right-clicking points it at once: at a fix, direct to it, else that heading. Either way the reply is a plain readback ("NRV412, descend 4000 ft, turn
   right heading 120, cleared ILS 27"), held to what the aircraft type can fly. Levels
   below FL100 are in feet.
 - **ILS approaches.** Localizer intercept and tracking, a 3° glideslope descent,
@@ -185,10 +185,10 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 
 | Input | Action |
 |---|---|
-| Click aircraft or its data block | Select |
-| `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
+| Click aircraft or its data block | Select (click empty space: deselect) |
+| `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed) |
 | Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT (the fixes ahead on its route, else the gates) / ILS / RESUME ROUTE / HOLD AT / ACCEPT / CONTACT TOWER / HAND OFF buttons; `SEND` / `CANCEL` |
-| Drag from aircraft / right-click | Turn toward that point at once (sends anything else set up too) |
+| Drag from aircraft / right-click | Point it there at once: on (or near) a fix, direct to it; anywhere else, that heading. The line snaps to the fix and says which (sends anything else set up too) |
 | Left / Right, Up / Down | New heading -/+ 5°, speed -/+ 10 kt (with nothing typed) |
 | `Shift`+Up / Down | New level -/+ 1000 ft |
 | `Enter` / `Esc` (nothing typed) | Send the new clearance / drop it |
@@ -196,14 +196,14 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |
 | Mouse wheel | Zoom around the cursor |
 | Middle-drag / `Shift`+drag | Pan the scope (watch mode too) |
-| `Ctrl`+drag | Range/bearing line; an end dropped on an aircraft follows it. `Esc` (or a right-click with nothing selected) clears them |
+| `Ctrl`+drag | Range/bearing line; an end dropped on an aircraft follows it. A right-click with nothing selected clears them |
 | Drag a data block | Move it; it stays there relative to its aircraft |
 | `Ctrl`+Left / Right, `Ctrl`+Up / Down | Turn the selected aircraft's leader line, make it long / short |
 | Click a level, speed or heading in a data block | Type a new one in the panel; the wheel over it steps it |
 | `Home` | Back to the whole sector (with nothing typed) |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
-| `Esc` | Steps back: help, settings, typed text, new clearance, range lines, selection, then pause; on the pause screen, back to the menu |
+| `Esc` | Closes help or settings, drops typed text or a new clearance, else pauses / resumes. To leave, `MENU`, then `LEAVE GAME` |
 | `PgUp` / `PgDn` | Faster / slower game (1x to 30x; fixed with live traffic) |
 | `R` (game over) | Restart |
 
