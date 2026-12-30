@@ -662,7 +662,7 @@ void RadarControl::Update(float dt)
         mPanel->Sync(Simulation::DisplayName(*mSelected, *ac), *ac, mSim.GetAirspace(), panelAt,
                      panelWidth);
     else
-        mPanel->SyncEmpty(panelAt, panelWidth, mSim.GetAircraft());
+        mPanel->SyncEmpty(panelAt, panelWidth, mSim.GetAircraft(), mFlags);
     if (!mSettingsOpen || !mOptions)
     {
         mRenderEngine->AddDrawables(mPanel);
@@ -686,6 +686,7 @@ void RadarControl::SyncShapes(float dt)
         it = aircraft.count(it->first) ? std::next(it) : mShapes.erase(it);
 
     std::vector<AircraftShape*> shapes;
+    mFlags.clear();
     for (const auto& [squawk, ac] : aircraft)
     {
         auto& shape = mShapes[squawk];
@@ -706,6 +707,7 @@ void RadarControl::SyncShapes(float dt)
         // Then a hand-off that is due, so it isn't missed (-1)
         if (const auto due = mSim.TransferDue(squawk); alert.empty() && due)
             alert = *due == "TWR" ? "TO TOWER" : "HAND OFF";
+        if (!alert.empty()) mFlags[squawk] = alert.rfind("WAKE", 0) == 0 ? "WAKE" : alert;
         shape->Sync(ac,
                     {mSelected == squawk, mSim.IsInConflict(squawk),
                      mSim.IsInProximity(squawk) || mSim.IsStca(squawk) || wake.has_value(), hovered,
