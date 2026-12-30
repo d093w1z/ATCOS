@@ -89,9 +89,16 @@ std::vector<RouteLeg> Airspace::ApproachRoute(Vec2 from) const
     if (!(f.Out(from) >= kStraightInNM && std::fabs(f.Side(from)) < kStraightInSideNM))
         legs.push_back(leg(std::string("B") + side + rwy->id, kBaseMaxFL, kBaseMaxKt));
     legs.push_back(leg("IF" + rwy->id, kIfMaxFL, kIfMaxKt));
+    // Leave out a fix on top of the point before it (a gate right by the runway)
+    static constexpr float kMinLegNM = 1.f;
     std::vector<RouteLeg> route;
+    Vec2 last = from;
     for (const auto& l : legs)
-        if (l) route.push_back(*l);
+        if (l && (Distance(last, l->pos) >= kMinLegNM || &l == &legs.back()))
+        {
+            route.push_back(*l);
+            last = l->pos;
+        }
     return route;
 }
 
