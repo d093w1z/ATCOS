@@ -747,7 +747,7 @@ void RadarControl::DrawHolds()
         stack.second.emplace_back(ac.GetFlightLevel(), Simulation::DisplayName(squawk, ac));
         const sf::Color col = theme::Alpha(squawk == mSelected ? theme::kSelected : theme::kText,
                                            squawk == mSelected ? 120 : 50);
-        const float kt = ac.GetSpeed();
+        const float kt = TrueAirspeed(ac.GetSpeed(), static_cast<float>(ac.GetFlightLevel()));
         const float r = kt / (60.f * kPi);  // NM, at 3 deg/s
         const Vec2 u = HeadingVector(h.inboundDeg);
         const Vec2 n = Vec2{u.y, -u.x} * (h.rightTurns ? 1.f : -1.f);
