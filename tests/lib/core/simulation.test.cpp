@@ -697,6 +697,24 @@ TEST(Simulation, HoldAtAFixThenResume)
     EXPECT_FALSE(sim.Execute("1234 HOLD NOWHERE").ok);
 }
 
+TEST(Simulation, ClearedForTheIlsFromTheHold)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), WithPlan(MakeAc(18.f, 0.f, 270.f, 30U, 180.f), Arrival()));
+    ASSERT_TRUE(sim.Execute("1234 HOLD IF27").ok);
+    for (int i = 0; i < 20; ++i) sim.Update(1.f);  // 5 game minutes: in the hold
+    ASSERT_TRUE(sim.Find(SquawkCode("1234"))->IsHolding());
+    ASSERT_TRUE(sim.Execute("1234 ILS 27").ok);
+    bool landed = false;
+    for (int i = 0; i < 200 && !landed; ++i)
+    {
+        sim.Update(1.f);
+        landed = sim.Find(SquawkCode("1234")) == nullptr;
+    }
+    EXPECT_TRUE(landed);
+    EXPECT_EQ(sim.GetSession().strikes, 0);
+}
+
 TEST(Simulation, AssignedLevelHoldsOverTheRoute)
 {
     Simulation sim(kSector, 1);
