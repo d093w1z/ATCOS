@@ -23,6 +23,7 @@ std::optional<CommandType> CommandParser::ParseVerb(const std::string& upperToke
     if (upperToken == "ILS") return CommandType::Ils;
     if (upperToken == "HND") return CommandType::Handoff;
     if (upperToken == "RES" || upperToken == "RESUME") return CommandType::Resume;
+    if (upperToken == "HOLD") return CommandType::Hold;
     return std::nullopt;
 }
 
@@ -34,7 +35,7 @@ ParseResult CommandParser::Parse(std::string_view input)
     if (!(stream >> squawkToken))
         return {{}, "Empty command"};
     if (!(stream >> verbToken))
-        return {{}, "Missing command verb (HDG, SPD, FL, DCT, ILS, RES or HND)"};
+        return {{}, "Missing command verb (HDG, SPD, FL, DCT, ILS, HOLD, RES or HND)"};
 
     SquawkCode squawk;
     try
@@ -49,19 +50,21 @@ ParseResult CommandParser::Parse(std::string_view input)
     const std::string verbUpper = ToUpper(verbToken);
     auto verb = ParseVerb(verbUpper);
     if (!verb)
-        return {{}, "Unknown command '" + verbToken + "' (use HDG, SPD, FL, DCT, ILS, RES or HND)"};
+        return {
+            {},
+            "Unknown command '" + verbToken + "' (use HDG, SPD, FL, DCT, ILS, HOLD, RES or HND)"};
 
     // HND and RES take no argument
     if (*verb == CommandType::Handoff || *verb == CommandType::Resume)
         return {ParsedCommand{squawk, *verb, 0.f, {}}, {}};
 
-    // DCT and ILS take a string argument
-    if (*verb == CommandType::Dct || *verb == CommandType::Ils)
+    // DCT, HOLD and ILS take a string argument
+    if (*verb == CommandType::Dct || *verb == CommandType::Hold || *verb == CommandType::Ils)
     {
         std::string nameToken;
         if (!(stream >> nameToken))
         {
-            const char* expected = (*verb == CommandType::Dct) ? "waypoint name" : "runway ID";
+            const char* expected = (*verb == CommandType::Ils) ? "runway ID" : "waypoint name";
             return {{}, std::string("Missing ") + expected};
         }
         // Names are checked against the airspace when the command is executed
@@ -118,7 +121,8 @@ ParseAllResult CommandParser::ParseAll(std::string_view input)
 Completion CompleteCommand(std::string_view line, const std::vector<std::string>& fixes,
                            const std::vector<std::string>& runways)
 {
-    static const std::vector<std::string> kVerbs{"HDG", "SPD", "FL", "DCT", "ILS", "RES", "HND"};
+    static const std::vector<std::string> kVerbs{"HDG", "SPD",  "FL",  "DCT",
+                                                 "ILS", "HOLD", "RES", "HND"};
     std::vector<std::string> words;
     std::istringstream stream{std::string(line)};
     for (std::string w; stream >> w;) words.push_back(ToUpper(w));
@@ -129,7 +133,7 @@ Completion CompleteCommand(std::string_view line, const std::vector<std::string>
     const std::vector<std::string>* candidates = nullptr;
     if (index == 1)
         candidates = &kVerbs;
-    else if (index == 2 && words[1] == "DCT")
+    else if (index == 2 && (words[1] == "DCT" || words[1] == "HOLD"))
         candidates = &fixes;
     else if (index == 2 && words[1] == "ILS")
         candidates = &runways;
