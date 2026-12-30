@@ -477,10 +477,17 @@ void Aircraft::UpdateILS()
     const ILSTarget ils = *mILSTarget;
     const CourseOffset off = OffsetFromCourse(mState.position, ils);
 
-    if (off.distToGo < 0.f)
+    // Stabilised by 1000 ft (about 3 NM out): no more than 300 ft above the glideslope
+    static constexpr float kStableByNM = 3.f;
+    static constexpr float kStableAboveFL = 3.f;
+    const bool unstable =
+        mApproachMode != ApproachMode::Armed && off.distToGo < kStableByNM &&
+        mState.flightLevel > off.distToGo * ils.glideslopeFLPerNM + kStableAboveFL;
+    if (off.distToGo < 0.f || unstable)
     {
-        // Passed the threshold without landing: go around
-        mGoAround = mApproachMode == ApproachMode::Armed          ? "never joined the localiser"
+        // Passed the threshold without landing, or not stable: go around
+        mGoAround = unstable                                      ? "too high"
+                    : mApproachMode == ApproachMode::Armed        ? "never joined the localiser"
                     : mApproachMode == ApproachMode::Intercepting ? "not on the localiser"
                     : mState.flightLevel > kTouchdownMaxFL        ? "too high"
                                                                   : "off the centreline";
