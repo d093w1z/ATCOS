@@ -28,6 +28,9 @@ mouse or typed ATC commands while keeping everyone separated.
   take off from the runway in use, climb straight ahead to 5000 ft and wait for a climb
   and a `DCT` to their gate, so every aircraft needs work from the controller. Generated aircraft fly for made-up airlines
   (`NRV412`); real traffic keeps its real callsigns.
+- **Scope tools.** Range/bearing lines (`Ctrl`+drag), data blocks you can drag out of
+  the way, and a ring of half the separation minimum around aircraft in proximity or
+  conflict, so two rings touching means minimum separation.
 - **Wind.** Shown in the sidebar and as an arrow at the top left of the scope. The
   runway in use is the one facing it. Every 20–40 game minutes it shifts, with a warning
   3 game minutes ahead that says whether the runway will change. After a change, ILS
@@ -130,10 +133,12 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | Up / Down, Left / Right | Command history, cursor (while typing, or with nothing selected) |
 | Mouse wheel | Zoom around the cursor |
 | Middle-drag / `Shift`+drag | Pan the scope (watch mode too) |
+| `Ctrl`+drag | Range/bearing line; an end dropped on an aircraft follows it. `Esc` (or a right-click with nothing selected) clears them |
+| Drag a data block | Move it; it stays there relative to its aircraft |
 | `Home` | Back to the whole sector (with nothing typed) |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
-| `Esc` | Steps back: help, settings, typed text, new clearance, selection, then pause; on the pause screen, back to the menu |
+| `Esc` | Steps back: help, settings, typed text, new clearance, range lines, selection, then pause; on the pause screen, back to the menu |
 | `PgUp` / `PgDn` | Faster / slower game (1x to 30x; fixed with live traffic) |
 | `R` (game over) | Restart |
 

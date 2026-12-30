@@ -4,6 +4,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "AircraftShape.hpp"
 #include "AirspaceShape.hpp"
@@ -90,6 +91,35 @@ class RadarControl
     std::shared_ptr<sf::Text> mDragLabel;  // the heading the drag will set
     // That heading, once the drag is long enough to count
     [[nodiscard]] std::optional<int> DragHeading(const Aircraft& aircraft) const;
+
+    // Data block drag: which aircraft, where in the block it was grabbed, and whether
+    // the mouse has moved enough to count (else it was a click)
+    struct BlockDrag
+    {
+        SquawkCode aircraft;
+        sf::Vector2f grab;
+        sf::Vector2f from;
+        bool moved = false;
+    };
+    std::optional<BlockDrag> mBlockDrag;
+
+    // Range/bearing lines (Ctrl+drag). An end on an aircraft follows it; `point` is
+    // where it is (or was last, once the aircraft has gone)
+    struct RangeEnd
+    {
+        std::optional<SquawkCode> aircraft;
+        Vec2 point;
+    };
+    struct RangeLine
+    {
+        RangeEnd from, to;
+    };
+    std::vector<RangeLine> mRangeLines;
+    std::optional<RangeLine> mRangeDraft;  // being drawn
+    std::shared_ptr<sf::VertexArray> mRangeVerts;
+    std::vector<std::shared_ptr<sf::Text>> mRangeLabels;
+    [[nodiscard]] RangeEnd RangeEndAt(sf::Vector2f screen) const;
+    void DrawRangeLines();
 
     // Predictive path trace for the selected aircraft
     std::shared_ptr<sf::VertexArray> mPredictivePath;

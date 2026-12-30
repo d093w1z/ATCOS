@@ -1,4 +1,5 @@
 #include "AircraftShape.hpp"
+#include "core/conflict_detector.hpp"
 
 #include <algorithm>
 #include <iomanip>
@@ -24,11 +25,14 @@ AircraftShape::AircraftShape(float size)
       mLabel(UiFont())
 {
     mRing.setFillColor(sf::Color::Transparent);
+    mSepRing.setFillColor(sf::Color::Transparent);
+    mSepRing.setPointCount(64);
     mDataBg.setOutlineThickness(0.5f);
 }
 
 void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) const
 {
+    if (mShowSepRing) target.draw(mSepRing, states);
     for (const auto& dot : mTrail) target.draw(dot, states);
     target.draw(mVelocityVector, states);
     target.draw(mLeaderLine, states);
@@ -111,6 +115,14 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mRing.setOutlineColor({col.r, col.g, col.b, 160});
     mRing.setOutlineThickness(highlight.conflict ? 2.f : 1.f);
 
+    mShowSepRing = highlight.conflict || highlight.proximity;
+    const float sepR = SeparationMinima{}.horizontal / 2.f * transform.pxPerNM;
+    mSepRing.setRadius(sepR);
+    mSepRing.setOrigin({sepR, sepR});
+    mSepRing.setPosition(center);
+    mSepRing.setOutlineColor({col.r, col.g, col.b, 110});
+    mSepRing.setOutlineThickness(1.f);
+
     // In conflict the data block says so too, at the end of its first line
     std::string label = blip.label;
     if (highlight.conflict) label.insert(std::min(label.find('\n'), label.size()), " CNF");
@@ -130,8 +142,15 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
 // the four diagonals, then the same pushed further out on a longer leader line
 static constexpr int kSlots = 8;
 
+void AircraftShape::PinBlock(sf::Vector2f topLeft)
+{
+    mPinned = topLeft - mCenter;
+    PlaceBlock(mSlot);
+}
+
 sf::FloatRect AircraftShape::BlockRect(int slot) const
 {
+    if (mPinned) return {mCenter + *mPinned, mBlockSize};
     const float kGapX = theme::Px(10.f);
     const float kGapY = theme::Px(10.f);
     const float kFar = theme::Px(28.f);
@@ -188,6 +207,11 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
 
     for (AircraftShape* shape : order)
     {
+        if (shape->mPinned)
+        {
+            placed.push_back(shape->BlockRect(shape->mSlot));
+            continue;
+        }
         // The current spot goes first, so a block only moves for a strictly better one
         int best = shape->mSlot;
         float bestCost = cost(shape, shape->BlockRect(best));

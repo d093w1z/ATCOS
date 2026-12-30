@@ -1,6 +1,7 @@
 #pragma once
 #include <SFML/Graphics.hpp>
 #include <deque>
+#include <optional>
 #include <string>
 
 #include "ScreenTransform.hpp"
@@ -39,6 +40,14 @@ class AircraftShape : public sf::Drawable
         mLabelPx = labelPx;
     }
 
+    // Put the data block's top left here (screen px): it keeps that place relative to the
+    // blip from now on, and Declutter leaves it there
+    void PinBlock(sf::Vector2f topLeft);
+    [[nodiscard]] sf::Vector2f BlockTopLeft() const
+    {
+        return mDataBg.getPosition();
+    }
+
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;  // the blip
     [[nodiscard]] bool BlockContains(const sf::Vector2f& point) const;  // the data block
 
@@ -65,6 +74,10 @@ class AircraftShape : public sf::Drawable
     sf::RectangleShape mDataBg;      // dark background behind the data block
     sf::Text mLabel;                 // data block text
     sf::CircleShape mRing;           // selection ring (drawn only when selected)
+    // Half the separation minimum around an aircraft in proximity or conflict: two rings
+    // touching = minimum separation
+    sf::CircleShape mSepRing;
+    bool mShowSepRing = false;
     std::deque<Vec2> mTrailWorld;         // history positions (world NM), newest first
     std::vector<sf::CircleShape> mTrail;  // trail dots for the current frame
 
@@ -72,6 +85,7 @@ class AircraftShape : public sf::Drawable
     sf::Vector2f mCenter;     // blip, screen px
     sf::Vector2f mBlockSize;  // data block box, px
     int mSlot = 0;            // where the data block sits around the blip
+    std::optional<sf::Vector2f> mPinned;  // the block's offset from the blip, once moved
 
     [[nodiscard]] sf::FloatRect BlockRect(int slot) const;
     void PlaceBlock(int slot);
