@@ -55,6 +55,10 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
     menu.Provider = tbl["Menu"]["Provider"].value_or(menu.Provider);
     menu.TimeScale = tbl["Menu"]["TimeScale"].value_or(menu.TimeScale);
     menu.Mode = tbl["Menu"]["Mode"].value_or(menu.Mode);
+    menu.Traffic = tbl["Menu"]["Traffic"].value_or(menu.Traffic);
+    menu.Trails = tbl["Menu"]["Trails"].value_or(menu.Trails);
+    menu.Rings = tbl["Menu"]["Rings"].value_or(menu.Rings);
+    menu.Labels = tbl["Menu"]["Labels"].value_or(menu.Labels);
 }
 
 void AppConfig::SaveMenu(const std::filesystem::path& filePath) const
@@ -65,7 +69,11 @@ void AppConfig::SaveMenu(const std::filesystem::path& filePath) const
                                                {"Recording", menu.Recording},
                                                {"Provider", menu.Provider},
                                                {"TimeScale", menu.TimeScale},
-                                               {"Mode", menu.Mode}}}};
+                                               {"Mode", menu.Mode},
+                                               {"Traffic", menu.Traffic},
+                                               {"Trails", menu.Trails},
+                                               {"Rings", menu.Rings},
+                                               {"Labels", menu.Labels}}}};
     std::ofstream file(filePath);
     file << "# The start menu's last choice, written by ATCOS. Delete it to forget.\n"
          << tbl << "\n";

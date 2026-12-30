@@ -49,6 +49,11 @@ struct Settings
         std::string Provider;   // live feed
         float TimeScale = 0.f;  // Play / Play at airport
         std::string Mode;       // as [Game] Mode
+        // The game's settings page
+        std::string Traffic = "Normal";  // Light, Normal, Busy
+        std::string Trails = "Short";    // Off, Short, Long
+        std::string Rings = "On";        // range rings: On, Off
+        std::string Labels = "Medium";   // data block size: Small, Medium, Large
     } Menu;
 };
 
