@@ -2,13 +2,143 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <sstream>
 
 const Waypoint* Airspace::FindFix(std::string_view name) const
 {
-    for (const auto& wp : fixes)
-        if (wp.name == name) return &wp;
+    for (const auto* list : {&fixes, &points})
+        for (const auto& wp : *list)
+            if (wp.name == name) return &wp;
     return nullptr;
+}
+
+namespace
+{
+float RunwayLength(const Runway& r)
+{
+    return Distance({r.thresholdX, r.thresholdY}, {r.endX, r.endY});
+}
+
+// The IAF for a gate: its first three letters + "AR"
+std::string IafName(const std::string& gate)
+{
+    return gate.substr(0, 3) + "AR";
+}
+
+// N/E/S/W for the side a vector points to
+char Compass(Vec2 v)
+{
+    if (std::fabs(v.x) > std::fabs(v.y)) return v.x > 0.f ? 'E' : 'W';
+    return v.y > 0.f ? 'N' : 'S';
+}
+
+// The landing runway's frame: the threshold, the landing direction, its right-hand side
+struct RunwayFrame
+{
+    Vec2 threshold;
+    Vec2 ahead;
+    Vec2 right;
+
+    explicit RunwayFrame(const Runway& r)
+        : threshold{r.thresholdX, r.thresholdY},
+          ahead(HeadingVector(r.headingDeg)),
+          right(HeadingVector(r.headingDeg + 90.f))
+    {
+    }
+    [[nodiscard]] float Out(Vec2 p) const  // distance out on the approach side
+    {
+        const Vec2 d = p - threshold;
+        return -(d.x * ahead.x + d.y * ahead.y);
+    }
+    [[nodiscard]] float Side(Vec2 p) const  // > 0: right of the landing direction
+    {
+        const Vec2 d = p - threshold;
+        return d.x * right.x + d.y * right.y;
+    }
+};
+}  // namespace
+
+const Runway* Airspace::LandingRunway() const
+{
+    const Runway* best = nullptr;
+    for (const Runway& r : runways)
+        if (r.active && (!best || RunwayLength(r) > RunwayLength(*best) + 0.01f)) best = &r;
+    return best;
+}
+
+std::vector<RouteLeg> Airspace::ApproachRoute(Vec2 from) const
+{
+    const Runway* rwy = LandingRunway();
+    if (!rwy) return {};
+    const RunwayFrame f(*rwy);
+    const char side = Compass(f.right * (f.Side(from) >= 0.f ? 1.f : -1.f));
+    const auto leg = [&](const std::string& name, float fl, float kt) -> std::optional<RouteLeg>
+    {
+        const Waypoint* wp = FindFix(name);
+        if (!wp) return std::nullopt;
+        return RouteLeg{wp->name, {wp->x, wp->y}, fl, kt};
+    };
+    // Beside or beyond the runway: downwind first. Lined up far out: straight to the IF.
+    static constexpr float kDownwindBeforeNM = 8.f;
+    static constexpr float kStraightInNM = 12.f;
+    static constexpr float kStraightInSideNM = 3.f;
+    std::vector<std::optional<RouteLeg>> legs;
+    if (f.Out(from) < kDownwindBeforeNM)
+        legs.push_back(leg(std::string("D") + side + rwy->id, kDownwindMaxFL, kDownwindMaxKt));
+    if (!(f.Out(from) >= kStraightInNM && std::fabs(f.Side(from)) < kStraightInSideNM))
+        legs.push_back(leg(std::string("B") + side + rwy->id, kBaseMaxFL, kBaseMaxKt));
+    legs.push_back(leg("IF" + rwy->id, kIfMaxFL, kIfMaxKt));
+    std::vector<RouteLeg> route;
+    for (const auto& l : legs)
+        if (l) route.push_back(*l);
+    return route;
+}
+
+std::vector<RouteLeg> Airspace::ArrivalRoute(std::string_view gate) const
+{
+    const Waypoint* g = nullptr;
+    for (const auto& wp : fixes)
+        if (wp.name == gate) g = &wp;
+    const Waypoint* iaf = g ? FindFix(IafName(g->name)) : nullptr;
+    if (!iaf || !LandingRunway()) return {};
+    std::vector<RouteLeg> route{{g->name, {g->x, g->y}},
+                                {iaf->name, {iaf->x, iaf->y}, kIafMaxFL, kIafMaxKt}};
+    for (RouteLeg& leg : ApproachRoute({iaf->x, iaf->y})) route.push_back(std::move(leg));
+    return route;
+}
+
+void BuildProcedures(Airspace& airspace)
+{
+    airspace.points.clear();
+    const auto add = [&](const std::string& name, Vec2 p)
+    {
+        if (!airspace.FindFix(name)) airspace.points.push_back({name, p.x, p.y});
+    };
+    // An IAF inside each gate, on the way in to the airport
+    static constexpr float kIafShare = 0.6f;
+    static constexpr float kIafMinNM = 8.f, kIafMaxNM = 14.f;
+    for (const auto& g : airspace.fixes)
+    {
+        const Vec2 pos{g.x, g.y};
+        const float out = Distance(pos, {kAirportX, kAirportY});
+        if (out < 1.f) continue;
+        const float at =
+            std::min(out * kIafShare < kIafMinNM ? out * 0.7f : out * kIafShare, kIafMaxNM);
+        add(IafName(g.name), pos * (at / out));
+    }
+    const Runway* rwy = airspace.LandingRunway();
+    if (!rwy) return;
+    const RunwayFrame f(*rwy);
+    const Vec2 ifPos = f.threshold - f.ahead * kIfDistanceNM;
+    add("IF" + rwy->id, ifPos);
+    for (const float s : {1.f, -1.f})
+    {
+        const Vec2 side = f.right * (s * kPatternOffsetNM);
+        const std::string c(1, Compass(side));
+        add("B" + c + rwy->id, ifPos + side);
+        add("D" + c + rwy->id, f.threshold + side);
+    }
 }
 
 const Runway* Airspace::FindRunway(std::string_view id) const
@@ -109,20 +239,19 @@ void UseRunwaysForWind(Airspace& airspace, float windFromDeg)
 {
     if (airspace.runways.empty()) return;
     static constexpr float kSameFlowDeg = 30.f;
-    const auto length = [](const Runway& r)
-    { return Distance({r.thresholdX, r.thresholdY}, {r.endX, r.endY}); };
     const auto& runways = airspace.runways;
     const Runway* main = &runways.front();
     for (const Runway& r : runways)
     {
         // Strips come in pairs of equal length: of the longest, the end into the wind
-        const float dl = length(r) - length(*main);
+        const float dl = RunwayLength(r) - RunwayLength(*main);
         if (dl > 0.01f || (dl > -0.01f && HeadingDiff(r.headingDeg, windFromDeg) <
                                               HeadingDiff(main->headingDeg, windFromDeg)))
             main = &r;
     }
     const float flow = main->headingDeg;
     for (Runway& r : airspace.runways) r.active = HeadingDiff(r.headingDeg, flow) <= kSameFlowDeg;
+    BuildProcedures(airspace);
 }
 
 void AddGates(Airspace& airspace, const AirportRecord& airport, const LocalProjection& projection,
@@ -160,4 +289,5 @@ void AddGates(Airspace& airspace, const AirportRecord& airport, const LocalProje
     tryAdd("EAST", {sector.maxX - kCompassInsetNM, 0.f});
     tryAdd("SOUTH", {0.f, sector.minY + kCompassInsetNM});
     tryAdd("WEST", {sector.minX + kCompassInsetNM, 0.f});
+    BuildProcedures(airspace);
 }

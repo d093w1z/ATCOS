@@ -26,13 +26,36 @@ struct Runway
     bool active = true;            // in use for landing: ILS clearances accepted
 };
 
+// One fix of a route, with what the aircraft must meet there: at or below a level, at
+// or below a speed (0 = no constraint)
+struct RouteLeg
+{
+    std::string fix;
+    Vec2 pos;
+    float maxFL = 0.f;
+    float maxSpeedKt = 0.f;
+};
+
 struct Airspace
 {
     std::string name;
     std::vector<Waypoint> fixes;   // entry/exit gates; DCT targets
     std::vector<Runway> runways;   // one entry per landing direction
+    // Procedure fixes, made by BuildProcedures: an initial approach fix (IAF) inside each
+    // gate, and for the landing runway an intermediate fix (IF) 10 NM out on the
+    // centreline, base fixes beside it and downwind fixes abeam the threshold
+    std::vector<Waypoint> points;
 
+    // A gate or a procedure fix
     [[nodiscard]] const Waypoint* FindFix(std::string_view name) const;
+    // The longest runway in use: the one arrival routes lead to
+    [[nodiscard]] const Runway* LandingRunway() const;
+    // An arrival's route from entry gate `gate`: the gate, its IAF, then ApproachRoute.
+    // Empty without that gate or a runway in use.
+    [[nodiscard]] std::vector<RouteLeg> ArrivalRoute(std::string_view gate) const;
+    // From `from` to the landing runway's IF: downwind first when `from` is beside or
+    // beyond the runway, then base unless already lined up far out, then the IF
+    [[nodiscard]] std::vector<RouteLeg> ApproachRoute(Vec2 from) const;
     [[nodiscard]] const Runway* FindRunway(std::string_view id) const;
     // The active runways' designators, space-separated, e.g. "27L 27R"
     [[nodiscard]] std::string ActiveRunways() const;
@@ -50,8 +73,23 @@ struct Wind
 
 // Marks the runways in use for wind from `windFromDeg`, as a real airport would: of the
 // longest strip, the end that lands most nearly into the wind, plus every runway within
-// 30° of it, e.g. both 27s at Heathrow
+// 30° of it, e.g. both 27s at Heathrow. Builds the procedures for them again.
 void UseRunwaysForWind(Airspace& airspace, float windFromDeg);
+
+// Generated procedures (real ones aren't in the open data): replaces `points` with an
+// IAF for each gate (its first three letters + "AR": LAM -> LAMAR) and the landing
+// runway's IF ("IF27R"), base fixes ("BN27R" = base, north side) and downwind fixes
+// ("DN27R")
+void BuildProcedures(Airspace& airspace);
+
+// Arrival route constraints: at or below these levels and speeds at each kind of fix
+inline constexpr float kIafMaxFL = 80.f, kIafMaxKt = 250.f;
+inline constexpr float kDownwindMaxFL = 50.f, kDownwindMaxKt = 220.f;
+inline constexpr float kBaseMaxFL = 40.f, kBaseMaxKt = 210.f;
+inline constexpr float kIfMaxFL = 30.f, kIfMaxKt = 180.f;
+// The IF's distance out, and how far base and downwind are to the side of the centreline
+inline constexpr float kIfDistanceNM = 10.f;
+inline constexpr float kPatternOffsetNM = 5.f;
 
 // Aerodrome reference point; arrivals are routed toward it on entry
 inline constexpr float kAirportX = 0.f;

@@ -169,3 +169,74 @@ TEST(AirportDb, BundledDatabaseHasMajorAirports)
         EXPECT_GE(a->runways.size(), 1u) << icao;
     }
 }
+
+namespace
+{
+std::vector<std::string> Names(const std::vector<RouteLeg>& route)
+{
+    std::vector<std::string> names;
+    for (const auto& leg : route) names.push_back(leg.fix);
+    return names;
+}
+}  // namespace
+
+TEST(Procedures, IntermediateBaseAndDownwindFixesForTheLandingRunway)
+{
+    Airspace a = Airspace::Builtin();
+    UseRunwaysForWind(a, 270.f);  // landing 27: threshold at the east end, from the east
+    const Waypoint* inter = a.FindFix("IF27");
+    ASSERT_NE(inter, nullptr);
+    EXPECT_NEAR(inter->x, 0.8f + kIfDistanceNM, 1e-3);
+    EXPECT_NEAR(inter->y, 0.f, 1e-3);
+    ASSERT_NE(a.FindFix("BN27"), nullptr);
+    EXPECT_NEAR(a.FindFix("BN27")->y, kPatternOffsetNM, 1e-3);
+    ASSERT_NE(a.FindFix("DS27"), nullptr);
+    EXPECT_NEAR(a.FindFix("DS27")->x, 0.8f, 1e-3);
+    EXPECT_EQ(a.FindFix("IF09"), nullptr);  // only the runway in use has them
+
+    UseRunwaysForWind(a, 90.f);  // the wind changes: so do the procedures
+    EXPECT_EQ(a.FindFix("IF27"), nullptr);
+    ASSERT_NE(a.FindFix("IF09"), nullptr);
+    EXPECT_NEAR(a.FindFix("IF09")->x, -0.8f - kIfDistanceNM, 1e-3);
+}
+
+TEST(Procedures, AnIafInsideEveryGate)
+{
+    Airspace a = Airspace::Builtin();
+    UseRunwaysForWind(a, 270.f);
+    for (const auto& gate : a.fixes)
+    {
+        const Waypoint* iaf = a.FindFix(gate.name.substr(0, 3) + "AR");
+        ASSERT_NE(iaf, nullptr) << gate.name;
+        const float gateOut = Distance({gate.x, gate.y}, {0.f, 0.f});
+        const float iafOut = Distance({iaf->x, iaf->y}, {0.f, 0.f});
+        EXPECT_LT(iafOut, gateOut);
+        EXPECT_LT(HeadingDiff(BearingDeg({0.f, 0.f}, {gate.x, gate.y}),
+                              BearingDeg({0.f, 0.f}, {iaf->x, iaf->y})),
+                  1.f);
+    }
+}
+
+TEST(Procedures, ArrivalsFromBeyondTheRunwayFlyDownwindFirst)
+{
+    Airspace a = Airspace::Builtin();
+    UseRunwaysForWind(a, 270.f);
+    // ALPHA is north-west: beyond a runway landing west, on its right (north) side
+    const auto alpha = a.ArrivalRoute("ALPHA");
+    EXPECT_EQ(Names(alpha), (std::vector<std::string>{"ALPHA", "ALPAR", "DN27", "BN27", "IF27"}));
+    EXPECT_EQ(alpha[0].maxFL, 0.f);  // nothing at the gate
+    EXPECT_EQ(alpha[1].maxFL, kIafMaxFL);
+    EXPECT_EQ(alpha[4].maxFL, kIfMaxFL);
+    EXPECT_EQ(alpha[4].maxSpeedKt, kIfMaxKt);
+    // CHARLIE is south-east, on the approach side: base then the IF
+    EXPECT_EQ(Names(a.ArrivalRoute("CHARLIE")),
+              (std::vector<std::string>{"CHARLIE", "CHAAR", "BS27", "IF27"}));
+    EXPECT_TRUE(a.ArrivalRoute("NOWHERE").empty());
+}
+
+TEST(Procedures, LinedUpFarOutGoesStraightToTheIf)
+{
+    Airspace a = Airspace::Builtin();
+    UseRunwaysForWind(a, 270.f);
+    EXPECT_EQ(Names(a.ApproachRoute({20.f, 1.f})), (std::vector<std::string>{"IF27"}));
+}
