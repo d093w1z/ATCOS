@@ -268,7 +268,7 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
 // Fixed fields, so a block keeps its width as the values change (the font is monospace):
 //   BAW81CB ARR        callsign, then ARR / ARM / ILS for an arrival, else its exit fix
 //   063↓040 26         level (100s of ft), trend, cleared level while different, GS / 10
-//   H250 S180 A320/M   full block: heading (or >FIX direct to), speed, type/wake
+//   H250   S180 A320/M full block: heading (or >FIX: route or direct-to), speed, type/wake
 std::string AircraftShape::StateLabel(const Aircraft& aircraft, bool full, const Airspace* airspace)
 {
     using ApproachMode = Aircraft::ApproachMode;
@@ -310,19 +310,26 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft, bool full, const
        << std::clamp(static_cast<int>(std::lround(aircraft.GetSpeed() / 10.f)), 0, 99);
     if (!full) return ss.str();
 
-    // Line 3: what it was told: heading or direct-to, speed; and what it is
+    // Line 3: what it was told: its own route's next fix, a direct-to, or a heading; speed
     ss << '\n';
+    const auto field = [&](const std::string& text)
+    { ss << std::left << std::setfill(' ') << std::setw(7) << text.substr(0, 6) << std::right; };
     const Waypoint* fix = nullptr;
     if (const auto& wp = aircraft.GetWaypoint(); wp && airspace)
-        for (const Waypoint& f : airspace->fixes)
-            if (Distance({f.x, f.y}, *wp) < 0.01f) fix = &f;
-    if (fix)
-        ss << '>' << std::left << std::setw(3) << fix->name.substr(0, 3) << std::right;
+        for (const auto* list : {&airspace->fixes, &airspace->points})
+            for (const Waypoint& f : *list)
+                if (Distance({f.x, f.y}, *wp) < 0.01f) fix = &f;
+    if (const RouteLeg* next = aircraft.NextFix())
+        field('>' + next->fix);
+    else if (aircraft.IsHolding())
+        field("HOLD");
+    else if (fix)
+        field('>' + fix->name);
     else if (aircraft.GetWaypoint())
-        ss << ">DCT";
+        field(">DCT");
     else
-        ss << 'H' << three(static_cast<int>(std::lround(aircraft.GetTargetHeading())) % 360);
-    ss << " S" << three(static_cast<int>(std::lround(aircraft.GetTargetSpeed()))) << ' '
+        field('H' + three(static_cast<int>(std::lround(aircraft.GetTargetHeading())) % 360));
+    ss << "S" << three(static_cast<int>(std::lround(aircraft.GetTargetSpeed()))) << ' '
        << aircraft.GetPerf().icaoCode << '/' << aircraft.GetPerf().wtcLabel;
     return ss.str();
 }
@@ -371,7 +378,7 @@ std::optional<AircraftShape::Field> AircraftShape::FieldAt(const sf::Vector2f& p
     const std::size_t level = lineLength(1);
     if (hit(1, 0, level - 3)) return Field::Level;  // up to the space before the speed
     if (hit(1, level - 2, level)) return Field::Speed;
-    if (hit(2, 0, 4)) return Field::Heading;
-    if (hit(2, 5, 9)) return Field::Speed;
+    if (hit(2, 0, 6)) return Field::Heading;
+    if (hit(2, 7, 11)) return Field::Speed;
     return std::nullopt;
 }
