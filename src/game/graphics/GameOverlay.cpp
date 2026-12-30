@@ -68,7 +68,7 @@ std::string BuildHelp(const Airspace& airspace)
     h += "    separation (3nm / 1000ft) lost for 5 s\n";
     h += "  Endless: -5 each. Challenge: 3 = GAME OVER\n\n";
     h += "  F1: Help (pauses)  F2/Esc: Pause\n";
-    h += "  PgUp/PgDn: Game speed  Esc twice: Menu";
+    h += "  PgUp/PgDn: Game speed  MENU: Settings";
     return h;
 }
 }  // namespace

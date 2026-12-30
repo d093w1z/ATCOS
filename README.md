@@ -31,6 +31,10 @@ mouse or typed ATC commands while keeping everyone separated.
 - **Sidebar.** Score, strikes (Endless: incidents), game clock and speed (with `-`/`+`), traffic counts, Pause /
   Help / Menu buttons, the selected aircraft's clearances and the message log sit in a
   column on the left, so nothing covers the scope.
+- **Settings during play.** `MENU` opens a settings page in the sidebar (the game waits
+  while it is open): game speed, traffic (Light / Normal / Busy), the mode for the next
+  game, trails, range rings and label size. Changes apply at once and are kept with the
+  start menu's choice. `LEAVE GAME` goes back to the start menu.
 - **Set up a clearance, then send it.** The selected aircraft's panel shows what it is
   doing now next to the new values. `-`/`+` (held: repeats), the mouse wheel, a typed
   value, the arrow keys and the DCT / ILS buttons all change
@@ -123,7 +127,7 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | `Home` | Back to the whole sector (with nothing typed) |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
-| `Esc` | Steps back: help, typed text, new clearance, selection, then pause; on the pause screen, back to the menu |
+| `Esc` | Steps back: help, settings, typed text, new clearance, selection, then pause; on the pause screen, back to the menu |
 | `PgUp` / `PgDn` | Faster / slower game (1x to 30x; fixed with live traffic) |
 | `R` (game over) | Restart |
 
