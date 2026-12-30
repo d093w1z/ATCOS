@@ -258,8 +258,7 @@ void Simulation::UpdateStca()
     std::set<std::pair<SquawkCode, SquawkCode>> pairs;
     for (float t = kStepSec; t <= kStcaLookaheadSec; t += kStepSec)
     {
-        for (auto& [squawk, ac] : ahead)
-            if (!ac.IsLanded()) ac.Update(kStepSec);
+        for (auto& [squawk, ac] : ahead) FlyAhead(ac, kStepSec);
         for (std::size_t i = 0; i < ahead.size(); ++i)
             for (std::size_t j = i + 1; j < ahead.size(); ++j)
             {
@@ -990,6 +989,18 @@ Rect Simulation::AtLeastMinimum(Rect sector)
     sector.minY = std::min(sector.minY, kAirportY - kMinSectorHalfNM);
     sector.maxY = std::max(sector.maxY, kAirportY + kMinSectorHalfNM);
     return sector;
+}
+
+void Simulation::FlyAhead(Aircraft& aircraft, float seconds) const
+{
+    // 1 s steps: a few frames' worth. Much longer ones turn a whole step's worth at once,
+    // cut corners and change hold legs: the path drifts from where it will really go.
+    static constexpr float kStepSec = 1.f;
+    for (float t = 0.f; t < seconds && !aircraft.IsLanded(); t += kStepSec)
+    {
+        aircraft.SetWind(WindAt(mWind, static_cast<float>(aircraft.GetFlightLevel())));
+        aircraft.Update(std::min(kStepSec, seconds - t));
+    }
 }
 
 Rect Simulation::GetSector() const
