@@ -48,7 +48,8 @@ std::string Description(Item item, const std::string& liveCentre)
         case Item::Play: return "Generated traffic at the built-in airport";
         case Item::Tutorial:
             return "Land your first arrival, one step at a time";
-        case Item::PlayAirport: return "A real airport's runways, gates from its navaids";
+        case Item::PlayAirport:
+            return "Type an ICAO code to change it: a real airport's runways";
         case Item::WatchRecording: return "Real traffic, recorded, replayed in a loop";
         case Item::PlayRecording: return "A game with the recorded aircraft";
         case Item::WatchLive: return "Real aircraft near " + liveCentre + " now, from ADS-B";
@@ -250,8 +251,12 @@ std::optional<Item> StartMenu::HandleEvent(const sf::Event& event, const sf::Ren
         std::string& icao = mState.Airport;
         if (c == '\b' && !icao.empty())
             icao.pop_back();
-        else if (c < 128 && std::isalnum(static_cast<int>(c)) && icao.size() < kIcaoLength)
+        else if (c < 128 && std::isalnum(static_cast<int>(c)))
+        {
+            // Typing over a complete code starts a new one
+            if (icao.size() >= kIcaoLength) icao.clear();
             icao += static_cast<char>(std::toupper(static_cast<int>(c)));
+        }
         else
             return std::nullopt;
         mAirportName = icao.empty() ? std::nullopt : mOptions.airportName(icao);
@@ -273,10 +278,12 @@ std::optional<Item> StartMenu::HandleEvent(const sf::Event& event, const sf::Ren
             mError.clear();
             mState.Item = static_cast<int>(i);
             // On a list's value: its left half (the <) steps back, its right half forward
+            // The airport code is a text field: clicking it only chooses the row to type in
             const sf::FloatRect value = mValueBounds[i];
-            if (HasList(Current()) && p.x >= value.position.x)
+            const bool onValue = p.x >= value.position.x;
+            if (HasList(Current()) && onValue)
                 Change(p.x < value.getCenter().x ? -1 : 1);
-            else
+            else if (!(Current() == Item::PlayAirport && onValue))
                 start();
         }
     }
