@@ -17,6 +17,11 @@ mouse or typed ATC commands while keeping everyone separated.
   B737, A320, ATR72 and C172.
 - **Start menu.** Play at the built-in airport or any real one, watch or play recorded
   or live traffic, and set the game speed and mode. It remembers the last choice.
+- **Tutorial.** From the start menu: one arrival and a prompt for each step (select it,
+  slow it, clear it for the ILS, watch it land) that waits for you and highlights the
+  control to use.
+- **Sound.** Short tones made in code: a warble while separation is lost, a low buzz
+  for an incident, a chime for points, two beeps for a go-around or a wind shift.
 - **Two modes.** Endless (the default): no game over; an incident costs 5 points and a
   go-around 1, and as the score drops the traffic eases off. Challenge: three strikes
   and the game is over.
@@ -42,7 +47,7 @@ mouse or typed ATC commands while keeping everyone separated.
   column on the left, so nothing covers the scope.
 - **Settings during play.** `MENU` opens a settings page in the sidebar (the game waits
   while it is open): game speed, traffic (Light / Normal / Busy), the mode for the next
-  game, trails, range rings and label size. Changes apply at once and are kept with the
+  game, trails, range rings, label size and sound volume. Changes apply at once and are kept with the
   start menu's choice. `LEAVE GAME` goes back to the start menu.
 - **Set up a clearance, then send it.** The selected aircraft's panel shows what it is
   doing now next to the new values. `-`/`+` (held: repeats), the mouse wheel, a typed
@@ -92,8 +97,8 @@ cmake --build build          # also builds and runs the unit tests
 cd bin && ./ATCOS            # run from bin/ so config and assets are found
 ```
 
-With no options ATCOS opens a start menu: play at the built-in airport or at any real
-airport (type its ICAO code), watch or play a recording, or watch or play live traffic,
+With no options ATCOS opens a start menu: play at the built-in airport, take the
+tutorial, play at any real airport (type its ICAO code), watch or play a recording, or watch or play live traffic,
 and set the game speed and mode (Endless or Challenge). `Continue` carries on with the
 saved game. It remembers the last choice in `bin/StartMenu.toml`. The
 command-line options below skip the menu; `--game` alone plays the game as configured.
