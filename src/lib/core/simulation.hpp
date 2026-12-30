@@ -165,6 +165,9 @@ class Simulation
     };
     [[nodiscard]] std::optional<WakeGap> WakeInfringement(const SquawkCode& squawk) const;
     [[nodiscard]] bool HasConflict() const;
+    // A hand-off the controller should make now: "TWR" for an arrival on the localiser,
+    // "HND" for anything else within kHandoffZoneNM of the edge; nothing once transferred
+    [[nodiscard]] std::optional<std::string> TransferDue(const SquawkCode& squawk) const;
     [[nodiscard]] const GameSession& GetSession() const;
     [[nodiscard]] Rect GetSector() const;
     [[nodiscard]] const Airspace& GetAirspace() const { return mAirspace; }

@@ -137,6 +137,7 @@ void RadarControl::ApplyOptions()
         o.Vectors == "Off" ? 0.f : 60.f * static_cast<float>(std::atoi(o.Vectors.c_str()));
     mLabelPx = o.Labels == "Small" ? 10 : o.Labels == "Large" ? 13 : 11;
     mRings = o.Rings != "Off";
+    theme::gMapBrightness = o.Map == "Dim" ? 0.6f : o.Map == "Bright" ? 1.4f : 1.f;
     mSound.SetVolume(o.Sound == "Off"    ? 0.f
                      : o.Sound == "Low"  ? 30.f
                      : o.Sound == "High" ? 100.f
@@ -691,6 +692,9 @@ void RadarControl::SyncShapes(float dt)
             std::snprintf(text, sizeof text, "WAKE %.1f/%.0f", wake->nm, wake->neededNM);
             alert = text;
         }
+        // Then a hand-off that is due, so it isn't missed (-1)
+        if (const auto due = mSim.TransferDue(squawk); alert.empty() && due)
+            alert = *due == "TWR" ? "TO TOWER" : "HAND OFF";
         shape->Sync(ac,
                     {mSelected == squawk, mSim.IsInConflict(squawk),
                      mSim.IsInProximity(squawk) || mSim.IsStca(squawk) || wake.has_value(), hovered,
@@ -1099,6 +1103,13 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
         kp && kp->code == sf::Keyboard::Key::Home && !mCommandInput->HasText())
     {
+        // Shift+Home: the selected aircraft in the middle, at the zoom it is
+        if (const Aircraft* ac = Selected(); ac && kp->shift)
+        {
+            mTransform.origin += mScope.getCenter() - mTransform.ToScreen(ac->GetPosition());
+            RebuildScope();
+            return;
+        }
         mTransform.Fit(mSim.GetSector(), mScope);
         RebuildScope();
         return;
