@@ -146,6 +146,9 @@ class Aircraft
     bool DirectTo(std::string_view fix);
     // Back on the route, to its next fix; false when none is left
     bool Resume();
+    // A new route (the runway changed) from its first fix, flown on its own only if it was
+    // flying the old one on its own
+    void Reroute(std::vector<RouteLeg> route);
 
     // Direct-to: steer toward a point until within arrival radius. Cancels ILS.
     void SetWaypoint(Vec2 point);

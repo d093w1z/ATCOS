@@ -677,3 +677,15 @@ TEST(Simulation, AssignedLevelHoldsOverTheRoute)
     EXPECT_NE(a->NextFix()->fix, "ALPAR");
     EXPECT_EQ(a->GetTargetFlightLevel(), 70U);
 }
+
+TEST(Simulation, ARunwayChangeRoutesArrivalsToTheNewRunway)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), RoutedArrival(sim));
+    sim.SetWind({90.f, 10.f});  // landing 09 now
+    const Aircraft& a = *sim.Find(SquawkCode("1234"));
+    EXPECT_TRUE(a.IsOwnNav());
+    EXPECT_EQ(a.GetRoute().front().fix, "ALPHA");  // still in by its gate and IAF
+    EXPECT_EQ(a.GetRoute()[1].fix, "ALPAR");
+    EXPECT_EQ(a.GetRoute().back().fix, "IF09");
+}

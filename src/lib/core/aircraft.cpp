@@ -256,6 +256,15 @@ bool Aircraft::DirectTo(std::string_view fix)
     return false;
 }
 
+void Aircraft::Reroute(std::vector<RouteLeg> route)
+{
+    const bool ownNav = mOwnNav;
+    mRoute = std::move(route);
+    mLeg = 0;
+    mOwnNav = ownNav && !mRoute.empty();
+    if (mOwnNav) ApplyLegConstraints();
+}
+
 bool Aircraft::Resume()
 {
     if (mLeg >= mRoute.size()) return false;

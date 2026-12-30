@@ -54,8 +54,10 @@ Simulation::Simulation(Rect sector, unsigned int seed, Airspace airspace)
 
 void Simulation::SetWind(Wind wind)
 {
+    const std::string before = mAirspace.ActiveRunways();
     mWind = wind;
     UseRunwaysForWind(mAirspace, wind.fromDeg);
+    if (mAirspace.ActiveRunways() != before) RerouteArrivals();
 }
 
 namespace
@@ -615,6 +617,26 @@ Vec2 Simulation::EdgeBeyond(Vec2 point) const
     return dir * (t + kEntryMarginNM);
 }
 
+void Simulation::RerouteArrivals()
+{
+    // The runway changed: arrivals still flying in to their IAF keep that part, the rest
+    // are routed to the new runway from where they are
+    for (auto& [squawk, ac] : mAircraft)
+    {
+        if (!ac.GetFlightPlan().IsArrival() || ac.IsOnILS() || ac.GetRoute().empty()) continue;
+        const auto remaining = ac.RemainingRoute();
+        if (remaining.empty()) continue;
+        auto route = mAirspace.ArrivalRoute(ac.GetFlightPlan().entryFix);
+        const auto from = std::find_if(route.begin(), route.end(), [&](const RouteLeg& leg)
+                                       { return leg.fix == remaining.front().fix; });
+        if (from != route.end() && from - route.begin() <= 1)
+            route.erase(route.begin(), from);
+        else
+            route = mAirspace.ApproachRoute(ac.GetPosition());
+        ac.Reroute(std::move(route));
+    }
+}
+
 bool Simulation::SpawnDeparture()
 {
     std::vector<const Runway*> inUse;
@@ -827,8 +849,8 @@ bool Simulation::Load(std::istream& in)
     mSession = session;
     mNextSquawk = nextSquawk;
     mRng = rng;
+    SetWind(wind);  // before the aircraft: their routes are already for its runway
     mAircraft = std::move(aircraft);
-    SetWind(wind);
     mNextWind = nextWind;
     mWindTimer = windTimer;
     mEvents.clear();
