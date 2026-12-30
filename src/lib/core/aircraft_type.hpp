@@ -27,6 +27,10 @@ const AircraftPerformance& GetPerformance(AircraftType t);
 // rate (so slow aircraft fly rate-one turns and fast ones turn wider).
 float ComputeTurnRate(float speedKt, float maxBankDeg);
 
+// ICAO wake turbulence separation on final, NM, for a follower behind a leader of these
+// categories ("H", "M", "L"); 3 NM (the radar minimum) where wake needs no more
+[[nodiscard]] float WakeSpacingNM(const char* leaderWtc, const char* followerWtc);
+
 // True airspeed for an indicated one at a flight level: about 2% more per 1000 ft
 inline float TrueAirspeed(float iasKt, float fl)
 {

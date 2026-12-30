@@ -227,6 +227,19 @@ class Aircraft
     [[nodiscard]] std::optional<float> GlideslopeFL() const;
     // Why the aircraft went around since the last call ("too high"), once
     [[nodiscard]] std::optional<std::string> TakeGoAround();
+    // Once, on joining the localiser against the rules: "joined the localiser at 50 degrees, more
+    // than 30" or "joined above the glideslope"
+    [[nodiscard]] std::optional<std::string> TakeApproachWarning();
+    [[nodiscard]] const std::optional<ILSTarget>& GetILSTarget() const
+    {
+        return mILSTarget;
+    }
+    // Intercepting or on the glideslope: tower's to land, the wake rules apply
+    [[nodiscard]] bool IsOnLocaliser() const
+    {
+        return mApproachMode == ApproachMode::Intercepting ||
+               mApproachMode == ApproachMode::OnGlideslope;
+    }
 
     // Saved games: everything but the squawk on one line of words (no newline), and back.
     // Load gives nullopt if the line doesn't hold an aircraft.
@@ -293,6 +306,7 @@ class Aircraft
         Inbound
     };
     Vec2 mWind{};  // kt, the air's velocity
+    std::optional<std::string> mApproachWarning;
     std::optional<Hold> mHold;
     HoldPhase mHoldPhase = HoldPhase::ToFix;
     float mHoldTimer = 0.f;

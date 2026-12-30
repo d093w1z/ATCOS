@@ -30,6 +30,7 @@ struct GameEvent
         GoAround,          // missed its ILS approach; still the player's to land
         WindWarning,       // the wind will change in a few minutes, maybe the runway too
         WindChange,        // it has: the runways in use follow it
+        SafetyWarning,     // STCA, wake spacing on final, a bad localiser intercept
     };
     Kind kind;
     std::vector<SquawkCode> aircraft;  // the aircraft involved
@@ -130,6 +131,17 @@ class Simulation
     [[nodiscard]] bool IsInConflict(const SquawkCode& squawk) const;
     // In the warning zone but not (yet) a separation loss
     [[nodiscard]] bool IsInProximity(const SquawkCode& squawk) const;
+    // Short-term conflict alert: flying on as cleared, it loses separation within
+    // kStcaLookaheadSec (game seconds), though it hasn't yet
+    [[nodiscard]] bool IsStca(const SquawkCode& squawk) const;
+    static constexpr float kStcaLookaheadSec = 120.f;
+    // On final closer than wake turbulence allows behind the aircraft ahead: {now, needed}
+    struct WakeGap
+    {
+        float nm;
+        float neededNM;
+    };
+    [[nodiscard]] std::optional<WakeGap> WakeInfringement(const SquawkCode& squawk) const;
     [[nodiscard]] bool HasConflict() const;
     [[nodiscard]] const GameSession& GetSession() const;
     [[nodiscard]] Rect GetSector() const;
@@ -176,10 +188,17 @@ class Simulation
     ConflictDetector mProximityDetector{kProximityMinima};
     std::set<SquawkCode> mConflicting;
     std::set<SquawkCode> mProximate;
+    // Pairs STCA has warned of, and the game time each was last predicted: one warning
+    // per encounter, not one each time a pair flickers in and out of the prediction
+    std::map<std::pair<SquawkCode, SquawkCode>, float> mStcaPairs;
+    std::set<SquawkCode> mStca;
+    std::map<SquawkCode, WakeGap> mWake;  // followers too close on final
     GameSession mSession;
     std::vector<GameEvent> mEvents;
 
     void UpdateSeparation();
+    void UpdateStca();
+    void UpdateWake();
     void RemoveLandedAndExited();
     // Score an aircraft leaving the sector (flew out or handed off) and report it
     void ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft);

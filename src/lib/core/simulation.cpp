@@ -127,6 +127,9 @@ void Simulation::Reset()
     mAircraft.clear();
     mConflicting.clear();
     mProximate.clear();
+    mStcaPairs.clear();
+    mStca.clear();
+    mWake.clear();
     mSession.Reset();
     mEvents.clear();
     SetWind(Wind{});
@@ -148,6 +151,12 @@ void Simulation::Update(float dt)
     {
         aircraft.SetWind(WindAt(mWind, static_cast<float>(aircraft.GetFlightLevel())));
         aircraft.Update(simDt);
+        if (const auto warning = aircraft.TakeApproachWarning())
+            mEvents.push_back({GameEvent::Kind::SafetyWarning,
+                               {squawk},
+                               aircraft.GetPosition(),
+                               0,
+                               DisplayName(squawk, aircraft) + " " + *warning});
         if (const auto reason = aircraft.TakeGoAround())
         {
             mSession.RegisterGoAround();
@@ -202,6 +211,120 @@ void Simulation::UpdateSeparation()
         mProximate.insert(pair.a);
         mProximate.insert(pair.b);
     }
+    UpdateStca();
+    UpdateWake();
+}
+
+namespace
+{
+// Both on the same runway's localiser: the wake check spaces them, not STCA
+bool SameFinal(const Aircraft& a, const Aircraft& b)
+{
+    const auto& ia = a.GetILSTarget();
+    const auto& ib = b.GetILSTarget();
+    return a.IsOnLocaliser() && b.IsOnLocaliser() && ia && ib && ia->thresholdX == ib->thresholdX &&
+           ia->thresholdY == ib->thresholdY;
+}
+}  // namespace
+
+void Simulation::UpdateStca()
+{
+    // Fly copies on as cleared (headings, routes, holds, approaches), a step at a time,
+    // and look for the first loss of separation that isn't one already
+    static constexpr float kStepSec = 5.f;
+    const SeparationMinima& minima = mConflictDetector.GetMinima();
+    std::vector<std::pair<SquawkCode, Aircraft>> ahead(mAircraft.begin(), mAircraft.end());
+    std::set<std::pair<SquawkCode, SquawkCode>> pairs;
+    for (float t = kStepSec; t <= kStcaLookaheadSec; t += kStepSec)
+    {
+        for (auto& [squawk, ac] : ahead)
+            if (!ac.IsLanded()) ac.Update(kStepSec);
+        for (std::size_t i = 0; i < ahead.size(); ++i)
+            for (std::size_t j = i + 1; j < ahead.size(); ++j)
+            {
+                const auto& [sa, a] = ahead[i];
+                const auto& [sb, b] = ahead[j];
+                if (a.IsLanded() || b.IsLanded() || SameFinal(a, b) || IsInConflict(sa) ||
+                    IsInConflict(sb))
+                    continue;
+                const auto fla = static_cast<float>(a.GetFlightLevel());
+                const auto flb = static_cast<float>(b.GetFlightLevel());
+                if (Distance(a.GetPosition(), b.GetPosition()) < minima.horizontal &&
+                    std::fabs(fla - flb) < static_cast<float>(minima.vertical))
+                    pairs.insert({sa, sb});
+            }
+    }
+    static constexpr float kEncounterSec = 60.f;
+    const float now = mSession.simSeconds;
+    for (auto it = mStcaPairs.begin(); it != mStcaPairs.end();)
+        it = now - it->second > kEncounterSec ? mStcaPairs.erase(it) : std::next(it);
+    mStca.clear();
+    for (const auto& pair : pairs)
+    {
+        mStca.insert(pair.first);
+        mStca.insert(pair.second);
+        const bool known = mStcaPairs.count(pair) > 0;
+        mStcaPairs[pair] = now;
+        if (known) continue;
+        const Aircraft& a = mAircraft.at(pair.first);
+        const Aircraft& b = mAircraft.at(pair.second);
+        mEvents.push_back({GameEvent::Kind::SafetyWarning,
+                           {pair.first, pair.second},
+                           (a.GetPosition() + b.GetPosition()) * 0.5f,
+                           0,
+                           "STCA: " + DisplayName(pair.first, a) + " / " +
+                               DisplayName(pair.second, b) + " will lose separation"});
+    }
+}
+
+void Simulation::UpdateWake()
+{
+    // Arrivals on each localiser, nearest the threshold first: each follower must be
+    // its wake spacing behind the one ahead
+    std::map<std::pair<float, float>, std::vector<std::pair<float, SquawkCode>>> finals;
+    for (const auto& [squawk, ac] : mAircraft)
+    {
+        if (!ac.IsOnLocaliser() || !ac.GetILSTarget()) continue;
+        const auto& ils = *ac.GetILSTarget();
+        finals[{ils.thresholdX, ils.thresholdY}].push_back(
+            {Distance(ac.GetPosition(), {ils.thresholdX, ils.thresholdY}), squawk});
+    }
+    std::map<SquawkCode, WakeGap> wake;
+    for (auto& [threshold, queue] : finals)
+    {
+        std::sort(queue.begin(), queue.end());
+        for (std::size_t i = 1; i < queue.size(); ++i)
+        {
+            const Aircraft& leader = mAircraft.at(queue[i - 1].second);
+            const Aircraft& follower = mAircraft.at(queue[i].second);
+            const float needed =
+                WakeSpacingNM(leader.GetPerf().wtcLabel, follower.GetPerf().wtcLabel);
+            const float gap = Distance(leader.GetPosition(), follower.GetPosition());
+            if (gap >= needed) continue;
+            const SquawkCode& squawk = queue[i].second;
+            wake[squawk] = {gap, needed};
+            if (mWake.count(squawk)) continue;
+            char text[160];
+            std::snprintf(text, sizeof text, "Wake: %s is %.1f NM behind %s (%s), needs %.0f NM",
+                          DisplayName(squawk, follower).c_str(), gap,
+                          DisplayName(queue[i - 1].second, leader).c_str(),
+                          leader.GetPerf().icaoCode, needed);
+            mEvents.push_back(
+                {GameEvent::Kind::SafetyWarning, {squawk}, follower.GetPosition(), 0, text});
+        }
+    }
+    mWake = std::move(wake);
+}
+
+bool Simulation::IsStca(const SquawkCode& squawk) const
+{
+    return mStca.count(squawk) > 0 && !IsInConflict(squawk);
+}
+
+std::optional<Simulation::WakeGap> Simulation::WakeInfringement(const SquawkCode& squawk) const
+{
+    const auto it = mWake.find(squawk);
+    return it == mWake.end() ? std::nullopt : std::optional(it->second);
 }
 
 void Simulation::RemoveLandedAndExited()

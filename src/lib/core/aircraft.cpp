@@ -602,6 +602,16 @@ void Aircraft::Capture()
     mHold.reset();
     mOwnNav = false;
     mApproachMode = ApproachMode::Intercepting;
+    // Joining rules: an intercept of at most 30°, from at or below the glideslope
+    static constexpr float kMaxInterceptDeg = 30.f;
+    static constexpr float kAboveGlideslopeFL = 2.f;  // a little slack
+    const CourseOffset off = OffsetFromCourse(mState.position, *mILSTarget);
+    const float angle = HeadingDiff(GetTrack(), mILSTarget->localiserHeadingDeg);
+    if (angle > kMaxInterceptDeg + 1.f)
+        mApproachWarning = "joined the localiser at " + std::to_string(std::lround(angle)) +
+                           " degrees, more than 30";
+    else if (mState.flightLevel > off.distToGo * mILSTarget->glideslopeFLPerNM + kAboveGlideslopeFL)
+        mApproachWarning = "joined above the glideslope";
     // Reduce to approach speed for this aircraft type
     SetTargetSpeed(GetPerf().approachSpeedKt);
 }
@@ -653,6 +663,11 @@ std::optional<float> Aircraft::GlideslopeFL() const
 {
     if (!mILSTarget) return std::nullopt;
     return OffsetFromCourse(mState.position, *mILSTarget).distToGo * mILSTarget->glideslopeFLPerNM;
+}
+
+std::optional<std::string> Aircraft::TakeApproachWarning()
+{
+    return std::exchange(mApproachWarning, std::nullopt);
 }
 
 std::optional<std::string> Aircraft::TakeGoAround()

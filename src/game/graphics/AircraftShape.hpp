@@ -22,6 +22,7 @@ class AircraftShape : public sf::Drawable
         bool expanded = false;  // full block, as when selected (under the mouse)
         bool pending = false;   // not accepted yet: another sector's
         bool transferred = false;  // sent on to tower or centre: drawn dim
+        std::string alert;         // safety net tag over the block: "CNF", "STCA", "WAKE 3.1/5"
     };
 
     // What the scope shows for any target: a simulated aircraft or a real one
