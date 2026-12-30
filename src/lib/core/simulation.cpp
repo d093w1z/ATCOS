@@ -127,6 +127,8 @@ void Simulation::Reset()
     mAircraft.clear();
     mConflicting.clear();
     mProximate.clear();
+    mStcaPairs.clear();
+    mStca.clear();
     mSession.Reset();
     mEvents.clear();
     SetWind(Wind{});
@@ -208,11 +210,76 @@ void Simulation::UpdateSeparation()
         mProximate.insert(pair.a);
         mProximate.insert(pair.b);
     }
+    UpdateStca();
+}
+
+namespace
+{
+// Both on the same runway's localiser: the wake check spaces them, not STCA
+bool SameFinal(const Aircraft& a, const Aircraft& b)
+{
+    const auto& ia = a.GetILSTarget();
+    const auto& ib = b.GetILSTarget();
+    return a.IsOnLocaliser() && b.IsOnLocaliser() && ia && ib && ia->thresholdX == ib->thresholdX &&
+           ia->thresholdY == ib->thresholdY;
+}
+}  // namespace
+
+void Simulation::UpdateStca()
+{
+    // Fly copies on as cleared (headings, routes, holds, approaches), a step at a time,
+    // and look for the first loss of separation that isn't one already
+    static constexpr float kStepSec = 5.f;
+    const SeparationMinima& minima = mConflictDetector.GetMinima();
+    std::vector<std::pair<SquawkCode, Aircraft>> ahead(mAircraft.begin(), mAircraft.end());
+    std::set<std::pair<SquawkCode, SquawkCode>> pairs;
+    for (float t = kStepSec; t <= kStcaLookaheadSec; t += kStepSec)
+    {
+        for (auto& [squawk, ac] : ahead)
+            if (!ac.IsLanded()) ac.Update(kStepSec);
+        for (std::size_t i = 0; i < ahead.size(); ++i)
+            for (std::size_t j = i + 1; j < ahead.size(); ++j)
+            {
+                const auto& [sa, a] = ahead[i];
+                const auto& [sb, b] = ahead[j];
+                if (a.IsLanded() || b.IsLanded() || SameFinal(a, b) || IsInConflict(sa) ||
+                    IsInConflict(sb))
+                    continue;
+                const auto fla = static_cast<float>(a.GetFlightLevel());
+                const auto flb = static_cast<float>(b.GetFlightLevel());
+                if (Distance(a.GetPosition(), b.GetPosition()) < minima.horizontal &&
+                    std::fabs(fla - flb) < static_cast<float>(minima.vertical))
+                    pairs.insert({sa, sb});
+            }
+    }
+    static constexpr float kEncounterSec = 60.f;
+    const float now = mSession.simSeconds;
+    for (auto it = mStcaPairs.begin(); it != mStcaPairs.end();)
+        it = now - it->second > kEncounterSec ? mStcaPairs.erase(it) : std::next(it);
+    mStca.clear();
+    for (const auto& pair : pairs)
+    {
+        mStca.insert(pair.first);
+        mStca.insert(pair.second);
+        const bool known = mStcaPairs.count(pair) > 0;
+        mStcaPairs[pair] = now;
+        if (known) continue;
+        const Aircraft& a = mAircraft.at(pair.first);
+        const Aircraft& b = mAircraft.at(pair.second);
+        mEvents.push_back({GameEvent::Kind::SafetyWarning,
+                           {pair.first, pair.second},
+                           (a.GetPosition() + b.GetPosition()) * 0.5f,
+                           0,
+                           "STCA: " + DisplayName(pair.first, a) + " / " +
+                               DisplayName(pair.second, b) + " will lose separation"});
+    }
 }
 
 
-
-
+bool Simulation::IsStca(const SquawkCode& squawk) const
+{
+    return mStca.count(squawk) > 0 && !IsInConflict(squawk);
+}
 
 
 void Simulation::RemoveLandedAndExited()

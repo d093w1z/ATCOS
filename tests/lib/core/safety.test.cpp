@@ -50,6 +50,40 @@ TEST(Wake, SpacingByCategory)
     EXPECT_EQ(WakeSpacingNM("L", "H"), 3.f);
 }
 
+TEST(Stca, WarnsBeforeSeparationIsLost)
+{
+    Simulation sim = Calm();
+    // Head on, 16 NM apart at the same level: 2 minutes to the 3 NM minimum at 480 kt
+    // closing (TAS at FL100)
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(AircraftType::A320, {-8.f, 20.f}, 90.f, 100U, 200.f));
+    sim.AddAircraft(SquawkCode("2000"), MakeAc(AircraftType::A320, {8.f, 20.f}, 270.f, 100U, 200.f));
+    sim.Update(0.01f);
+    EXPECT_TRUE(sim.IsStca(SquawkCode("1000")));
+    EXPECT_TRUE(sim.IsStca(SquawkCode("2000")));
+    EXPECT_FALSE(sim.IsInConflict(SquawkCode("1000")));
+    auto warnings = Warnings(sim);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_EQ(warnings[0].text, "STCA: 1000 / 2000 will lose separation");
+    sim.Update(0.01f);
+    EXPECT_TRUE(Warnings(sim).empty());  // once per encounter
+
+    // A climb out of the way clears it
+    sim.Execute("2000 FL 140");
+    sim.Update(0.01f);
+    EXPECT_FALSE(sim.IsStca(SquawkCode("1000")));
+}
+
+TEST(Stca, QuietForTrafficThatStaysApart)
+{
+    Simulation sim = Calm();
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(AircraftType::A320, {-8.f, 20.f}, 90.f, 100U, 200.f));
+    sim.AddAircraft(SquawkCode("2000"), MakeAc(AircraftType::A320, {8.f, 20.f}, 270.f, 120U, 200.f));
+    sim.AddAircraft(SquawkCode("3000"), MakeAc(AircraftType::A320, {8.f, -20.f}, 90.f, 100U, 200.f));
+    sim.Update(0.01f);
+    for (const char* s : {"1000", "2000", "3000"}) EXPECT_FALSE(sim.IsStca(SquawkCode(s)));
+    EXPECT_TRUE(Warnings(sim).empty());
+}
+
 TEST(Intercept, WarnsOfAWideIntercept)
 {
     Simulation sim = Calm();
