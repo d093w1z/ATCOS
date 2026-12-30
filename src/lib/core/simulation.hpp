@@ -66,6 +66,11 @@ class Simulation
     static constexpr SeparationMinima kProximityMinima{4.5f, 15U};
     // Default sector: 40 x 33 NM around the aerodrome
     static constexpr Rect kDefaultSector{-20.f, 20.f, -16.7f, 16.7f};
+    // The sector reaches at least this far from the aerodrome each way, so the approach
+    // (IF 10 NM out, base 5 NM to the side, holds beyond them) fits in it
+    static constexpr float kMinSectorHalfNM = 14.f;
+    // `sector` grown where needed to that minimum (a small window gives a small one)
+    [[nodiscard]] static Rect AtLeastMinimum(Rect sector);
     // Simulated seconds per wall-clock second for aircraft movement. Approach control is
     // slow in real time; 15x keeps the arcade pace. Session timers stay in wall time.
     static constexpr float kDefaultTimeScale = 15.f;

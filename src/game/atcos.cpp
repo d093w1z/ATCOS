@@ -226,6 +226,12 @@ ATCOSApp::ATCOSApp(const std::string& exe, const std::vector<std::string>& args)
     mWindow.setMinimumSize(kMinWindowSize);
     if (settings.Window.PositionX && settings.Window.PositionY)
         mWindow.setPosition({*settings.Window.PositionX, *settings.Window.PositionY});
+    else  // centred: not every window manager places a new window there by itself
+    {
+        const sf::Vector2i screen(sf::VideoMode::getDesktopMode().size);
+        const sf::Vector2i window(mWindow.getSize());
+        mWindow.setPosition((screen - window) / 2);
+    }
     SetUiScale(static_cast<float>(settings.Window.Height));
     mRenderEngine = std::make_shared<RenderEngine>();
 
