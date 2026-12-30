@@ -84,6 +84,36 @@ TEST(Stca, QuietForTrafficThatStaysApart)
     EXPECT_TRUE(Warnings(sim).empty());
 }
 
+TEST(Wake, TooCloseBehindAHeavyOnFinal)
+{
+    Simulation sim = Calm();
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(AircraftType::B777, {6.8f, 0.f}, 270.f, 18U, 150.f));
+    sim.AddAircraft(SquawkCode("2000"), MakeAc(AircraftType::A320, {9.8f, 0.f}, 270.f, 28U, 150.f));
+    ASSERT_TRUE(sim.Execute("1000 ILS 27").ok);
+    ASSERT_TRUE(sim.Execute("2000 ILS 27").ok);
+    sim.Update(0.01f);
+    const auto gap = sim.WakeInfringement(SquawkCode("2000"));
+    ASSERT_TRUE(gap);
+    EXPECT_NEAR(gap->nm, 3.f, 0.1f);
+    EXPECT_EQ(gap->neededNM, 5.f);
+    EXPECT_FALSE(sim.WakeInfringement(SquawkCode("1000")));
+    EXPECT_FALSE(sim.IsStca(SquawkCode("2000")));  // the wake check spaces them
+    const auto warnings = Warnings(sim);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_EQ(warnings[0].text, "Wake: 2000 is 3.0 NM behind 1000 (B777), needs 5 NM");
+}
+
+TEST(Wake, FarEnoughBehindIsFine)
+{
+    Simulation sim = Calm();
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(AircraftType::B777, {6.8f, 0.f}, 270.f, 18U, 150.f));
+    sim.AddAircraft(SquawkCode("2000"), MakeAc(AircraftType::A320, {12.8f, 0.f}, 270.f, 38U, 150.f));
+    sim.Execute("1000 ILS 27");
+    sim.Execute("2000 ILS 27");
+    sim.Update(0.01f);
+    EXPECT_FALSE(sim.WakeInfringement(SquawkCode("2000")));
+}
+
 TEST(Intercept, WarnsOfAWideIntercept)
 {
     Simulation sim = Calm();

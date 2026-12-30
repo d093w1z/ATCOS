@@ -135,6 +135,13 @@ class Simulation
     // kStcaLookaheadSec (game seconds), though it hasn't yet
     [[nodiscard]] bool IsStca(const SquawkCode& squawk) const;
     static constexpr float kStcaLookaheadSec = 120.f;
+    // On final closer than wake turbulence allows behind the aircraft ahead: {now, needed}
+    struct WakeGap
+    {
+        float nm;
+        float neededNM;
+    };
+    [[nodiscard]] std::optional<WakeGap> WakeInfringement(const SquawkCode& squawk) const;
     [[nodiscard]] bool HasConflict() const;
     [[nodiscard]] const GameSession& GetSession() const;
     [[nodiscard]] Rect GetSector() const;
@@ -185,11 +192,13 @@ class Simulation
     // per encounter, not one each time a pair flickers in and out of the prediction
     std::map<std::pair<SquawkCode, SquawkCode>, float> mStcaPairs;
     std::set<SquawkCode> mStca;
+    std::map<SquawkCode, WakeGap> mWake;  // followers too close on final
     GameSession mSession;
     std::vector<GameEvent> mEvents;
 
     void UpdateSeparation();
     void UpdateStca();
+    void UpdateWake();
     void RemoveLandedAndExited();
     // Score an aircraft leaving the sector (flew out or handed off) and report it
     void ScoreExit(const SquawkCode& squawk, const Aircraft& aircraft);

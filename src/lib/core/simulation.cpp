@@ -129,6 +129,7 @@ void Simulation::Reset()
     mProximate.clear();
     mStcaPairs.clear();
     mStca.clear();
+    mWake.clear();
     mSession.Reset();
     mEvents.clear();
     SetWind(Wind{});
@@ -211,6 +212,7 @@ void Simulation::UpdateSeparation()
         mProximate.insert(pair.b);
     }
     UpdateStca();
+    UpdateWake();
 }
 
 namespace
@@ -275,12 +277,55 @@ void Simulation::UpdateStca()
     }
 }
 
+void Simulation::UpdateWake()
+{
+    // Arrivals on each localiser, nearest the threshold first: each follower must be
+    // its wake spacing behind the one ahead
+    std::map<std::pair<float, float>, std::vector<std::pair<float, SquawkCode>>> finals;
+    for (const auto& [squawk, ac] : mAircraft)
+    {
+        if (!ac.IsOnLocaliser() || !ac.GetILSTarget()) continue;
+        const auto& ils = *ac.GetILSTarget();
+        finals[{ils.thresholdX, ils.thresholdY}].push_back(
+            {Distance(ac.GetPosition(), {ils.thresholdX, ils.thresholdY}), squawk});
+    }
+    std::map<SquawkCode, WakeGap> wake;
+    for (auto& [threshold, queue] : finals)
+    {
+        std::sort(queue.begin(), queue.end());
+        for (std::size_t i = 1; i < queue.size(); ++i)
+        {
+            const Aircraft& leader = mAircraft.at(queue[i - 1].second);
+            const Aircraft& follower = mAircraft.at(queue[i].second);
+            const float needed =
+                WakeSpacingNM(leader.GetPerf().wtcLabel, follower.GetPerf().wtcLabel);
+            const float gap = Distance(leader.GetPosition(), follower.GetPosition());
+            if (gap >= needed) continue;
+            const SquawkCode& squawk = queue[i].second;
+            wake[squawk] = {gap, needed};
+            if (mWake.count(squawk)) continue;
+            char text[160];
+            std::snprintf(text, sizeof text, "Wake: %s is %.1f NM behind %s (%s), needs %.0f NM",
+                          DisplayName(squawk, follower).c_str(), gap,
+                          DisplayName(queue[i - 1].second, leader).c_str(),
+                          leader.GetPerf().icaoCode, needed);
+            mEvents.push_back(
+                {GameEvent::Kind::SafetyWarning, {squawk}, follower.GetPosition(), 0, text});
+        }
+    }
+    mWake = std::move(wake);
+}
 
 bool Simulation::IsStca(const SquawkCode& squawk) const
 {
     return mStca.count(squawk) > 0 && !IsInConflict(squawk);
 }
 
+std::optional<Simulation::WakeGap> Simulation::WakeInfringement(const SquawkCode& squawk) const
+{
+    const auto it = mWake.find(squawk);
+    return it == mWake.end() ? std::nullopt : std::optional(it->second);
+}
 
 void Simulation::RemoveLandedAndExited()
 {
