@@ -80,7 +80,8 @@ mouse or typed ATC commands while keeping everyone separated.
 - **Wind.** Shown in the sidebar and as an arrow at the top left of the scope. The
   runway in use is the one facing it. Every 20–40 game minutes it shifts, with a warning
   3 game minutes ahead that says whether the runway will change. After a change, ILS
-  clearances are only accepted for the new runway.
+  clearances are only accepted for the new runway, and arrivals holding at the old
+  runway's fixes leave the hold and fly on to the new one.
 - **Summary.** Pausing shows how the game is going, and game over how it went:
   landings, exits, go-arounds, hand-offs made and missed, incidents, and the average
   time a flight spent in the sector.

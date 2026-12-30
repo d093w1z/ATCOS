@@ -909,3 +909,31 @@ TEST(Simulation, ARunwayChangeRoutesArrivalsToTheNewRunway)
     EXPECT_EQ(a.GetRoute()[1].fix, "ALPAR");
     EXPECT_EQ(a.GetRoute().back().fix, "IF09");
 }
+
+TEST(Simulation, ARunwayChangeTakesArrivalsOutOfTheOldRunwaysHold)
+{
+    Simulation sim(kSector, 1);
+    sim.SetAutoSpawn(false);
+    sim.SetWind({270.f, 0.f});
+    sim.AddAircraft(SquawkCode("1234"), RoutedArrival(sim));
+    Advance(sim, 20.f * 60.f / 15.f);  // left alone: it holds at IF27
+    ASSERT_TRUE(sim.Find(SquawkCode("1234"))->IsHolding());
+    ASSERT_EQ(sim.Find(SquawkCode("1234"))->GetHold()->fix, "IF27");
+
+    // A hold the controller gave at a fix that stays (a gate) is kept
+    Aircraft held = RoutedArrival(sim);
+    const Waypoint* alpha = sim.GetAirspace().FindFix("ALPHA");
+    held.EnterHold({"ALPHA", {alpha->x, alpha->y}, 135.f, true, 60.f});
+    sim.AddAircraft(SquawkCode("2345"), held);
+
+    sim.SetWind({90.f, 10.f});  // landing 09 now
+    const Aircraft& a = *sim.Find(SquawkCode("1234"));
+    EXPECT_FALSE(a.IsHolding());
+    EXPECT_TRUE(a.IsOwnNav());
+    EXPECT_EQ(a.GetRoute().back().fix, "IF09");
+    EXPECT_EQ(sim.Find(SquawkCode("2345"))->GetHold()->fix, "ALPHA");
+
+    Advance(sim, 20.f * 60.f / 15.f);
+    EXPECT_TRUE(a.IsHolding());
+    EXPECT_EQ(a.GetHold()->fix, "IF09");
+}
