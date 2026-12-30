@@ -71,6 +71,10 @@ class Simulation
     static constexpr float kMinSectorHalfNM = 14.f;
     // `sector` grown where needed to that minimum (a small window gives a small one)
     [[nodiscard]] static Rect AtLeastMinimum(Rect sector);
+    // Flies `aircraft` on as cleared for `seconds` of game time, in the steps and the
+    // wind (for its level) the game flies it in: the predicted path and STCA look ahead
+    // with it
+    void FlyAhead(Aircraft& aircraft, float seconds) const;
     // Simulated seconds per wall-clock second for aircraft movement. Approach control is
     // slow in real time; 15x keeps the arcade pace. Session timers stay in wall time.
     static constexpr float kDefaultTimeScale = 15.f;

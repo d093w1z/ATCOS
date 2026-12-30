@@ -843,8 +843,8 @@ void RadarControl::DrawRoute(const Aircraft& aircraft)
 
 void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
 {
-    // Fly a copy of the aircraft 20 simulated minutes ahead in 15 s steps, with the same
-    // flight model and autopilot (direct-to, ILS) as the real one. Ticks mark each minute,
+    // Fly a copy of the aircraft 20 simulated minutes ahead, as the game will (flight
+    // model, autopilot, wind for its level), drawn in 15 s pieces. Ticks mark each minute,
     // long ticks every five.
     static constexpr float kStepSec = 15.f;
     static constexpr int kSteps = 80;
@@ -856,7 +856,7 @@ void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
 
     for (int i = 1; i <= kSteps; ++i)
     {
-        ghost.Update(kStepSec);
+        mSim.FlyAhead(ghost, kStepSec);
         const sf::Vector2f p = mTransform.ToScreen(ghost.GetPosition());
         const float t = static_cast<float>(i) / kSteps;
         const auto alpha = static_cast<uint8_t>(130.f * (1.f - t));
@@ -868,12 +868,14 @@ void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
             const sf::Color tickCol =
                 theme::Alpha(theme::kSelected, major ? alpha : static_cast<uint8_t>(alpha * 2 / 3));
             // Perpendicular to the track, in screen space (y down)
-            const Vec2 dir = HeadingVector(ghost.GetHeading() + 90.f);
+            const Vec2 dir = HeadingVector(ghost.GetTrack() + 90.f);
             const sf::Vector2f perp{dir.x * tickLen, -dir.y * tickLen};
             mPredictivePath->append({p + perp, tickCol});
             mPredictivePath->append({p - perp, tickCol});
         }
-        const sf::Color dashCol = theme::Alpha(theme::kSelected, static_cast<uint8_t>(alpha / 3));
+        // Visible against the scope (it was all but hidden), fading out with time
+        const sf::Color dashCol =
+            theme::Alpha(theme::kSelected, static_cast<uint8_t>(40.f + alpha * 0.6f));
         mPredictivePath->append({prev, dashCol});
         mPredictivePath->append({p, dashCol});
         prev = p;
