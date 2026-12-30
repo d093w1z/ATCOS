@@ -792,6 +792,13 @@ TEST(Simulation, ClearedForTheIlsFromTheHold)
     EXPECT_EQ(sim.GetSession().strikes, 0);
 }
 
+TEST(Simulation, NoMoreThan250KtBelowFL100)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 10.f, 90.f, 80U, 220.f));
+    EXPECT_EQ(sim.Execute("1234 SPD 280").text, "1234, increase speed 250 kt (max)");
+}
+
 TEST(Simulation, AssignedLevelHoldsOverTheRoute)
 {
     Simulation sim(kSector, 1);

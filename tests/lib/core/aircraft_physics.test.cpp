@@ -181,6 +181,15 @@ TEST(AircraftPhysics, FliesFasterThanItsIndicatedSpeedHighUp)
     EXPECT_NEAR(a.GetPosition().y, 5.f, 0.02f);
 }
 
+TEST(AircraftPhysics, NoFasterThan250KtBelowFL100)
+{
+    auto a = MakeAc(0.f, 0.f, 0.f, 280.f, 120U);
+    a.SetTargetFlightLevel(80U);
+    Fly(a, 120.f);
+    EXPECT_LE(a.GetTargetSpeed(), 250.f);
+    EXPECT_LT(a.GetSpeed(), 280.f);
+}
+
 TEST(AircraftPhysics, DriftsWithTheWindOnAHeading)
 {
     auto a = MakeAc(0.f, 0.f, 0.f, 180.f, 0U);

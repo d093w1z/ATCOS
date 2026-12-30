@@ -109,6 +109,9 @@ bool SquawkCode::operator<(const SquawkCode& other) const
     return GetAsInt() < other.GetAsInt();
 }
 
+// Below FL100 aircraft fly at most 250 kt
+static constexpr float kLowLevelMaxKt = 250.f;
+static constexpr float kLowLevelFL = 100.f;
 
 static float step_toward_angle(float current, float target, float maxChange)
 {
@@ -138,6 +141,8 @@ void Aircraft::Update(float dt)
         UpdateILS();
 
     const AircraftPerformance& perf = GetPerf();
+    if (mState.flightLevel < kLowLevelFL && mTargetState.speed > kLowLevelMaxKt)
+        mTargetState.speed = kLowLevelMaxKt;
     SetSpeed(step_toward(GetSpeed(), GetTargetSpeed(), perf.accelKtPerSec * dt));
 
     // Speed-dependent turn rate (bank-angle limited, capped at standard rate)
