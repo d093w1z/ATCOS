@@ -25,7 +25,8 @@ struct ParsedCommand
     SquawkCode target;
     CommandType type;
     float value = 0.f;
-    std::string strValue;  // waypoint name (DCT, HOLD) or runway id (ILS)
+    // Waypoint name (DCT, HOLD), runway id (ILS), or the way to turn ("L"/"R", TL/TR)
+    std::string strValue;
 };
 
 struct ParseResult
@@ -46,8 +47,16 @@ class CommandParser
    public:
     // One instruction: "<squawk> <verb> [argument]"
     [[nodiscard]] static ParseResult Parse(std::string_view input);
-    // One or more: "<squawk> <verb> [argument] <verb> [argument] ..."
+    // One or more: "<squawk> <verb> [argument] <verb> [argument] ...". The verbs can also
+    // be said as a controller would: "DESCEND 4000 TURN LEFT HEADING 250", see Phraseology
     [[nodiscard]] static ParseAllResult ParseAll(std::string_view input);
+    // Radio phrases to verbs: "DESCEND [AND MAINTAIN] [TO] 4000" -> FL 40, "TURN LEFT
+    // [HEADING] 250" -> TL 250, "REDUCE [SPEED] [TO] 180 [KT]" -> SPD 180, "[PROCEED]
+    // DIRECT [TO] X" -> DCT X, "HOLD AT X" -> HOLD X, "CLEARED [FOR THE] ILS [APPROACH]
+    // [RUNWAY] 27" -> ILS 27, "CONTACT TOWER" -> TWR, "CONTACT CENTRE" -> HND, "RADAR
+    // CONTACT" -> ACC, "RESUME OWN NAVIGATION" -> RES. Other words pass through.
+    [[nodiscard]] static std::vector<std::string> Phraseology(
+        const std::vector<std::string>& words);
 
    private:
     static std::optional<CommandType> ParseVerb(const std::string& upperToken);
