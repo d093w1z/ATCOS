@@ -977,8 +977,9 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             mSwallowRestartChar = true;
             return;
         }
-        // Escape steps back: help, then (below) the command line and the selection, then
-        // pause; Escape on the pause or game-over screen goes to the menu
+        // Escape closes help or the settings, then (below) drops what is typed or set up,
+        // else pauses and resumes. Leaving the game is MENU, LEAVE GAME (or Escape once it
+        // is over).
         if (kp->code == sf::Keyboard::Key::Escape)
         {
             if (mGameOverlay->IsHelpVisible())
@@ -991,9 +992,14 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
                 mSettingsOpen = false;
                 return;
             }
-            if (IsGameOver() || mPaused)
+            if (IsGameOver())
             {
                 mWantsMenu = true;
+                return;
+            }
+            if (mPaused)
+            {
+                mPaused = false;
                 return;
             }
         }
@@ -1014,17 +1020,13 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         return;
     }
 
-    // Escape with nothing typed drops the pending clearance, then deselects, then pauses
-    // (with text, the command line clears it)
+    // Escape with nothing typed drops the pending clearance, else pauses (with text, the
+    // command line clears it). Clicking empty space deselects.
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
         kp && kp->code == sf::Keyboard::Key::Escape && !mCommandInput->HasText())
     {
         if (mPanel->HasPending())
             mPanel->ClearPending();
-        else if (!mRangeLines.empty())
-            mRangeLines.clear();
-        else if (Selected())
-            Deselect();
         else
             mPaused = true;
         return;

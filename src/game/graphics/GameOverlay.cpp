@@ -44,7 +44,7 @@ std::string BuildHelp(const Airspace& airspace)
     h += "\n";
     h += row("  Mouse wheel", 23, "Zoom");
     h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
-    h += row("  Ctrl+drag", 23, "Range/bearing line (Esc clears)");
+    h += row("  Ctrl+drag", 23, "Range line (right-click: clear)");
     h += row("  Drag a data block", 23, "Move it (Ctrl+arrows: its leader)");
     h += row("  Click a block value", 23, "Type it (the wheel steps it)");
     h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
@@ -82,7 +82,7 @@ std::string BuildHelp(const Airspace& airspace)
     h += "    separation (3nm / 1000ft) lost for 5 s\n";
     h += "  Endless: -5 each. Challenge: 3 = GAME OVER\n";
     h += "  Not transferred (TWR / HND) in time: -1\n\n";
-    h += "  F1: Help (pauses)  F2/Esc: Pause\n";
+    h += "  F1: Help (pauses)  F2/Esc: Pause, resume\n";
     h += "  PgUp/PgDn: Game speed  MENU: Settings";
     return h;
 }
@@ -97,7 +97,7 @@ GameOverlay::GameOverlay()
       mGameOverStats(UiFont()),
       mHelpText(UiFont()),
       mConflictTimerLabel(UiFont()),
-      mPausedText(UiFont(), "PAUSED   F2 resume   Esc menu")
+      mPausedText(UiFont(), "PAUSED   Esc / F2 resume")
 {
 }
 
