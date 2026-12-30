@@ -327,6 +327,28 @@ TEST(Simulation, HandoffNearBoundaryScores)
     EXPECT_EQ(sim.GetSession().score, GameSession::CleanExitPoints);
 }
 
+TEST(Simulation, SaysWhenAHandoffIsDue)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1111"), MakeAc(0.f, 2.f, 0.f, 100U));     // well inside
+    sim.AddAircraft(SquawkCode("2222"), MakeAc(17.3f, 2.f, 90.f, 100U));  // near the edge
+    EXPECT_FALSE(sim.TransferDue(SquawkCode("1111")));
+    EXPECT_EQ(sim.TransferDue(SquawkCode("2222")), "HND");
+    (void) sim.Execute("2222 HND");
+    EXPECT_FALSE(sim.TransferDue(SquawkCode("2222")));  // done
+    EXPECT_FALSE(sim.TransferDue(SquawkCode("7777")));  // no such aircraft
+
+    // An arrival: tower, once it is on the localiser
+    Aircraft arrival = MakeAc(8.f, 0.f, 270.f, 25U, 160.f);
+    FlightPlan plan;
+    plan.kind = FlightPlan::Kind::Arrival;
+    arrival.SetFlightPlan(plan);
+    sim.AddAircraft(SquawkCode("3333"), arrival);
+    EXPECT_FALSE(sim.TransferDue(SquawkCode("3333")));
+    (void) sim.Execute("3333 ILS 27");
+    EXPECT_EQ(sim.TransferDue(SquawkCode("3333")), "TWR");
+}
+
 TEST(Simulation, LeavingWithoutAHandoffCostsAPoint)
 {
     Simulation sim(kSector, 1);

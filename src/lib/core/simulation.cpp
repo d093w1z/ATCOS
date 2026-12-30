@@ -346,6 +346,17 @@ void Simulation::UpdateWake()
     mWake = std::move(wake);
 }
 
+std::optional<std::string> Simulation::TransferDue(const SquawkCode& squawk) const
+{
+    const auto it = mAircraft.find(squawk);
+    if (it == mAircraft.end() || IsTransferred(it->second)) return std::nullopt;
+    const Aircraft& ac = it->second;
+    if (ac.GetFlightPlan().IsArrival())
+        return ac.IsOnLocaliser() ? std::optional<std::string>("TWR") : std::nullopt;
+    if (mSector.EdgeDistance(ac.GetPosition()) <= kHandoffZoneNM) return "HND";
+    return std::nullopt;
+}
+
 bool Simulation::IsStca(const SquawkCode& squawk) const
 {
     return mStca.count(squawk) > 0 && !IsInConflict(squawk);

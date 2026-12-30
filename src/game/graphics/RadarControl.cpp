@@ -691,6 +691,9 @@ void RadarControl::SyncShapes(float dt)
             std::snprintf(text, sizeof text, "WAKE %.1f/%.0f", wake->nm, wake->neededNM);
             alert = text;
         }
+        // Then a hand-off that is due, so it isn't missed (-1)
+        if (const auto due = mSim.TransferDue(squawk); alert.empty() && due)
+            alert = *due == "TWR" ? "TO TOWER" : "HAND OFF";
         shape->Sync(ac,
                     {mSelected == squawk, mSim.IsInConflict(squawk),
                      mSim.IsInProximity(squawk) || mSim.IsStca(squawk) || wake.has_value(), hovered,
