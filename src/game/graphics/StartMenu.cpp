@@ -11,8 +11,9 @@ namespace
 {
 using Item = StartMenu::Item;
 constexpr std::array kItems{
-    Item::Continue,  Item::Play,     Item::PlayAirport, Item::WatchRecording, Item::PlayRecording,
-    Item::WatchLive, Item::PlayLive, Item::GameSpeed,   Item::Mode,           Item::Quit};
+    Item::Continue,       Item::Play,          Item::Tutorial,  Item::PlayAirport,
+    Item::WatchRecording, Item::PlayRecording, Item::WatchLive, Item::PlayLive,
+    Item::GameSpeed,      Item::Mode,          Item::Quit};
 constexpr std::array kSpeeds{1.f, 2.f, 5.f, 10.f, 15.f, 20.f, 30.f};
 constexpr std::size_t kIcaoLength = 4;
 
@@ -23,6 +24,8 @@ const char* Label(Item item)
         case Item::Continue:
             return "Continue";
         case Item::Play: return "Play";
+        case Item::Tutorial:
+            return "Tutorial";
         case Item::PlayAirport: return "Play at airport";
         case Item::WatchRecording: return "Watch recording";
         case Item::PlayRecording: return "Play recording";
@@ -43,6 +46,8 @@ std::string Description(Item item, const std::string& liveCentre)
         case Item::Continue:
             return "The game you left, where you left it";
         case Item::Play: return "Generated traffic at the built-in airport";
+        case Item::Tutorial:
+            return "Land your first arrival, one step at a time";
         case Item::PlayAirport: return "A real airport's runways, gates from its navaids";
         case Item::WatchRecording: return "Real traffic, recorded, replayed in a loop";
         case Item::PlayRecording: return "A game with the recorded aircraft";
@@ -166,6 +171,8 @@ std::string StartMenu::Value(Item item) const
             return mOptions.savedGame.value_or("no saved game");
         case Item::Play:
             return "ATCOS aerodrome";
+        case Item::Tutorial:
+            return "about 2 minutes";
         case Item::PlayAirport:
         {
             v = mState.Airport;

@@ -18,6 +18,7 @@ class StartMenu : public sf::Drawable
     {
         Continue,
         Play,
+        Tutorial,
         PlayAirport,
         WatchRecording,
         PlayRecording,
