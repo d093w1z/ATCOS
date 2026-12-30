@@ -419,6 +419,20 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
             return {true, "resume own navigation, direct " + ac.NextFix()->fix};
         }
 
+        case CommandType::Hold:
+        {
+            const Waypoint* wp = mAirspace.FindFix(cmd.strValue);
+            if (!wp) return {false, "Unknown fix '" + cmd.strValue + "'"};
+            const float inbound = mAirspace.HoldInboundDeg(*wp, ac.GetPosition());
+            ac.EnterHold({wp->name,
+                          {wp->x, wp->y},
+                          inbound,
+                          true,
+                          HoldLegSec(static_cast<float>(ac.GetFlightLevel()))});
+            return {true,
+                    "hold at " + wp->name + ", inbound " + HeadingName(inbound) + ", right turns"};
+        }
+
         case CommandType::Handoff: {
             if (ac.GetFlightPlan().IsArrival())
                 return {false, "Unable HND: " + sqwk + " is an arrival, clear it for the ILS"};
