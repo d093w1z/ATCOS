@@ -8,7 +8,7 @@ onto the ILS and landed; departures and overflights must leave over their exit f
 their assigned level. You control them with the
 mouse or typed ATC commands while keeping everyone separated.
 
-![Playing recorded Heathrow traffic: BAW813C is cleared for the ILS and starts down the glideslope](docs/demo.gif)
+![Playing recorded Heathrow traffic: typed as said, SHT9C descends to 7000 ft to clear an STCA alert, and IBE07HH is turned onto the 27L localiser](docs/demo.gif)
 
 ## Features
 
