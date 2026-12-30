@@ -29,25 +29,36 @@ mouse or typed ATC commands while keeping everyone separated.
   start menu carries on where you were (games with real traffic aren't saved).
 - **Flight plans.** Every aircraft is an arrival (`ARR` in its data block), an
   overflight or a departure with an exit clearance (`BRA`, or `BRA120` in the full
-  block = leave over BRAVO at FL120).
+  block = leave over BRAVO at FL120). Overflights enter at a different level than their
+  exit level. Departures take off from the runway in use, climb straight ahead to 5000 ft
+  and wait for a climb and a `DCT` to their gate, so every aircraft needs work from the
+  controller. Generated aircraft fly for made-up airlines (`NRV412`); real traffic keeps
+  its real callsigns. Each has an origin and a destination: real airports 80-500 NM away
+  (at the built-in aerodrome, a fixed set), on the side it comes in from or leaves by.
+- **Hand-offs.** A new flight is still the last sector's (or, for a departure, tower's):
+  its data block is white and its strip says `NEW`. `ACC` (or the first instruction you
+  give it) accepts it, and it turns green. When you're done with it, transfer it: an
+  arrival to tower with `TWR` once it is on the localiser, an overflight or departure to
+  centre with `HND` near the boundary. Transferred flights turn grey and take no more
+  instructions; one that lands or leaves still on your frequency scores a point less.
+- **Strips.** With nothing selected, the sidebar shows a strip for each flight that is
+  yours or coming: callsign, type, origin-destination, and its entry gate or exit fix and
+  level. Click one to select it.
 - **Routes.** Arrivals come in over a gate and fly an arrival route on their own: the
   gate, an initial approach fix inside it (`BRAAR`), downwind and base fixes when the
   runway needs them (`DN27`, `BN27`), and the intermediate fix 10 NM out on the
   centreline (`IF27`). They descend for each fix's level (at or below 8000 ft at the IAF,
   3000 ft at the IF) and slow for its speed, and hold over the IF, their clearance
   limit, until cleared for the ILS. A heading takes an aircraft off its route, `DCT` to
-  a fix on it skips ahead, and `RES` puts it back on.
+  a fix on it skips ahead, and `RES` puts it back on. A level or speed you give stands
+  over the route's. The procedures are generated from the runway in use (real ones
+  aren't in the open data), and change with it.
 - **Holding.** `HOLD <fix>` (or HOLD AT in the panel) sends an aircraft to a racetrack
   over the fix: right turns, 1-minute legs (1.5 above FL140), at most 230 kt, with the
   direct, parallel or teardrop entry its heading calls for. At an IAF it holds inbound
   toward the airport, at the IF on the runway heading. The scope draws each racetrack
   and the stack at the fix, highest first; `RES` leaves the hold along the route, and
-  an ILS clearance joins from it. A level or speed you give stands
-  over the route's. The procedures are generated from the runway in use (real ones
-  aren't in the open data), and change with it. Overflights enter at a different level than their exit level. Departures
-  take off from the runway in use, climb straight ahead to 5000 ft and wait for a climb
-  and a `DCT` to their gate, so every aircraft needs work from the controller. Generated aircraft fly for made-up airlines
-  (`NRV412`); real traffic keeps its real callsigns.
+  an ILS clearance joins from it.
 - **Scope tools.** Range/bearing lines (`Ctrl`+drag), data blocks you can drag out of
   the way or swing round on their leader line, and a ring of half the separation minimum around aircraft in proximity or
   conflict, so two rings touching means minimum separation.
@@ -156,7 +167,7 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 |---|---|
 | Click aircraft or its data block | Select |
 | `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
-| Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT (the fixes ahead on its route, else the gates) / ILS / RESUME ROUTE / HOLD AT buttons; `SEND` / `CANCEL` |
+| Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT (the fixes ahead on its route, else the gates) / ILS / RESUME ROUTE / HOLD AT / ACCEPT / CONTACT TOWER / HAND OFF buttons; `SEND` / `CANCEL` |
 | Drag from aircraft / right-click | Turn toward that point at once (sends anything else set up too) |
 | Left / Right, Up / Down | New heading -/+ 5°, speed -/+ 10 kt (with nothing typed) |
 | `Shift`+Up / Down | New level -/+ 1000 ft |
@@ -189,7 +200,9 @@ NRV412 DCT ALPHA  fly direct to fix ALPHA (gates and route fixes are labelled on
 NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, ahead of the runway)
 NRV412 HOLD BRAAR hold at a fix (published inbound course, right turns)
 NRV412 RES        resume own navigation on its route (after a heading or a hold)
-NRV412 HND        hand off to the next sector (overflights and departures, near the boundary)
+NRV412 ACC        accept a new flight (any instruction does too)
+NRV412 TWR        transfer an arrival on the localiser to tower
+NRV412 HND        transfer to centre (overflights and departures, near the boundary)
 NRV412 FL 40 HDG 120 ILS 27   several at once, read back as one
 ```
 
@@ -198,7 +211,9 @@ Scoring:
 | Outcome | Points |
 |---|---|
 | Arrival landed on the ILS | +3 |
+| ... without being sent to tower first (`TWR`) | +2 |
 | Overflight or departure leaves over its exit fix at its exit level (±500 ft) | +2 |
+| ... without being handed to centre first (`HND`) | +1 |
 | Overflight or departure leaves off its clearance | 0 |
 | Go-around | Endless: -1 |
 | Arrival leaves the sector (incident) | Endless: -5, Challenge: strike |

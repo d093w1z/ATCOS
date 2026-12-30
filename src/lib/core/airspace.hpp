@@ -45,7 +45,16 @@ struct Airspace
     // gate, and for the landing runway an intermediate fix (IF) 10 NM out on the
     // centreline, base fixes beside it and downwind fixes abeam the threshold
     std::vector<Waypoint> points;
+    // Other airports flights come from and go to, and which way they lie
+    struct Neighbour
+    {
+        std::string icao;
+        float bearingDeg = 0.f;
+    };
+    std::vector<Neighbour> neighbours;
 
+    // The neighbour lying closest to `bearingDeg` from here; empty without neighbours
+    [[nodiscard]] std::string NeighbourToward(float bearingDeg) const;
     // A gate or a procedure fix
     [[nodiscard]] const Waypoint* FindFix(std::string_view name) const;
     // The longest runway in use: the one arrival routes lead to
@@ -128,10 +137,15 @@ struct AirportRecord
     GeoPoint reference;
     std::vector<RunwayEnds> runways;
     std::vector<Navaid> navaids;  // within 30 NM
+    std::vector<Airspace::Neighbour> nearby;  // NearbyAirports, when looked up
 };
 
 // Scans the database for `icao` (case-insensitive); nullopt if it isn't there
 [[nodiscard]] std::optional<AirportRecord> FindAirport(std::istream& db, std::string icao);
+
+// Up to `count` other airports 80-500 NM from `from`, nearest first, with their bearings
+[[nodiscard]] std::vector<Airspace::Neighbour> NearbyAirports(std::istream& db, GeoPoint from,
+                                                              std::size_t count);
 
 // The airport's runways in the frame of `projection` (normally centred on the airport),
 // with no fixes, in use for a westerly wind (the prevailing one at mid latitudes)

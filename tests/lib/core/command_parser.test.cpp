@@ -167,6 +167,17 @@ TEST(CommandParser, HoldAtAFix)
     EXPECT_FALSE(CommandParser::Parse("1234 HOLD").command.has_value());
 }
 
+TEST(CommandParser, AcceptAndTowerTakeNoArgument)
+{
+    auto all = CommandParser::ParseAll("1234 ACC FL 80");
+    ASSERT_EQ(all.commands.size(), 2u);
+    EXPECT_EQ(all.commands[0].type, CommandType::Accept);
+    EXPECT_EQ(all.commands[1].type, CommandType::FlightLevel);
+    auto r = CommandParser::Parse("1234 twr");
+    ASSERT_TRUE(r.command.has_value());
+    EXPECT_EQ(r.command->type, CommandType::Tower);
+}
+
 TEST(CommandParser, DctMissingWaypointName)
 {
     auto r = CommandParser::Parse("1234 DCT");

@@ -15,7 +15,9 @@ enum class CommandType
     Ils,      // ILS <RWY>     — arm ILS approach
     Handoff,  // HND           — hand off to adjacent sector
     Resume,   // RES / RESUME  — resume own navigation on the route
-    Hold      // HOLD <FIX>    — hold at a fix (published hold, or right turns)
+    Hold,     // HOLD <FIX>    — hold at a fix (published hold, or right turns)
+    Accept,   // ACC           — accept the hand-off: take it from the last sector
+    Tower     // TWR           — transfer an arrival on the localiser to tower
 };
 
 struct ParsedCommand
@@ -49,6 +51,7 @@ class CommandParser
 
    private:
     static std::optional<CommandType> ParseVerb(const std::string& upperToken);
+    static bool TakesArgument(CommandType verb);  // all but HND, RES, ACC and TWR
 };
 
 struct Completion

@@ -1,6 +1,7 @@
 #pragma once
 #include <SFML/Graphics.hpp>
 #include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -30,8 +31,10 @@ class ClearancePanel : public sf::Drawable
     // Another aircraft than last time drops the pending clearance.
     void Sync(const std::string& name, const Aircraft& aircraft, const Airspace& airspace,
               sf::Vector2f topLeft, float width);
-    // Nothing selected: say how to select one
-    void SyncEmpty(sf::Vector2f topLeft, float width);
+    // Nothing selected: the strips of the traffic that is ours or coming (clicking one
+    // gives "SELECT <squawk>"), and how to select one
+    void SyncEmpty(sf::Vector2f topLeft, float width,
+                   const std::map<SquawkCode, Aircraft>& traffic);
     // The panel's lower edge, for laying out what comes under it
     [[nodiscard]] float Bottom() const
     {
@@ -76,7 +79,8 @@ class ClearancePanel : public sf::Drawable
         Edit,     // start typing `field`
         Route,    // pending DCT / ILS (`command`); again: drop it
         Send,
-        Cancel
+        Cancel,
+        Select  // a strip: select the aircraft (`command` = its squawk)
     };
     struct Button
     {

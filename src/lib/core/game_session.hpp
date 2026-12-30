@@ -39,6 +39,7 @@ class GameSession
         int missedArrivals = 0;     // strikes: arrivals that left the sector
         int conflictStrikes = 0;    // strikes: separation lost for too long
         int goArounds = 0;
+        int missedTransfers = 0;  // landed or left still on our frequency
     } stats;
 
     // Game seconds between spawns: 3 minutes at first, 5 s less for each point scored,
@@ -62,12 +63,14 @@ class GameSession
     static constexpr int ExitPoints = 0;        // left safely but off its clearance
     static constexpr int IncidentPoints = -5;   // Endless: in place of a strike
     static constexpr int GoAroundPoints = -1;   // Endless
+    static constexpr int MissedTransferPoints = -1;  // off a landing or exit's points
 
     // What an incident costs, for messages: "strike" or "-5"
     [[nodiscard]] std::string Penalty() const;
 
-    void RegisterLanding();
-    void RegisterExit(bool metClearance);
+    // `transferred`: sent to tower / the next sector first. Returns the points it got
+    int RegisterLanding(bool transferred);
+    int RegisterExit(bool metClearance, bool transferred);
     void RegisterMissedArrival();  // a strike: an arrival lost from the sector
     void RegisterGoAround();
     void Reset();

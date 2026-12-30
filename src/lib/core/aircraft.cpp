@@ -741,6 +741,8 @@ void Aircraft::Save(std::ostream& out) const
         out << " hold " << mHold->fix << ' ' << mHold->pos.x << ' ' << mHold->pos.y << ' '
             << mHold->inboundDeg << ' ' << mHold->rightTurns << ' ' << mHold->legSec << ' '
             << static_cast<int>(mHoldPhase) << ' ' << mHoldTimer << ' ' << mTeardrop;
+    out << " plan " << Word(mPlan.origin) << ' ' << Word(mPlan.destination) << ' '
+        << static_cast<int>(mPlan.control);
     out.precision(precision);
 }
 
@@ -771,7 +773,8 @@ std::optional<Aircraft> Aircraft::Load(std::istream& in)
     a.mPlan.kind = static_cast<FlightPlan::Kind>(kind);
     if (hasWp) a.mWaypoint = wp;
     if (hasIls) a.mILSTarget = ils;
-    // Then optional sections (older saves stop before them): "route ...", "hold ..."
+    // Then optional sections (older saves stop before them): "route ...", "hold ...",
+    // "plan ..."
     for (std::string tag; in >> tag;)
     {
         if (tag == "route")
@@ -797,6 +800,17 @@ std::optional<Aircraft> Aircraft::Load(std::istream& in)
             if (phase < 0 || phase > static_cast<int>(HoldPhase::Inbound)) return std::nullopt;
             a.mHoldPhase = static_cast<HoldPhase>(phase);
             a.mHold = h;
+        }
+        else if (tag == "plan")
+        {
+            std::string origin, destination;
+            int control = 0;
+            in >> origin >> destination >> control;
+            if (control < 0 || control > static_cast<int>(FlightPlan::Control::Transferred))
+                return std::nullopt;
+            a.mPlan.origin = Unword(origin);
+            a.mPlan.destination = Unword(destination);
+            a.mPlan.control = static_cast<FlightPlan::Control>(control);
         }
         else
             return std::nullopt;

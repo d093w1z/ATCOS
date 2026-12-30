@@ -20,6 +20,8 @@ class AircraftShape : public sf::Drawable
         bool conflict = false;
         bool proximity = false;
         bool expanded = false;  // full block, as when selected (under the mouse)
+        bool pending = false;   // not accepted yet: another sector's
+        bool transferred = false;  // sent on to tower or centre: drawn dim
     };
 
     // What the scope shows for any target: a simulated aircraft or a real one

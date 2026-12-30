@@ -122,6 +122,8 @@ class Simulation
 
     // Callsign if it has one, else the squawk code: how messages name an aircraft
     [[nodiscard]] static std::string DisplayName(const SquawkCode& squawk, const Aircraft& aircraft);
+    // Sent to tower or the next sector: no longer ours to talk to
+    [[nodiscard]] static bool IsTransferred(const Aircraft& aircraft);
 
     [[nodiscard]] const std::map<SquawkCode, Aircraft>& GetAircraft() const;
     [[nodiscard]] Aircraft* Find(const SquawkCode& squawk);

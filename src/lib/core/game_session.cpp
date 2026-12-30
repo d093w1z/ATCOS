@@ -22,16 +22,23 @@ bool GameSession::Update(float dt, bool hasActiveConflict)
     return false;
 }
 
-void GameSession::RegisterLanding()
+int GameSession::RegisterLanding(bool transferred)
 {
-    score += LandingPoints;
+    const int points = LandingPoints + (transferred ? 0 : MissedTransferPoints);
+    score += points;
     ++stats.landed;
+    if (!transferred) ++stats.missedTransfers;
+    return points;
 }
 
-void GameSession::RegisterExit(bool metClearance)
+int GameSession::RegisterExit(bool metClearance, bool transferred)
 {
-    score += metClearance ? CleanExitPoints : ExitPoints;
+    const int base = metClearance ? CleanExitPoints : ExitPoints;
+    const int points = std::max(0, base + (transferred ? 0 : MissedTransferPoints));
+    score += points;
     ++(metClearance ? stats.cleanExits : stats.offClearanceExits);
+    if (!transferred) ++stats.missedTransfers;
+    return points;
 }
 
 void GameSession::RegisterMissedArrival()

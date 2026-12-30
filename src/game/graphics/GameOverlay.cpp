@@ -56,7 +56,9 @@ std::string BuildHelp(const Airspace& airspace)
     h += row("    NRV412 ILS " + runway, 24, "cleared ILS approach");
     h += row("    NRV412 HOLD " + fix, 24, "hold at fix (right turns)");
     h += row("    NRV412 RES", 24, "resume own navigation");
-    h += row("    NRV412 HND", 24, "hand off at boundary");
+    h += row("    NRV412 ACC", 24, "accept it (white: not yours yet)");
+    h += row("    NRV412 TWR", 24, "to tower, once on the localiser");
+    h += row("    NRV412 HND", 24, "to centre, near the boundary");
     h += "    several at once: NRV412 FL 40 HDG 120\n";
     h += "\n";
     if (!fixes.empty()) h += "  Fixes: " + fixes + "\n";
@@ -78,7 +80,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += "    shows it); too high and it goes around\n";
     h += "  Incident: an arrival leaving the sector, or\n";
     h += "    separation (3nm / 1000ft) lost for 5 s\n";
-    h += "  Endless: -5 each. Challenge: 3 = GAME OVER\n\n";
+    h += "  Endless: -5 each. Challenge: 3 = GAME OVER\n";
+    h += "  Not transferred (TWR / HND) in time: -1\n\n";
     h += "  F1: Help (pauses)  F2/Esc: Pause\n";
     h += "  PgUp/PgDn: Game speed  MENU: Settings";
     return h;
@@ -246,6 +249,7 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
                              line("Off clearance", std::to_string(st.offClearanceExits)) +
                              line("Go-arounds", std::to_string(st.goArounds)) +
                              line("Missed arrivals", std::to_string(st.missedArrivals)) +
+                             line("Missed hand-offs", std::to_string(st.missedTransfers)) +
                              line("Separation lost", std::to_string(st.conflictStrikes)) +
                              line("Time controlled", time.str()) +
                              (mShowGameOver ? "\nR  new game    Esc  menu" : ""));
