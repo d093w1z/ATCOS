@@ -60,6 +60,7 @@ std::string BuildHelp(const Airspace& airspace)
     h += row("    NRV412 TWR", 24, "to tower, once on the localiser");
     h += row("    NRV412 HND", 24, "to centre, near the boundary");
     h += "    several at once: NRV412 FL 40 HDG 120\n";
+    h += "    or as said: DESCEND 4000 TURN LEFT HDG 250\n";
     h += "\n";
     if (!fixes.empty()) h += "  Fixes: " + fixes + "\n";
     h += "  Runways in use: " + airspace.ActiveRunways() + "\n\n";
@@ -75,9 +76,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += "    ahead to 5000 ft: climb them, DCT the gate\n";
     h += "  The runway in use faces the wind (top left);\n";
     h += "    a shift is announced 3 minutes ahead\n";
-    h += "  ILS: armed anywhere ahead, joins in the cone\n";
-    h += "    at or below the glideslope (the centreline\n";
-    h += "    shows it); too high and it goes around\n";
+    h += "  ILS: armed anywhere ahead, joins in the cone at\n";
+    h += "    or below the glideslope; too high: go-around\n";
     h += "  Incident: an arrival leaving the sector, or\n";
     h += "    separation (3nm / 1000ft) lost for 5 s\n";
     h += "  Endless: -5 each. Challenge: 3 = GAME OVER\n";
