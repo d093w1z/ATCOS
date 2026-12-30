@@ -478,9 +478,11 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
     {
         case CommandType::Heading:
         {
-            // Which way it will turn: the shorter way round, as the flight model does
-            const float turn = std::remainder(cmd.value - ac.GetHeading(), 360.f);
-            ac.AssignHeading(cmd.value);
+            // Which way it will turn: as told (TL / TR), else the shorter way round
+            const int dir = cmd.strValue == "L" ? -1 : cmd.strValue == "R" ? 1 : 0;
+            float turn = std::remainder(cmd.value - ac.GetHeading(), 360.f);
+            if (dir != 0 && std::fabs(turn) >= 1.f) turn = static_cast<float>(dir);
+            ac.AssignHeading(cmd.value, dir);
             const char* verb = std::fabs(turn) < 1.f ? "fly heading "
                                : turn > 0.f          ? "turn right heading "
                                                      : "turn left heading ";

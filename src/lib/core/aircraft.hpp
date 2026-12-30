@@ -151,8 +151,10 @@ class Aircraft
     [[nodiscard]] const AircraftPerformance& GetPerf() const;
 
     // Controller instruction: fly this heading, cancelling any direct-to, and an ILS
-    // clearance unless it is only armed (a heading to join the localiser keeps it)
-    void AssignHeading(float deg);
+    // clearance unless it is only armed (a heading to join the localiser keeps it).
+    // `turnDir` -1 / +1: turn left / right onto it, the long way round if need be; 0: the
+    // shorter way
+    void AssignHeading(float deg, int turnDir = 0);
 
     // Controller level and speed: from then on route constraints leave them alone
     void AssignLevel(float fl);
@@ -307,6 +309,7 @@ class Aircraft
     };
     Vec2 mWind{};  // kt, the air's velocity
     std::optional<std::string> mApproachWarning;
+    int mTurnDir = 0;  // a turn the controller gave a direction for, until done
     std::optional<Hold> mHold;
     HoldPhase mHoldPhase = HoldPhase::ToFix;
     float mHoldTimer = 0.f;

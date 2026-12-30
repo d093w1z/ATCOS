@@ -800,6 +800,19 @@ TEST(Simulation, NoMoreThan250KtBelowFL100)
     EXPECT_EQ(sim.Execute("1234 SPD 280").text, "1234, increase speed 250 kt (max)");
 }
 
+TEST(Simulation, TurnsTheWayItIsTold)
+{
+    Simulation sim(kSector, 1);
+    sim.SetWind({270.f, 0.f});
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 10.f, 360.f, 60U));
+    // 090 is a right turn the short way; told left it goes round through west
+    EXPECT_EQ(sim.Execute("1234 TURN LEFT HEADING 090").text, "1234, turn left heading 090");
+    sim.Update(1.f);  // 15 game seconds
+    EXPECT_GT(sim.Find(SquawkCode("1234"))->GetHeading(), 270.f);
+    for (int i = 0; i < 12; ++i) sim.Update(1.f);
+    EXPECT_NEAR(sim.Find(SquawkCode("1234"))->GetHeading(), 90.f, 0.5f);
+}
+
 TEST(Simulation, AssignedLevelHoldsOverTheRoute)
 {
     Simulation sim(kSector, 1);
