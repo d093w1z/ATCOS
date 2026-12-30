@@ -11,6 +11,9 @@ struct AircraftPerformance {
     float        approachSpeedKt;
     unsigned int maxFL;
     float        maxBankDeg;     // limits speed-dependent turn rate
+    float climbFpm;              // at low level, as in approach control
+    float descentFpm;
+    float accelKtPerSec;  // speeding up or slowing down
 };
 
 constexpr std::size_t kAircraftTypeCount = 5;
@@ -23,3 +26,9 @@ const AircraftPerformance& GetPerformance(AircraftType t);
 // Bank-angle-limited turn rate in °/s at a true airspeed in knots, capped at standard
 // rate (so slow aircraft fly rate-one turns and fast ones turn wider).
 float ComputeTurnRate(float speedKt, float maxBankDeg);
+
+// True airspeed for an indicated one at a flight level: about 2% more per 1000 ft
+inline float TrueAirspeed(float iasKt, float fl)
+{
+    return iasKt * (1.f + 0.02f * fl / 10.f);
+}

@@ -41,7 +41,9 @@ std::optional<Aircraft> AircraftFromTraffic(const TrafficTrack& track, const Air
 
     const AircraftType type = TypeFromIcao(r.type);
     const AircraftPerformance& perf = GetPerformance(type);
-    const float speed = std::clamp(r.groundSpeedKt, perf.minSpeedKt, perf.maxSpeedKt);
+    // Reports give ground speed: roughly its indicated speed is that less the TAS gain
+    const float speed =
+        std::clamp(r.groundSpeedKt / TrueAirspeed(1.f, fl), perf.minSpeedKt, perf.maxSpeedKt);
     const auto level = static_cast<unsigned int>(std::lround(fl));
 
     Aircraft ac;

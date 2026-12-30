@@ -43,7 +43,7 @@ TEST(Seed, DescendingTowardAirportIsArrival)
     EXPECT_EQ(ac->GetType(), AircraftType::A320);
     EXPECT_EQ(ac->GetFlightLevel(), 60u);
     EXPECT_FLOAT_EQ(ac->GetHeading(), 265.f);
-    EXPECT_FLOAT_EQ(ac->GetSpeed(), 250.f);
+    EXPECT_FLOAT_EQ(TrueAirspeed(ac->GetSpeed(), 60.f), 250.f);  // the reported 250 kt
     EXPECT_FLOAT_EQ(ac->GetPosition().x, 10.f);
 }
 

@@ -109,10 +109,9 @@ bool SquawkCode::operator<(const SquawkCode& other) const
     return GetAsInt() < other.GetAsInt();
 }
 
-// Climb/descent at 1000 ft/min
-static constexpr float kVSRateFLPerSec = 1000.f / 100.f / 60.f;
-// Acceleration / deceleration
-static constexpr float kSpeedChangeKtPerSec = 2.f;
+// Below FL100 aircraft fly at most 250 kt
+static constexpr float kLowLevelMaxKt = 250.f;
+static constexpr float kLowLevelFL = 100.f;
 
 static float step_toward_angle(float current, float target, float maxChange)
 {
@@ -141,18 +140,53 @@ void Aircraft::Update(float dt)
     if (mApproachMode != ApproachMode::None && mApproachMode != ApproachMode::Landed)
         UpdateILS();
 
-    SetSpeed(step_toward(GetSpeed(), GetTargetSpeed(), kSpeedChangeKtPerSec * dt));
+    const AircraftPerformance& perf = GetPerf();
+    if (mState.flightLevel < kLowLevelFL && mTargetState.speed > kLowLevelMaxKt)
+        mTargetState.speed = kLowLevelMaxKt;
+    SetSpeed(step_toward(GetSpeed(), GetTargetSpeed(), perf.accelKtPerSec * dt));
 
     // Speed-dependent turn rate (bank-angle limited, capped at standard rate)
-    const float turnRate = ComputeTurnRate(mState.speed, GetPerf().maxBankDeg);
+    const float turnRate =
+        ComputeTurnRate(TrueAirspeed(mState.speed, mState.flightLevel), perf.maxBankDeg);
     SetHeading(step_toward_angle(GetHeading(), GetTargetHeading(), turnRate * dt));
 
     // FL stored as float — operate directly to avoid losing fractional progress per frame
+    const bool climbing = mTargetState.flightLevel > mState.flightLevel;
+    const float fpm = climbing ? perf.climbFpm : perf.descentFpm;
     mState.flightLevel =
-        step_toward(mState.flightLevel, mTargetState.flightLevel, kVSRateFLPerSec * dt);
+        step_toward(mState.flightLevel, mTargetState.flightLevel, fpm / 100.f / 60.f * dt);
 
-    mState.position =
-        mState.position + HeadingVector(mState.heading) * DistanceFlown(mState.speed, dt);
+    mState.position = mState.position + GroundVelocity() * DistanceFlown(1.f, dt);
+}
+
+Vec2 Aircraft::GroundVelocity() const
+{
+    return HeadingVector(mState.heading) * TrueAirspeed(mState.speed, mState.flightLevel) + mWind;
+}
+
+float Aircraft::GetGroundSpeed() const
+{
+    const Vec2 v = GroundVelocity();
+    return std::hypot(v.x, v.y);
+}
+
+float Aircraft::GetTrack() const
+{
+    return BearingDeg({0.f, 0.f}, GroundVelocity());
+}
+
+void Aircraft::SteerTrack(float trackDeg)
+{
+    // Wind correction angle: into the wind blowing across the track
+    const Vec2 t = HeadingVector(trackDeg);
+    const float cross = mWind.x * t.y - mWind.y * t.x;  // + blows it right of the track
+    const float tas = TrueAirspeed(mState.speed, mState.flightLevel);
+    if (tas <= 0.f)
+    {
+        SetTargetHeading(trackDeg);
+        return;
+    }
+    SetTargetHeading(trackDeg - std::asin(std::clamp(cross / tas, -1.f, 1.f)) * kRadToDeg);
 }
 
 void Aircraft::UpdateExitFix()
@@ -213,7 +247,7 @@ void Aircraft::UpdateRoute()
                    HoldLegSec(mState.flightLevel)});
         return;
     }
-    SetTargetHeading(BearingDeg(mState.position, mRoute[mLeg].pos));
+    SteerTrack(BearingDeg(mState.position, mRoute[mLeg].pos));
 }
 
 float HoldLegSec(float fl)
@@ -271,7 +305,7 @@ void Aircraft::UpdateHold(float dt)
     {
         case HoldPhase::ToFix:
         {
-            SetTargetHeading(toFix);
+            SteerTrack(toFix);
             if (!overFix) return;
             // The entry, from its heading against the inbound course (for right turns:
             // direct from 110° left to 70° right of it, teardrop beyond 70° right,
@@ -291,7 +325,7 @@ void Aircraft::UpdateHold(float dt)
         case HoldPhase::EntryLeg:
             // Teardrop: 30° off the outbound heading, into the holding side. Parallel:
             // outbound heading, on the other side.
-            SetTargetHeading(mTeardrop ? outbound - 30.f * static_cast<float>(dir) : outbound);
+            SteerTrack(mTeardrop ? outbound - 30.f * static_cast<float>(dir) : outbound);
             mHoldTimer -= dt;
             if (mHoldTimer > 0.f) return;
             mHoldPhase = mTeardrop ? HoldPhase::TurnIn : HoldPhase::ParallelBack;
@@ -301,7 +335,7 @@ void Aircraft::UpdateHold(float dt)
             if (HeadingDiff(mState.heading, toFix) > 45.f)
                 TurnToward(toFix, -dir);
             else
-                SetTargetHeading(toFix);
+                SteerTrack(toFix);
             if (overFix) mHoldPhase = HoldPhase::TurnOut;
             return;
         case HoldPhase::TurnOut:
@@ -313,7 +347,7 @@ void Aircraft::UpdateHold(float dt)
             }
             return;
         case HoldPhase::Outbound:
-            SetTargetHeading(outbound);
+            SteerTrack(outbound);
             mHoldTimer -= dt;
             if (mHoldTimer <= 0.f) mHoldPhase = HoldPhase::TurnIn;
             return;
@@ -321,11 +355,11 @@ void Aircraft::UpdateHold(float dt)
             if (HeadingDiff(mState.heading, intercept) > 45.f)
                 TurnToward(intercept, dir);
             else
-                SetTargetHeading(intercept);
+                SteerTrack(intercept);
             if (HeadingDiff(mState.heading, intercept) < 10.f) mHoldPhase = HoldPhase::Inbound;
             return;
         case HoldPhase::Inbound:
-            SetTargetHeading(intercept);
+            SteerTrack(intercept);
             if (overFix) mHoldPhase = HoldPhase::TurnOut;
             return;
     }
@@ -418,7 +452,7 @@ void Aircraft::UpdateWaypoint()
     if (Distance(mState.position, *mWaypoint) < kArrivalRadiusNM)
         mWaypoint.reset();
     else
-        SetTargetHeading(BearingDeg(mState.position, *mWaypoint));
+        SteerTrack(BearingDeg(mState.position, *mWaypoint));
 }
 
 namespace
@@ -477,10 +511,17 @@ void Aircraft::UpdateILS()
     const ILSTarget ils = *mILSTarget;
     const CourseOffset off = OffsetFromCourse(mState.position, ils);
 
-    if (off.distToGo < 0.f)
+    // Stabilised by 1000 ft (about 3 NM out): no more than 300 ft above the glideslope
+    static constexpr float kStableByNM = 3.f;
+    static constexpr float kStableAboveFL = 3.f;
+    const bool unstable =
+        mApproachMode != ApproachMode::Armed && off.distToGo < kStableByNM &&
+        mState.flightLevel > off.distToGo * ils.glideslopeFLPerNM + kStableAboveFL;
+    if (off.distToGo < 0.f || unstable)
     {
-        // Passed the threshold without landing: go around
-        mGoAround = mApproachMode == ApproachMode::Armed          ? "never joined the localiser"
+        // Passed the threshold without landing, or not stable: go around
+        mGoAround = unstable                                      ? "too high"
+                    : mApproachMode == ApproachMode::Armed        ? "never joined the localiser"
                     : mApproachMode == ApproachMode::Intercepting ? "not on the localiser"
                     : mState.flightLevel > kTouchdownMaxFL        ? "too high"
                                                                   : "off the centreline";
@@ -499,11 +540,10 @@ void Aircraft::UpdateILS()
 
     const float correction =
         std::clamp(off.cross * kInterceptDegPerNM, -kMaxInterceptDeg, kMaxInterceptDeg);
-    SetTargetHeading(ils.localiserHeadingDeg - correction);
+    SteerTrack(ils.localiserHeadingDeg - correction);
 
-    if (mApproachMode == ApproachMode::Intercepting &&
-        fabsf(off.cross) < kEstablishedCrossNM &&
-        HeadingDiff(mState.heading, ils.localiserHeadingDeg) < kEstablishedHeadingDeg)
+    if (mApproachMode == ApproachMode::Intercepting && fabsf(off.cross) < kEstablishedCrossNM &&
+        HeadingDiff(GetTrack(), ils.localiserHeadingDeg) < kEstablishedHeadingDeg)
     {
         mApproachMode = ApproachMode::OnGlideslope;
     }

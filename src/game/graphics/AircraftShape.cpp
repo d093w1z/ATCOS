@@ -45,7 +45,7 @@ void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
 void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
                          const ScreenTransform& transform, const Airspace* airspace)
 {
-    Sync(Blip{aircraft.GetPosition(), aircraft.GetHeading(), aircraft.GetSpeed(),
+    Sync(Blip{aircraft.GetPosition(), aircraft.GetTrack(), aircraft.GetGroundSpeed(),
               StateLabel(aircraft, highlight.selected || highlight.expanded, airspace), true},
          highlight, transform);
 }
@@ -312,7 +312,7 @@ std::string AircraftShape::StateLabel(const Aircraft& aircraft, bool full, const
     ss << '\n' << three(fl);
     if (cfl != fl) ss << (cfl > fl ? "\u2191" : "\u2193") << three(cfl);
     ss << ' ' << std::setw(2) << std::setfill('0')
-       << std::clamp(static_cast<int>(std::lround(aircraft.GetSpeed() / 10.f)), 0, 99);
+       << std::clamp(static_cast<int>(std::lround(aircraft.GetGroundSpeed() / 10.f)), 0, 99);
     if (!full) return ss.str();
 
     // Line 3: what it was told: its own route's next fix, a direct-to, or a heading; speed

@@ -146,6 +146,7 @@ void Simulation::Update(float dt)
     UpdateWind(simDt);
     for (auto& [squawk, aircraft] : mAircraft)
     {
+        aircraft.SetWind(WindAt(mWind, static_cast<float>(aircraft.GetFlightLevel())));
         aircraft.Update(simDt);
         if (const auto reason = aircraft.TakeGoAround())
         {
@@ -367,7 +368,13 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
         case CommandType::Speed:
         {
             const auto& perf = ac.GetPerf();
-            const float kt = std::clamp(cmd.value, perf.minSpeedKt, perf.maxSpeedKt);
+            // and to 250 kt below FL100
+            static constexpr unsigned int kLowLevelFL = 100U;
+            static constexpr float kLowLevelMaxKt = 250.f;
+            const float max = ac.GetFlightLevel() < kLowLevelFL
+                                  ? std::min(perf.maxSpeedKt, kLowLevelMaxKt)
+                                  : perf.maxSpeedKt;
+            const float kt = std::clamp(cmd.value, perf.minSpeedKt, max);
             const float now = ac.GetSpeed();
             ac.AssignSpeed(kt);
             const char* verb = std::fabs(kt - now) < 1.f ? "maintain "

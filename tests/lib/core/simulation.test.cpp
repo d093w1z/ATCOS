@@ -548,6 +548,7 @@ TEST(Simulation, IlsRejectedPastTheRunway)
 TEST(Simulation, SustainedConflictCostsStrikesAndEndsGame)
 {
     Simulation sim(kSector, 1);
+    sim.SetWind({270.f, 0.f});  // calm: they stay put
     // Two stationary aircraft on top of each other
     sim.AddAircraft(SquawkCode("1000"), MakeAc(0.f, 2.f, 0.f, 100U, 0.f));
     sim.AddAircraft(SquawkCode("2000"), MakeAc(0.7f, 2.f, 0.f, 100U, 0.f));
@@ -790,6 +791,13 @@ TEST(Simulation, ClearedForTheIlsFromTheHold)
     }
     EXPECT_TRUE(landed);
     EXPECT_EQ(sim.GetSession().strikes, 0);
+}
+
+TEST(Simulation, NoMoreThan250KtBelowFL100)
+{
+    Simulation sim(kSector, 1);
+    sim.AddAircraft(SquawkCode("1234"), MakeAc(0.f, 10.f, 90.f, 80U, 220.f));
+    EXPECT_EQ(sim.Execute("1234 SPD 280").text, "1234, increase speed 250 kt (max)");
 }
 
 TEST(Simulation, AssignedLevelHoldsOverTheRoute)
