@@ -171,6 +171,23 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
         mLabels.push_back(MakeLabel(
             wp.name, {p.x + theme::Px(kFixArmPx + 2.f), p.y - theme::Px(6.f)}, theme::kMapLabel));
     }
+
+    // Procedure fixes: a small triangle (an RNAV point) and a fainter, smaller name
+    const sf::Color procColor = theme::Alpha(theme::kMapFeature, 120);
+    for (const auto& wp : airspace.points)
+    {
+        const sf::Vector2f p = t.ToScreen({wp.x, wp.y});
+        const float r = theme::Px(kFixArmPx - 1.f);
+        const sf::Vector2f top{p.x, p.y - r}, left{p.x - r, p.y + r * 0.7f},
+            right{p.x + r, p.y + r * 0.7f};
+        AppendLine(mWaypoints, top, right, procColor, procColor);
+        AppendLine(mWaypoints, right, left, procColor, procColor);
+        AppendLine(mWaypoints, left, top, procColor, procColor);
+        sf::Text label = MakeLabel(wp.name, {p.x + r + theme::Px(2.f), p.y - theme::Px(5.f)},
+                                   theme::Alpha(theme::kMapLabel, 150));
+        label.setCharacterSize(theme::TextPx(9));
+        mLabels.push_back(label);
+    }
 }
 
 void AirspaceShape::PlaceRunwayLabels(const ScreenTransform& t, const Airspace& airspace,
