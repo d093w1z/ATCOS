@@ -1102,6 +1102,13 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
         kp && kp->code == sf::Keyboard::Key::Home && !mCommandInput->HasText())
     {
+        // Shift+Home: the selected aircraft in the middle, at the zoom it is
+        if (const Aircraft* ac = Selected(); ac && kp->shift)
+        {
+            mTransform.origin += mScope.getCenter() - mTransform.ToScreen(ac->GetPosition());
+            RebuildScope();
+            return;
+        }
         mTransform.Fit(mSim.GetSector(), mScope);
         RebuildScope();
         return;
