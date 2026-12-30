@@ -104,6 +104,7 @@ struct FlightPlan
         Transferred
     };
     Control control = Control::Assumed;
+    float enteredAt = 0.f;  // game seconds when it came onto the scope
 
     [[nodiscard]] bool IsArrival() const { return kind == Kind::Arrival; }
 };

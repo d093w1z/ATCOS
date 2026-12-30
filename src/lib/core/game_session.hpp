@@ -41,6 +41,21 @@ class GameSession
         int goArounds = 0;
         int missedTransfers = 0;  // landed or left still on our frequency
         int wakeIncidents = 0;    // realistic mode: too close behind on final
+        float secondsInSector = 0.f;  // game seconds, summed over the flights that left
+
+        [[nodiscard]] int FlightsLeft() const
+        {
+            return landed + cleanExits + offClearanceExits + missedArrivals;
+        }
+        // Landings and exits that were on tower's or the next sector's frequency
+        [[nodiscard]] int HandoffsMade() const
+        {
+            return landed + cleanExits + offClearanceExits - missedTransfers;
+        }
+        [[nodiscard]] float AverageSecondsInSector() const
+        {
+            return FlightsLeft() > 0 ? secondsInSector / static_cast<float>(FlightsLeft()) : 0.f;
+        }
     } stats;
 
     // Game seconds between spawns: 3 minutes at first, 5 s less for each point scored,

@@ -430,6 +430,8 @@ void Simulation::RemoveLandedAndExited()
             ++it;
             continue;
         }
+        mSession.stats.secondsInSector +=
+            mSession.simSeconds - it->second.GetFlightPlan().enteredAt;
         it = mAircraft.erase(it);
     }
 }
@@ -984,7 +986,11 @@ bool Simulation::SpawnDeparture()
 
 Aircraft& Simulation::AddAircraft(const SquawkCode& squawk, const Aircraft& aircraft)
 {
-    return mAircraft[squawk] = aircraft;
+    Aircraft& added = mAircraft[squawk] = aircraft;
+    FlightPlan plan = added.GetFlightPlan();
+    plan.enteredAt = mSession.simSeconds;
+    added.SetFlightPlan(plan);
+    return added;
 }
 
 std::optional<SquawkCode> Simulation::AddSeeded(const Aircraft& aircraft)
@@ -1077,7 +1083,7 @@ void Simulation::Save(std::ostream& out) const
         << g.spawnTimer << ' ' << g.simSeconds << ' ' << g.stats.landed << ' ' << g.stats.cleanExits
         << ' ' << g.stats.offClearanceExits << ' ' << g.stats.missedArrivals << ' '
         << g.stats.conflictStrikes << ' ' << g.stats.goArounds << ' ' << g.stats.missedTransfers
-        << ' ' << g.stats.wakeIncidents << "\n"
+        << ' ' << g.stats.wakeIncidents << ' ' << g.stats.secondsInSector << "\n"
         << "next " << mNextSquawk << "\n"
         << "rng " << mRng << "\n"
         << "wind " << mWind.fromDeg << ' ' << mWind.kt << ' ' << mWindTimer << ' '
@@ -1122,7 +1128,7 @@ bool Simulation::Load(std::istream& in)
                 session.simSeconds >> st.landed >> st.cleanExits >> st.offClearanceExits >>
                 st.missedArrivals >> st.conflictStrikes >> st.goArounds;
             if (!words || (mode != 0 && mode != 1)) return false;
-            if (!(words >> st.missedTransfers >> st.wakeIncidents))
+            if (!(words >> st.missedTransfers >> st.wakeIncidents >> st.secondsInSector))
                 words.clear();  // older saves stop before them
             session.mode = static_cast<GameMode>(mode);
             sawSession = true;

@@ -841,7 +841,7 @@ void Aircraft::Save(std::ostream& out) const
             << mHold->inboundDeg << ' ' << mHold->rightTurns << ' ' << mHold->legSec << ' '
             << static_cast<int>(mHoldPhase) << ' ' << mHoldTimer << ' ' << mTeardrop;
     out << " plan " << Word(mPlan.origin) << ' ' << Word(mPlan.destination) << ' '
-        << static_cast<int>(mPlan.control);
+        << static_cast<int>(mPlan.control) << ' ' << mPlan.enteredAt;
     out.precision(precision);
 }
 
@@ -910,6 +910,7 @@ std::optional<Aircraft> Aircraft::Load(std::istream& in)
             a.mPlan.origin = Unword(origin);
             a.mPlan.destination = Unword(destination);
             a.mPlan.control = static_cast<FlightPlan::Control>(control);
+            if (!(in >> a.mPlan.enteredAt)) in.clear();  // older saves end before it
         }
         else
             return std::nullopt;
