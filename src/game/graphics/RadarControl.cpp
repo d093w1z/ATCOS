@@ -110,6 +110,10 @@ void RadarControl::ApplyOptions()
     mTrailDots = o.Trails == "Off" ? 0 : o.Trails == "Long" ? 20 : 8;
     mLabelPx = o.Labels == "Small" ? 10 : o.Labels == "Large" ? 13 : 11;
     mRings = o.Rings != "Off";
+    mSound.SetVolume(o.Sound == "Off"    ? 0.f
+                     : o.Sound == "Low"  ? 30.f
+                     : o.Sound == "High" ? 100.f
+                                         : 60.f);
     RebuildScope();
 }
 
