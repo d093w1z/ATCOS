@@ -243,16 +243,17 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
     const std::string best = !mShowGameOver ? ""
                              : mBestBeaten  ? "  NEW BEST"
                                             : "  (best " + std::to_string(mPreviousBest) + ")";
-    mGameOverStats.setString(line("Score", std::to_string(session.score) + best) + "\n" +
-                             line("Landed", std::to_string(st.landed)) +
-                             line("Clean exits", std::to_string(st.cleanExits)) +
-                             line("Off clearance", std::to_string(st.offClearanceExits)) +
-                             line("Go-arounds", std::to_string(st.goArounds)) +
-                             line("Missed arrivals", std::to_string(st.missedArrivals)) +
-                             line("Missed hand-offs", std::to_string(st.missedTransfers)) +
-                             line("Separation lost", std::to_string(st.conflictStrikes)) +
-                             line("Time controlled", time.str()) +
-                             (mShowGameOver ? "\nR  new game    Esc  menu" : ""));
+    mGameOverStats.setString(
+        line("Score", std::to_string(session.score) + best) + "\n" +
+        line("Landed", std::to_string(st.landed)) +
+        line("Clean exits", std::to_string(st.cleanExits)) +
+        line("Off clearance", std::to_string(st.offClearanceExits)) +
+        line("Go-arounds", std::to_string(st.goArounds)) +
+        line("Missed arrivals", std::to_string(st.missedArrivals)) +
+        line("Missed hand-offs", std::to_string(st.missedTransfers)) +
+        (st.wakeIncidents > 0 ? line("Wake incidents", std::to_string(st.wakeIncidents)) : "") +
+        line("Separation lost", std::to_string(st.conflictStrikes)) +
+        line("Time controlled", time.str()) + (mShowGameOver ? "\nR  new game    Esc  menu" : ""));
 
     mGameOverText.setString(mShowGameOver ? "GAME OVER" : "THIS GAME");
     mGameOverText.setFillColor(mShowGameOver ? theme::kAlertText : theme::kWarning);
