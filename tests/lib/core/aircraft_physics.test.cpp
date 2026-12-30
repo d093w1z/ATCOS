@@ -115,32 +115,32 @@ TEST(AircraftPhysics, TurnRateExactly180IsAmbiguous)
 
 TEST(AircraftPhysics, MovesNorthAtHeading0)
 {
-    auto a = MakeAc(10.f, 10.f, 0.f, 360.f);
-    Fly(a, 10.f);
+    auto a = MakeAc(10.f, 10.f, 0.f, 180.f);
+    Fly(a, 20.f);
     EXPECT_NEAR(a.GetPosition().x, 10.f, 0.01f);
     EXPECT_NEAR(a.GetPosition().y, 11.f, 0.01f);  // north = +y
 }
 
 TEST(AircraftPhysics, MovesEastAtHeading90)
 {
-    auto a = MakeAc(10.f, 10.f, 90.f, 360.f);
-    Fly(a, 10.f);
+    auto a = MakeAc(10.f, 10.f, 90.f, 180.f);
+    Fly(a, 20.f);
     EXPECT_NEAR(a.GetPosition().x, 11.f, 0.01f);
     EXPECT_NEAR(a.GetPosition().y, 10.f, 0.01f);
 }
 
 TEST(AircraftPhysics, MovesSouthAtHeading180)
 {
-    auto a = MakeAc(10.f, 10.f, 180.f, 360.f);
-    Fly(a, 10.f);
+    auto a = MakeAc(10.f, 10.f, 180.f, 180.f);
+    Fly(a, 20.f);
     EXPECT_NEAR(a.GetPosition().x, 10.f, 0.01f);
     EXPECT_NEAR(a.GetPosition().y, 9.f, 0.01f);
 }
 
 TEST(AircraftPhysics, MovesWestAtHeading270)
 {
-    auto a = MakeAc(10.f, 10.f, 270.f, 360.f);
-    Fly(a, 10.f);
+    auto a = MakeAc(10.f, 10.f, 270.f, 180.f);
+    Fly(a, 20.f);
     EXPECT_NEAR(a.GetPosition().x, 9.f, 0.01f);
     EXPECT_NEAR(a.GetPosition().y, 10.f, 0.01f);
 }
@@ -155,20 +155,22 @@ TEST(AircraftPhysics, ZeroSpeedDoesNotMove)
 
 // ─── Flight level (1000 ft/min = 10 FL/min) ───────────────────────────────────
 
-TEST(AircraftPhysics, ClimbsAt1000FeetPerMinute)
+TEST(AircraftPhysics, ClimbsAndDescendsAtItsTypesRates)
 {
     auto a = MakeAc(0.f, 0.f, 0.f, 0.f, 100U);
-    a.SetTargetFlightLevel(120U);
+    a.SetType(AircraftType::A320);  // 2200 fpm up, 2000 down
+    a.SetTargetFlightLevel(140U);
     Fly(a, 60.f);
-    EXPECT_EQ(a.GetFlightLevel(), 110U);
-}
+    EXPECT_EQ(a.GetFlightLevel(), 122U);
+    a.SetTargetFlightLevel(80U);
+    Fly(a, 30.f);
+    EXPECT_EQ(a.GetFlightLevel(), 112U);
 
-TEST(AircraftPhysics, DescendsAt1000FeetPerMinute)
-{
-    auto a = MakeAc(0.f, 0.f, 0.f, 0.f, 100U);
-    a.SetTargetFlightLevel(90U);
-    Fly(a, 36.f);
-    EXPECT_EQ(a.GetFlightLevel(), 94U);
+    auto c = MakeAc(0.f, 0.f, 0.f, 0.f, 50U);
+    c.SetType(AircraftType::C172);  // 700 fpm
+    c.SetTargetFlightLevel(80U);
+    Fly(c, 60.f);
+    EXPECT_EQ(c.GetFlightLevel(), 57U);
 }
 
 TEST(AircraftPhysics, FlightLevelDoesNotOvershoot)

@@ -109,10 +109,6 @@ bool SquawkCode::operator<(const SquawkCode& other) const
     return GetAsInt() < other.GetAsInt();
 }
 
-// Climb/descent at 1000 ft/min
-static constexpr float kVSRateFLPerSec = 1000.f / 100.f / 60.f;
-// Acceleration / deceleration
-static constexpr float kSpeedChangeKtPerSec = 2.f;
 
 static float step_toward_angle(float current, float target, float maxChange)
 {
@@ -141,15 +137,19 @@ void Aircraft::Update(float dt)
     if (mApproachMode != ApproachMode::None && mApproachMode != ApproachMode::Landed)
         UpdateILS();
 
-    SetSpeed(step_toward(GetSpeed(), GetTargetSpeed(), kSpeedChangeKtPerSec * dt));
+    const AircraftPerformance& perf = GetPerf();
+    SetSpeed(step_toward(GetSpeed(), GetTargetSpeed(), perf.accelKtPerSec * dt));
 
     // Speed-dependent turn rate (bank-angle limited, capped at standard rate)
-    const float turnRate = ComputeTurnRate(mState.speed, GetPerf().maxBankDeg);
+    const float turnRate =
+        ComputeTurnRate(mState.speed, perf.maxBankDeg);
     SetHeading(step_toward_angle(GetHeading(), GetTargetHeading(), turnRate * dt));
 
     // FL stored as float — operate directly to avoid losing fractional progress per frame
+    const bool climbing = mTargetState.flightLevel > mState.flightLevel;
+    const float fpm = climbing ? perf.climbFpm : perf.descentFpm;
     mState.flightLevel =
-        step_toward(mState.flightLevel, mTargetState.flightLevel, kVSRateFLPerSec * dt);
+        step_toward(mState.flightLevel, mTargetState.flightLevel, fpm / 100.f / 60.f * dt);
 
     mState.position =
         mState.position + HeadingVector(mState.heading) * DistanceFlown(mState.speed, dt);
