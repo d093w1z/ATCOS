@@ -174,6 +174,10 @@ class Aircraft
     {
         return mOwnNav;
     }
+    [[nodiscard]] bool IsLevelAssigned() const
+    {
+        return mLevelAssigned;
+    }
     // Holding: to the fix, the entry its heading calls for (direct, parallel or teardrop),
     // then round the racetrack until given a heading, a direct-to, RES (on along its
     // route, if the fix was on it) or the ILS (it joins from the hold)

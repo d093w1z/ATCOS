@@ -752,6 +752,47 @@ Aircraft RoutedArrival(const Simulation& sim)
 }
 }  // namespace
 
+TEST(Simulation, ArrivalsLeftAloneStackUpAtTheirClearanceLimit)
+{
+    Simulation sim(kSector, 1);
+    sim.SetAutoSpawn(false);
+    int n = 0;
+    for (const char* gate : {"ALPHA", "BRAVO", "DELTA"})
+    {
+        FlightPlan plan = Arrival();
+        plan.entryFix = gate;
+        const auto route = sim.GetAirspace().ArrivalRoute(gate);
+        const Vec2 at = route.front().pos;
+        Aircraft a = WithPlan(MakeAc(at.x, at.y, BearingDeg(at, route[1].pos), 80U, 250.f), plan);
+        a.SetRoute(route);
+        sim.AddAircraft(SquawkCode("100" + std::to_string(++n)), a);
+    }
+    Advance(sim, 40.f * 60.f / 15.f);  // 40 game minutes, nobody talking to them
+
+    EXPECT_EQ(sim.GetSession().stats.conflictStrikes, 0);
+    std::vector<int> levels;
+    for (const auto& [sq, ac] : sim.GetAircraft())
+    {
+        ASSERT_TRUE(ac.IsHolding()) << sq.GetString();
+        EXPECT_EQ(ac.GetHold()->fix, "IF27");
+        levels.push_back(static_cast<int>(ac.GetFlightLevel()));
+    }
+    std::sort(levels.begin(), levels.end());
+    EXPECT_EQ(levels, (std::vector<int>{30, 40, 50}));
+
+    // The bottom one cleared off: the others step down
+    const auto lowest = std::min_element(
+        sim.GetAircraft().begin(), sim.GetAircraft().end(), [](const auto& a, const auto& b)
+        { return a.second.GetFlightLevel() < b.second.GetFlightLevel(); });
+    (void) sim.Execute(lowest->first.GetString() + " HDG 360");
+    Advance(sim, 4.f * 60.f / 15.f);
+    levels.clear();
+    for (const auto& [sq, ac] : sim.GetAircraft())
+        if (ac.IsHolding()) levels.push_back(static_cast<int>(ac.GetFlightLevel()));
+    std::sort(levels.begin(), levels.end());
+    EXPECT_EQ(levels, (std::vector<int>{30, 40}));
+}
+
 TEST(Simulation, DirectToAFixOnTheRouteThenCarriesOn)
 {
     Simulation sim(kSector, 1);
