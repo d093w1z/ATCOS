@@ -39,6 +39,17 @@ inline constexpr sf::Color kMapFeature{80, 140, 100};  // fixes, runways
 inline constexpr sf::Color kMapLabel{110, 175, 125};
 inline constexpr sf::Color kMapLabelActive{150, 225, 165};  // runways in use
 inline constexpr sf::Color kIls{40, 80, 120};
+// The map's brightness setting (Dim 0.6, Normal 1, Bright 1.4): Map() applies it
+inline float gMapBrightness = 1.f;
+inline sf::Color Map(sf::Color c)
+{
+    const auto scale = [](std::uint8_t v)
+    {
+        return static_cast<std::uint8_t>(
+            std::clamp(static_cast<float>(v) * gMapBrightness, 0.f, 255.f));
+    };
+    return {scale(c.r), scale(c.g), scale(c.b), c.a};
+}
 inline constexpr sf::Color kUnconcerned{105, 115, 112};  // traffic that isn't ours
 inline constexpr sf::Color kGhost{150, 150, 170};  // real position of a seeded aircraft
 

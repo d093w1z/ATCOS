@@ -20,12 +20,12 @@ constexpr float kThresholdBarPx = 5.f;
 constexpr float kFixArmPx = 5.f;
 constexpr float kArpSizePx = 3.f;
 
-const sf::Color kCtrColor = theme::Alpha(theme::kMapLine, 150);
-const sf::Color kWaypointColor = theme::Alpha(theme::kMapFeature, 180);
-const sf::Color kRunwayColor = theme::Alpha(theme::kMapFeature, 200);
-const sf::Color kThresholdColor = theme::Alpha(theme::kMapLabelActive, 220);
-const sf::Color kArpColor = theme::Alpha(theme::kMapLabelActive, 200);
-const sf::Color kIlsColor = theme::Alpha(theme::kIls, 100);
+const sf::Color kCtrColor = theme::Alpha(theme::Map(theme::kMapLine), 150);
+const sf::Color kWaypointColor = theme::Alpha(theme::Map(theme::kMapFeature), 180);
+const sf::Color kRunwayColor = theme::Alpha(theme::Map(theme::kMapFeature), 200);
+const sf::Color kThresholdColor = theme::Alpha(theme::Map(theme::kMapLabelActive), 220);
+const sf::Color kArpColor = theme::Alpha(theme::Map(theme::kMapLabelActive), 200);
+const sf::Color kIlsColor = theme::Alpha(theme::Map(theme::kIls), 100);
 
 sf::Color Faded(sf::Color c, float alphaScale)
 {
@@ -113,7 +113,7 @@ void AppendIlsCone(sf::VertexArray& va, std::vector<sf::Text>& labels, const Scr
         if (nm % kLabelEveryNM != 0) continue;
         const int feet = static_cast<int>(std::lround(d * kGlideslopeFLPerNM)) * 100;
         labels.push_back(MakeLabel(std::to_string(feet), p + across * theme::Px(kTickPx + 2.f),
-                                   Faded(theme::kIls, 0.7f)));
+                                   Faded(theme::Map(theme::kIls), 0.7f)));
     }
 }
 
@@ -168,12 +168,13 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
                    kWaypointColor, kWaypointColor);
         AppendLine(mWaypoints, {p.x, p.y - theme::Px(kFixArmPx)}, {p.x, p.y + theme::Px(kFixArmPx)},
                    kWaypointColor, kWaypointColor);
-        mLabels.push_back(MakeLabel(
-            wp.name, {p.x + theme::Px(kFixArmPx + 2.f), p.y - theme::Px(6.f)}, theme::kMapLabel));
+        mLabels.push_back(MakeLabel(wp.name,
+                                    {p.x + theme::Px(kFixArmPx + 2.f), p.y - theme::Px(6.f)},
+                                    theme::Map(theme::kMapLabel)));
     }
 
     // Procedure fixes: a small triangle (an RNAV point) and a fainter, smaller name
-    const sf::Color procColor = theme::Alpha(theme::kMapFeature, 120);
+    const sf::Color procColor = theme::Alpha(theme::Map(theme::kMapFeature), 120);
     for (const auto& wp : airspace.points)
     {
         const sf::Vector2f p = t.ToScreen({wp.x, wp.y});
@@ -184,7 +185,7 @@ void AirspaceShape::Build(const ScreenTransform& t, const Airspace& airspace, bo
         AppendLine(mWaypoints, right, left, procColor, procColor);
         AppendLine(mWaypoints, left, top, procColor, procColor);
         sf::Text label = MakeLabel(wp.name, {p.x + r + theme::Px(2.f), p.y - theme::Px(5.f)},
-                                   theme::Alpha(theme::kMapLabel, 150));
+                                   theme::Alpha(theme::Map(theme::kMapLabel), 150));
         label.setCharacterSize(theme::TextPx(9));
         mLabels.push_back(label);
     }
@@ -207,9 +208,10 @@ void AirspaceShape::PlaceRunwayLabels(const ScreenTransform& t, const Airspace& 
     for (const Runway* rwy : order)
     {
         // Active runways' designators stand out: those are the ones to clear for the ILS
-        sf::Text label = MakeLabel(
-            rwy->id, {},
-            rwy->active && ilsCones ? theme::kMapLabelActive : theme::Alpha(theme::kMapLabel, 190));
+        sf::Text label =
+            MakeLabel(rwy->id, {},
+                      rwy->active && ilsCones ? theme::Map(theme::kMapLabelActive)
+                                              : theme::Alpha(theme::Map(theme::kMapLabel), 190));
         label.setOrigin(label.getLocalBounds().getCenter());
         const sf::Vector2f th = t.ToScreen({rwy->thresholdX, rwy->thresholdY});
         const sf::Vector2f back = ScreenDir(rwy->headingDeg + 180.f);

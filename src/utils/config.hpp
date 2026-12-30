@@ -57,6 +57,7 @@ struct Settings
         std::string Labels = "Medium";   // data block size: Small, Medium, Large
         std::string Sound = "Medium";    // volume: Off, Low, Medium, High
         std::string Realism = "Standard";  // or "Realistic": see Simulation::SetRealistic
+        std::string Map = "Normal";        // map brightness: Dim, Normal, Bright
     } Menu;
 };
 
