@@ -93,6 +93,17 @@ struct FlightPlan
     unsigned int exitFL = 0;
     bool passedExitFix = false;  // set by the aircraft as it flies over exitFix
     std::string entryFix;        // arrivals: the gate it came in by (its route starts there)
+    std::string origin, destination;  // ICAO codes; empty when not known
+
+    // Whose it is: the last sector's until accepted (Pending), ours (Assumed), then the
+    // next sector's or tower's (Transferred)
+    enum class Control
+    {
+        Pending,
+        Assumed,
+        Transferred
+    };
+    Control control = Control::Assumed;
 
     [[nodiscard]] bool IsArrival() const { return kind == Kind::Arrival; }
 };
@@ -127,6 +138,10 @@ class Aircraft
 
     void SetFlightPlan(FlightPlan plan);
     [[nodiscard]] const FlightPlan& GetFlightPlan() const;
+    void SetControl(FlightPlan::Control control)
+    {
+        mPlan.control = control;
+    }
     // Overflight leaving now would meet its plan: over the exit fix, at the exit level
     [[nodiscard]] bool MeetsExitClearance() const;
 

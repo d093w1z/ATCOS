@@ -93,6 +93,11 @@ TEST(Route, SavedAndLoadedWithTheAircraft)
 {
     Aircraft a = OnRoute();
     a.AssignLevel(90.f);
+    FlightPlan plan;
+    plan.origin = "EHAM";
+    plan.destination = "EGLL";
+    plan.control = FlightPlan::Control::Transferred;
+    a.SetFlightPlan(plan);
     Fly(a, 180.f);
     std::stringstream ss;
     a.Save(ss);
@@ -103,6 +108,9 @@ TEST(Route, SavedAndLoadedWithTheAircraft)
     EXPECT_EQ(b->NextFix()->fix, "TWO");
     EXPECT_EQ(b->GetRoute().size(), 2u);
     EXPECT_EQ(b->GetRoute()[1].maxFL, 50.f);
+    EXPECT_EQ(b->GetFlightPlan().origin, "EHAM");
+    EXPECT_EQ(b->GetFlightPlan().destination, "EGLL");
+    EXPECT_EQ(b->GetFlightPlan().control, FlightPlan::Control::Transferred);
     // Still flying its assigned level, not the route's
     Aircraft c = *b;
     Fly(c, 10.f);
