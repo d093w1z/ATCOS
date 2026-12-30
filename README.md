@@ -12,9 +12,14 @@ mouse or typed ATC commands while keeping everyone separated.
 
 ## Features
 
-- **Flight model.** Speed-dependent turn rate (bank-angle limited, capped at standard
-  rate), smooth climb/descent and speed changes, and per-type performance for B777,
-  B737, A320, ATR72 and C172.
+- **Flight model.** Per-type performance for B777, B737, A320, ATR72 and C172: speeds,
+  climb and descent rates (700-2200 ft/min) and acceleration. Speeds you give are
+  indicated; aircraft fly about 2% faster through the air per 1000 ft, and the wind
+  (veering and doubling by 3000 ft) carries them, so the data block shows ground speed
+  and the speed vector the track over the ground. On a heading an aircraft drifts; on
+  its own navigation (routes, direct-to, holds, the localiser) it crabs into the wind.
+  Fast aircraft turn wider (bank-angle limited); 250 kt at most below FL100; an approach more
+  than 300 ft above the glideslope 3 NM out goes around.
 - **Start menu.** Play at the built-in airport or any real one, watch or play recorded
   or live traffic, and set the game speed and mode. It remembers the last choice.
 - **Tutorial.** From the start menu: one arrival and a prompt for each step (select it,
@@ -144,7 +149,7 @@ command-line options below skip the menu; `--game` alone plays the game as confi
 
 Window size, the time scale and the airport live in
 [`GameConfiguration.toml`](GameConfiguration.toml). The simulation runs in real units
-(nautical miles, knots, flight levels, standard-rate turns, 1000 ft/min climbs).
+(nautical miles, knots, flight levels, standard-rate turns, real climb rates).
 `TimeScale = 15` gives the arcade pace; `TimeScale = 1` is real time.
 Text and the HUD grow with the window (`UiScale = 0`, automatic) or by a fixed
 `UiScale` such as `1.5`.
