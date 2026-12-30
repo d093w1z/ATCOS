@@ -99,6 +99,14 @@ mouse or typed ATC commands while keeping everyone separated.
   glideslope for their distance out.
 - **Separation monitoring.** 3 nm / 1000 ft minima. Aircraft in conflict turn red with a
   filled blip and `CNF` over the data block; close ones turn amber with a double outline. A conflict that lasts 5 s is an incident.
+- **Safety nets.** Short-term conflict alert: every aircraft is flown on as cleared
+  (headings, routes, holds, approaches) two minutes ahead, and a pair that would lose
+  separation turns amber with `STCA` over the blocks and a warning, before it turns red.
+  On final, each arrival must be its wake turbulence spacing behind the one ahead
+  (ICAO: 4 NM behind a heavy for a heavy, 5 for a medium, 6 for a light; 5 for a light
+  behind a medium; 3 otherwise); a follower too close shows `WAKE 3.1/5`. Joining the
+  localiser at more than 30° or from above the glideslope draws a warning too. The
+  warnings cost nothing yet.
 - **Radar display.** Data blocks are text in fixed fields, as on a real scope, so they
   never change width:
 
