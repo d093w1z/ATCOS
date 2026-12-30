@@ -18,6 +18,24 @@
 #include "core/seed.hpp"
 #include "log.hpp"
 
+namespace
+{
+// A data block's value as the clearance panel's row
+ClearancePanel::Field PanelField(AircraftShape::Field field)
+{
+    switch (field)
+    {
+        case AircraftShape::Field::Level:
+            return ClearancePanel::Field::Level;
+        case AircraftShape::Field::Speed:
+            return ClearancePanel::Field::Speed;
+        case AircraftShape::Field::Heading:
+            return ClearancePanel::Field::Heading;
+    }
+    return ClearancePanel::Field::Heading;
+}
+}  // namespace
+
 RadarControl::RadarControl()
     : mCommandInput(std::make_shared<CommandInput>()),
       mGameOverlay(std::make_shared<GameOverlay>()),
@@ -925,6 +943,15 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     // Arrow keys edit the command line while it has text (or nothing is selected)
     mCommandInput->HandleEvent(event, mCommandInput->HasText() || !Selected());
 
+    // The wheel over a value in the selected aircraft's block steps it, as in the panel
+    if (const auto* ws = event->getIf<sf::Event::MouseWheelScrolled>(); ws && mSelected)
+        if (const auto shape = mShapes.find(*mSelected); shape != mShapes.end())
+            if (const auto field = shape->second->FieldAt(window.mapPixelToCoords(ws->position)))
+            {
+                if (ws->delta != 0.f) mPanel->Step(PanelField(*field), ws->delta > 0.f ? 1 : -1);
+                return;
+            }
+
     // Zoom and pan; Home (with nothing typed) shows the whole sector again
     if (mNavigation.HandleEvent(*event, window, mTransform))
     {
@@ -975,8 +1002,8 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             {
                 // Selects it, and a drag moves the block
                 Select(block->first);
-                mBlockDrag =
-                    BlockDrag{block->first, clickPos - block->second->BlockTopLeft(), clickPos};
+                mBlockDrag = BlockDrag{block->first, clickPos - block->second->BlockTopLeft(),
+                                       clickPos, false, block->second->FieldAt(clickPos)};
             }
             else
                 Deselect();
@@ -1016,7 +1043,13 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
     if (const auto* mr = event->getIf<sf::Event::MouseButtonReleased>())
     {
-        if (mr->button == sf::Mouse::Button::Left) mBlockDrag.reset();
+        if (mr->button == sf::Mouse::Button::Left && mBlockDrag)
+        {
+            // A value clicked (not dragged) in the block: type a new one in the panel
+            if (!mBlockDrag->moved && mBlockDrag->field)
+                mPanel->Edit(PanelField(*mBlockDrag->field));
+            mBlockDrag.reset();
+        }
         if (mr->button == sf::Mouse::Button::Left && mRangeDraft)
         {
             // Keep it unless it was only a click; the oldest goes past a handful

@@ -105,6 +105,7 @@ class RadarControl
         sf::Vector2f grab;
         sf::Vector2f from;
         bool moved = false;
+        std::optional<AircraftShape::Field> field;  // a value pressed: typed, if not dragged
     };
     std::optional<BlockDrag> mBlockDrag;
 

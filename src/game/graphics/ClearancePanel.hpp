@@ -41,6 +41,7 @@ class ClearancePanel : public sf::Drawable
     // The pending clearance
     void Step(Field field, int dir);  // one step up (+1) or down (-1)
     void SetHeading(float deg);       // the heading drag, a right-click
+    void Edit(Field field);           // start typing a value for it, as clicking it does
     [[nodiscard]] bool HasPending() const;
     [[nodiscard]] std::optional<std::string> TakePending();  // as a command, and clear it
     void ClearPending();

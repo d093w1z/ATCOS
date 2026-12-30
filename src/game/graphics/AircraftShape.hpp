@@ -28,7 +28,8 @@ class AircraftShape : public sf::Drawable
         Vec2 position;  // world NM
         float trackDeg;
         float speedKt;
-        std::string label;  // data block text
+        std::string label;      // data block text
+        bool editable = false;  // its fields are a game aircraft's (StateLabel's layout)
     };
 
     void Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform);
@@ -57,6 +58,17 @@ class AircraftShape : public sf::Drawable
 
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;  // the blip
     [[nodiscard]] bool BlockContains(const sf::Vector2f& point) const;  // the data block
+
+    // The data block's values a controller can change: the level (and cleared level),
+    // the speed, and on the full block the heading
+    enum class Field
+    {
+        Level,
+        Speed,
+        Heading
+    };
+    // Which of them is at `point`, on a game aircraft's block (not a watched one's)
+    [[nodiscard]] std::optional<Field> FieldAt(const sf::Vector2f& point) const;
 
     // Data block text (UTF-8): `full` adds a line with the heading or fix, speed and type
     [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft, bool full = true,
@@ -93,6 +105,8 @@ class AircraftShape : public sf::Drawable
     std::vector<sf::CircleShape> mTrail;  // trail dots for the current frame
 
     bool mSelected = false;
+    bool mEditable = false;
+    bool mAlertLine = false;  // CNF above the fields
     sf::Vector2f mCenter;     // blip, screen px
     sf::Vector2f mBlockSize;  // data block box, px
     int mSlot = 0;            // where the data block sits around the blip

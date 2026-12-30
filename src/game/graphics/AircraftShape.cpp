@@ -48,7 +48,7 @@ void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
                          const ScreenTransform& transform, const Airspace* airspace)
 {
     Sync(Blip{aircraft.GetPosition(), aircraft.GetHeading(), aircraft.GetSpeed(),
-              StateLabel(aircraft, highlight.selected || highlight.expanded, airspace)},
+              StateLabel(aircraft, highlight.selected || highlight.expanded, airspace), true},
          highlight, transform);
 }
 
@@ -125,6 +125,8 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
 
     // In conflict the data block says so too, on a line of its own above the fields
     const std::string label = (highlight.conflict ? "CNF\n" : "") + blip.label;
+    mAlertLine = highlight.conflict;
+    mEditable = blip.editable;
     mLabel.setString(sf::String::fromUtf8(label.begin(), label.end()));
     mLabel.setCharacterSize(theme::TextPx(mLabelPx));
     mLabel.setFillColor(col);
@@ -339,4 +341,39 @@ bool AircraftShape::ContainsPoint(const sf::Vector2f& point) const
 bool AircraftShape::BlockContains(const sf::Vector2f& point) const
 {
     return mBlock.contains(point);
+}
+
+std::optional<AircraftShape::Field> AircraftShape::FieldAt(const sf::Vector2f& point) const
+{
+    if (!mEditable || !mBlock.contains(point)) return std::nullopt;
+    // StateLabel's lines: callsign; "level[trend cleared] gs"; "Hhdg Sspd type"
+    const sf::String text = mLabel.getString();
+    std::vector<std::size_t> starts{0};
+    for (std::size_t i = 0; i < text.getSize(); ++i)
+        if (text[i] == U'\n') starts.push_back(i + 1);
+    starts.push_back(text.getSize() + 1);
+    const float lineHeight = mLabel.getFont().getLineSpacing(mLabel.getCharacterSize());
+    // Characters [from, to) of line `line` (counted from the callsign) hold `point`
+    const auto hit = [&](std::size_t line, std::size_t from, std::size_t to)
+    {
+        line += mAlertLine ? 1 : 0;
+        if (line + 1 >= starts.size()) return false;
+        const std::size_t begin = starts[line];
+        const std::size_t end = starts[line + 1] - 1;
+        if (begin + from >= end) return false;
+        const sf::Vector2f a = mLabel.findCharacterPos(begin + from);
+        const sf::Vector2f b = mLabel.findCharacterPos(std::min(begin + to, end));
+        return point.x >= a.x && point.x < b.x && point.y >= a.y && point.y < a.y + lineHeight;
+    };
+    const auto lineLength = [&](std::size_t line)
+    {
+        line += mAlertLine ? 1 : 0;
+        return line + 1 < starts.size() ? starts[line + 1] - 1 - starts[line] : 0;
+    };
+    const std::size_t level = lineLength(1);
+    if (hit(1, 0, level - 3)) return Field::Level;  // up to the space before the speed
+    if (hit(1, level - 2, level)) return Field::Speed;
+    if (hit(2, 0, 4)) return Field::Heading;
+    if (hit(2, 5, 9)) return Field::Speed;
+    return std::nullopt;
 }
