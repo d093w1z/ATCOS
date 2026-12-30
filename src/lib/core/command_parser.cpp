@@ -94,8 +94,8 @@ ParseResult CommandParser::Parse(std::string_view input)
         return {{}, "Non-numeric value '" + valueToken + "'"};
     }
 
-    if (*verb == CommandType::Heading && (value < 0.f || value >= 360.f))
-        return {{}, "Heading must be in [0, 360)"};
+    if (*verb == CommandType::Heading && (value < 0.f || value > 360.f))
+        return {{}, "Heading must be 0-360"};  // 360 is north, as controllers say it
     if ((*verb == CommandType::Speed || *verb == CommandType::FlightLevel) && value < 0.f)
         return {{}, "Value must be >= 0"};
 

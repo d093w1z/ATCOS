@@ -86,9 +86,16 @@ TEST(CommandParser, MissingVerbAndValue)
 
 TEST(CommandParser, HeadingOutOfRange)
 {
-    auto r = CommandParser::Parse("1234 HDG 360");
+    auto r = CommandParser::Parse("1234 HDG 361");
     EXPECT_FALSE(r.command.has_value());
     EXPECT_FALSE(r.error.empty());
+}
+
+TEST(CommandParser, HeadingNorthIs360)
+{
+    auto r = CommandParser::Parse("1234 TL 360");
+    ASSERT_TRUE(r.command.has_value()) << r.error;
+    EXPECT_FLOAT_EQ(r.command->value, 360.f);
 }
 
 TEST(CommandParser, NegativeHeading)
