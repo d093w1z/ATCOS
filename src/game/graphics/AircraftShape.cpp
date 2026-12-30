@@ -123,9 +123,8 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     mSepRing.setOutlineColor({col.r, col.g, col.b, 110});
     mSepRing.setOutlineThickness(1.f);
 
-    // In conflict the data block says so too, at the end of its first line
-    std::string label = blip.label;
-    if (highlight.conflict) label.insert(std::min(label.find('\n'), label.size()), " CNF");
+    // In conflict the data block says so too, on a line of its own above the fields
+    const std::string label = (highlight.conflict ? "CNF\n" : "") + blip.label;
     mLabel.setString(sf::String::fromUtf8(label.begin(), label.end()));
     mLabel.setCharacterSize(theme::TextPx(mLabelPx));
     mLabel.setFillColor(col);
