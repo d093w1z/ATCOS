@@ -203,6 +203,15 @@ const Airspace& Airspace::Builtin()
     return kBuiltin;
 }
 
+Vec2 WindAt(const Wind& surface, float fl)
+{
+    static constexpr float kGradientFL = 30.f;
+    static constexpr float kVeerDeg = 30.f;
+    const float aloft = std::clamp(fl / kGradientFL, 0.f, 1.f);
+    const float from = surface.fromDeg + kVeerDeg * aloft;
+    return HeadingVector(from + 180.f) * (surface.kt * (1.f + aloft));
+}
+
 std::string Airspace::NeighbourToward(float bearingDeg) const
 {
     const auto best = std::min_element(

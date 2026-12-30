@@ -146,6 +146,7 @@ void Simulation::Update(float dt)
     UpdateWind(simDt);
     for (auto& [squawk, aircraft] : mAircraft)
     {
+        aircraft.SetWind(WindAt(mWind, static_cast<float>(aircraft.GetFlightLevel())));
         aircraft.Update(simDt);
         if (const auto reason = aircraft.TakeGoAround())
         {

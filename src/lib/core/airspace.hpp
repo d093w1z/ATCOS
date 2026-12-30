@@ -83,6 +83,10 @@ struct Wind
     float kt = 10.f;
 };
 
+// The wind at a flight level for `surface` wind: veering by up to 30° and doubling by
+// 3000 ft, above the surface's friction. As the air's velocity in kt (x east, y north).
+[[nodiscard]] Vec2 WindAt(const Wind& surface, float fl);
+
 // Marks the runways in use for wind from `windFromDeg`, as a real airport would: of the
 // longest strip, the end that lands most nearly into the wind, plus every runway within
 // 30° of it, e.g. both 27s at Heathrow. Builds the procedures for them again.

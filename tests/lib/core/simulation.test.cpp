@@ -548,6 +548,7 @@ TEST(Simulation, IlsRejectedPastTheRunway)
 TEST(Simulation, SustainedConflictCostsStrikesAndEndsGame)
 {
     Simulation sim(kSector, 1);
+    sim.SetWind({270.f, 0.f});  // calm: they stay put
     // Two stationary aircraft on top of each other
     sim.AddAircraft(SquawkCode("1000"), MakeAc(0.f, 2.f, 0.f, 100U, 0.f));
     sim.AddAircraft(SquawkCode("2000"), MakeAc(0.7f, 2.f, 0.f, 100U, 0.f));

@@ -261,3 +261,14 @@ TEST(Procedures, LinedUpFarOutGoesStraightToTheIf)
     UseRunwaysForWind(a, 270.f);
     EXPECT_EQ(Names(a.ApproachRoute({20.f, 1.f})), (std::vector<std::string>{"IF27"}));
 }
+
+TEST(Wind, VeersAndStrengthensWithHeight)
+{
+    const Wind surface{270.f, 10.f};
+    const Vec2 low = WindAt(surface, 0.f);  // from the west: the air moves east
+    EXPECT_NEAR(low.x, 10.f, 0.01f);
+    EXPECT_NEAR(low.y, 0.f, 0.01f);
+    const Vec2 high = WindAt(surface, 60.f);  // from 300 at 20 kt
+    EXPECT_NEAR(std::hypot(high.x, high.y), 20.f, 0.01f);
+    EXPECT_NEAR(BearingDeg({0.f, 0.f}, high), 120.f, 0.1f);
+}
