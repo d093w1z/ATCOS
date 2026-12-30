@@ -868,12 +868,14 @@ void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
             const sf::Color tickCol =
                 theme::Alpha(theme::kSelected, major ? alpha : static_cast<uint8_t>(alpha * 2 / 3));
             // Perpendicular to the track, in screen space (y down)
-            const Vec2 dir = HeadingVector(ghost.GetHeading() + 90.f);
+            const Vec2 dir = HeadingVector(ghost.GetTrack() + 90.f);
             const sf::Vector2f perp{dir.x * tickLen, -dir.y * tickLen};
             mPredictivePath->append({p + perp, tickCol});
             mPredictivePath->append({p - perp, tickCol});
         }
-        const sf::Color dashCol = theme::Alpha(theme::kSelected, static_cast<uint8_t>(alpha / 3));
+        // Visible against the scope (it was all but hidden), fading out with time
+        const sf::Color dashCol =
+            theme::Alpha(theme::kSelected, static_cast<uint8_t>(40.f + alpha * 0.6f));
         mPredictivePath->append({prev, dashCol});
         mPredictivePath->append({p, dashCol});
         prev = p;
