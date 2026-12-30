@@ -33,7 +33,8 @@ RadarControl::RadarControl()
       mSidebar(std::make_shared<GameSidebar>()),
       mSettings(std::make_shared<SettingsPanel>()),
       mWindArrow(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
-      mWindText(std::make_shared<sf::Text>(UiFont()))
+      mWindText(std::make_shared<sf::Text>(UiFont())),
+      mRangeVerts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines))
 {
     mDragLabel->setFillColor(theme::kSelected);
     mDragLabel->setOutlineColor(theme::kPanel);
@@ -435,6 +436,7 @@ void RadarControl::Update(float dt)
             }
         }
     }
+    DrawRangeLines();
     if (mSeed) mRenderEngine->AddDrawables(mAttributionText);
 
     // The sidebar: status, then the selected aircraft (or how to pick one), then the log
@@ -498,6 +500,53 @@ void RadarControl::SyncShapes()
     }
     // Data blocks stay on the scope
     AircraftShape::Declutter(shapes, mScope);
+}
+
+RadarControl::RangeEnd RadarControl::RangeEndAt(sf::Vector2f screen) const
+{
+    for (const auto& [squawk, shape] : mShapes)
+        if (shape->ContainsPoint(screen))
+            if (const auto it = mSim.GetAircraft().find(squawk); it != mSim.GetAircraft().end())
+                return {squawk, it->second.GetPosition()};
+    return {std::nullopt, mTransform.ToWorld(screen)};
+}
+
+void RadarControl::DrawRangeLines()
+{
+    // Bearing and distance halfway along each line, the line from end to end
+    mRangeVerts->clear();
+    mRangeLabels.clear();
+    const auto follow = [&](RangeEnd& end)
+    {
+        if (!end.aircraft) return;
+        if (const auto it = mSim.GetAircraft().find(*end.aircraft); it != mSim.GetAircraft().end())
+            end.point = it->second.GetPosition();
+    };
+    const sf::Color col = theme::Alpha(theme::kWarning, 200);
+    const auto draw = [&](RangeLine& line)
+    {
+        follow(line.from);
+        follow(line.to);
+        const sf::Vector2f a = mTransform.ToScreen(line.from.point);
+        const sf::Vector2f b = mTransform.ToScreen(line.to.point);
+        mRangeVerts->append({a, col});
+        mRangeVerts->append({b, col});
+        char text[32];
+        std::snprintf(
+            text, sizeof text, "%03d %.1fNM",
+            static_cast<int>(std::lround(BearingDeg(line.from.point, line.to.point))) % 360,
+            Distance(line.from.point, line.to.point));
+        auto label = std::make_shared<sf::Text>(UiFont(), text, theme::TextPx(11));
+        label->setFillColor(col);
+        label->setOutlineColor(theme::kBackground);
+        label->setOutlineThickness(theme::Px(2.f));
+        label->setPosition((a + b) / 2.f + sf::Vector2f{theme::Px(6.f), -theme::Px(14.f)});
+        mRangeLabels.push_back(std::move(label));
+    };
+    for (RangeLine& line : mRangeLines) draw(line);
+    if (mRangeDraft) draw(*mRangeDraft);
+    mRenderEngine->AddDrawables(mRangeVerts);
+    for (const auto& label : mRangeLabels) mRenderEngine->AddDrawables(label);
 }
 
 void RadarControl::DrawPredictivePath(const Aircraft& aircraft)
@@ -667,6 +716,8 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     {
         if (mPanel->HasPending())
             mPanel->ClearPending();
+        else if (!mRangeLines.empty())
+            mRangeLines.clear();
         else if (Selected())
             Deselect();
         else
@@ -726,6 +777,15 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     {
         const sf::Vector2f clickPos = window.mapPixelToCoords(mb->position);
 
+        const bool ctrl = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl) ||
+                          sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RControl);
+        if (mb->button == sf::Mouse::Button::Left && ctrl)
+        {
+            // Ctrl+drag: a range/bearing line
+            const RangeEnd start = RangeEndAt(clickPos);
+            mRangeDraft = RangeLine{start, start};
+            return;
+        }
         if (mb->button == sf::Mouse::Button::Left)
         {
             // Click an aircraft to select it and start a heading drag, or its data block
@@ -756,7 +816,9 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
                 Deselect();
         }
 
-        // Right-click: turn the selected aircraft toward the cursor
+        // Right-click: turn the selected aircraft toward the cursor; with none selected,
+        // clear the range/bearing lines
+        if (mb->button == sf::Mouse::Button::Right && !Selected()) mRangeLines.clear();
         if (mb->button == sf::Mouse::Button::Right)
         {
             if (Aircraft* ac = Selected())
@@ -771,6 +833,7 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     if (const auto* mm = event->getIf<sf::Event::MouseMoved>())
     {
         if (mDragging) mDragScreenPos = window.mapPixelToCoords(mm->position);
+        if (mRangeDraft) mRangeDraft->to = RangeEndAt(window.mapPixelToCoords(mm->position));
         if (mBlockDrag)
         {
             const sf::Vector2f p = window.mapPixelToCoords(mm->position);
@@ -787,6 +850,15 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     if (const auto* mr = event->getIf<sf::Event::MouseButtonReleased>())
     {
         if (mr->button == sf::Mouse::Button::Left) mBlockDrag.reset();
+        if (mr->button == sf::Mouse::Button::Left && mRangeDraft)
+        {
+            // Keep it unless it was only a click; the oldest goes past a handful
+            static constexpr std::size_t kMaxRangeLines = 6;
+            if (Distance(mRangeDraft->from.point, mRangeDraft->to.point) > 0.2f)
+                mRangeLines.push_back(*mRangeDraft);
+            if (mRangeLines.size() > kMaxRangeLines) mRangeLines.erase(mRangeLines.begin());
+            mRangeDraft.reset();
+        }
         if (mr->button == sf::Mouse::Button::Left && mDragging)
         {
             mDragging = false;
