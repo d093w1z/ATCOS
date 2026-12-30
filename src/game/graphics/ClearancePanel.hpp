@@ -52,6 +52,10 @@ class ClearancePanel : public sf::Drawable
     // value is being typed), so nothing else should act on it.
     std::optional<std::string> HandleEvent(const sf::Event& event, bool& consumed);
     void Update(float dt);  // a held -/+ repeats
+    // Where a control is, for pointing at it: a field's row, or a button by its command
+    // ("ILS 27", "DCT ALPHA") or "SEND"
+    [[nodiscard]] std::optional<sf::FloatRect> RowBounds(Field field) const;
+    [[nodiscard]] std::optional<sf::FloatRect> ButtonBounds(const std::string& command) const;
     // A value is being typed: the keys belong to the panel
     [[nodiscard]] bool IsEditing() const
     {
