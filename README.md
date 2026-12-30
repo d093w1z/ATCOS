@@ -33,7 +33,17 @@ mouse or typed ATC commands while keeping everyone separated.
   exit level. Departures take off from the runway in use, climb straight ahead to 5000 ft
   and wait for a climb and a `DCT` to their gate, so every aircraft needs work from the
   controller. Generated aircraft fly for made-up airlines (`NRV412`); real traffic keeps
-  its real callsigns.
+  its real callsigns. Each has an origin and a destination: real airports 80-500 NM away
+  (at the built-in aerodrome, a fixed set), on the side it comes in from or leaves by.
+- **Hand-offs.** A new flight is still the last sector's (or, for a departure, tower's):
+  its data block is white and its strip says `NEW`. `ACC` (or the first instruction you
+  give it) accepts it, and it turns green. When you're done with it, transfer it: an
+  arrival to tower with `TWR` once it is on the localiser, an overflight or departure to
+  centre with `HND` near the boundary. Transferred flights turn grey and take no more
+  instructions; one that lands or leaves still on your frequency scores a point less.
+- **Strips.** With nothing selected, the sidebar shows a strip for each flight that is
+  yours or coming: callsign, type, origin-destination, and its entry gate or exit fix and
+  level. Click one to select it.
 - **Routes.** Arrivals come in over a gate and fly an arrival route on their own: the
   gate, an initial approach fix inside it (`BRAAR`), downwind and base fixes when the
   runway needs them (`DN27`, `BN27`), and the intermediate fix 10 NM out on the
@@ -157,7 +167,7 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 |---|---|
 | Click aircraft or its data block | Select |
 | `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
-| Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT (the fixes ahead on its route, else the gates) / ILS / RESUME ROUTE / HOLD AT buttons; `SEND` / `CANCEL` |
+| Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT (the fixes ahead on its route, else the gates) / ILS / RESUME ROUTE / HOLD AT / ACCEPT / CONTACT TOWER / HAND OFF buttons; `SEND` / `CANCEL` |
 | Drag from aircraft / right-click | Turn toward that point at once (sends anything else set up too) |
 | Left / Right, Up / Down | New heading -/+ 5°, speed -/+ 10 kt (with nothing typed) |
 | `Shift`+Up / Down | New level -/+ 1000 ft |
@@ -190,7 +200,9 @@ NRV412 DCT ALPHA  fly direct to fix ALPHA (gates and route fixes are labelled on
 NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, ahead of the runway)
 NRV412 HOLD BRAAR hold at a fix (published inbound course, right turns)
 NRV412 RES        resume own navigation on its route (after a heading or a hold)
-NRV412 HND        hand off to the next sector (overflights and departures, near the boundary)
+NRV412 ACC        accept a new flight (any instruction does too)
+NRV412 TWR        transfer an arrival on the localiser to tower
+NRV412 HND        transfer to centre (overflights and departures, near the boundary)
 NRV412 FL 40 HDG 120 ILS 27   several at once, read back as one
 ```
 
@@ -199,7 +211,9 @@ Scoring:
 | Outcome | Points |
 |---|---|
 | Arrival landed on the ILS | +3 |
+| ... without being sent to tower first (`TWR`) | +2 |
 | Overflight or departure leaves over its exit fix at its exit level (±500 ft) | +2 |
+| ... without being handed to centre first (`HND`) | +1 |
 | Overflight or departure leaves off its clearance | 0 |
 | Go-around | Endless: -1 |
 | Arrival leaves the sector (incident) | Endless: -5, Challenge: strike |
