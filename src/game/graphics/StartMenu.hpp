@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "Widgets.hpp"
 #include "config.hpp"
 
 // The start screen: what to play or watch. Up/Down choose, Left/Right change the value,
@@ -57,8 +58,10 @@ class StartMenu : public sf::Drawable
 
     std::vector<sf::Text> mTexts;
     sf::RectangleShape mHighlight;
+    std::vector<ui::Button> mButtons;  // a box per row, < and > on lists
+    sf::Vector2f mMouse;
     std::vector<sf::FloatRect> mRowBounds;    // per item, for the mouse
-    std::vector<sf::FloatRect> mValueBounds;  // per item: its value text
+    std::vector<sf::FloatRect> mValueBounds;  // per item: its value column
 
     [[nodiscard]] Item Current() const;
     void Step(int rows);   // Up / Down
