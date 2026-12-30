@@ -99,7 +99,7 @@ void Simulation::Update(float dt)
     UpdateSeparation();
     RemoveLandedAndExited();
 
-    if (mSession.spawnTimer >= mSession.SpawnInterval())
+    if (mSession.spawnTimer * mTrafficRate >= mSession.SpawnInterval())
     {
         if (mAutoSpawn) SpawnAircraft();
         mSession.spawnTimer = 0.f;

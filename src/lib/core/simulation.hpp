@@ -76,6 +76,11 @@ class Simulation
         mSession.mode = mode;
     }
     [[nodiscard]] float GetTimeScale() const;
+    // Spawns this many times as often as the session's interval (1 = normal)
+    void SetTrafficRate(float rate)
+    {
+        mTrafficRate = rate;
+    }
 
     // Start a new game: clear traffic, reset the session, spawn the opening aircraft
     void Reset();
@@ -136,6 +141,7 @@ class Simulation
     Rect mSector;
     Airspace mAirspace;
     float mTimeScale = kDefaultTimeScale;
+    float mTrafficRate = 1.f;
     bool mAutoSpawn = true;
     std::mt19937 mRng;
     unsigned int mNextSquawk = 0;

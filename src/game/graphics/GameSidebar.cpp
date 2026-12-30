@@ -146,7 +146,8 @@ void GameSidebar::Update(const Status& status)
     {
         ui::Button b{sf::FloatRect({pad + static_cast<float>(i) * (w + gap), y}, {w, h}),
                      row[i].first};
-        b.active = row[i].second == Action::Pause && status.paused;
+        b.active = (row[i].second == Action::Pause && status.paused) ||
+                   (row[i].second == Action::Menu && status.settingsOpen);
         mButtons.emplace_back(b, row[i].second);
     }
     y += h + theme::Px(12.f);

@@ -32,6 +32,13 @@ class AircraftShape : public sf::Drawable
     void Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform);
     void Sync(const Aircraft& aircraft, Highlight highlight, const ScreenTransform& transform);
 
+    // Trail dots kept (0 = no trail) and the data block's text size
+    void SetStyle(std::size_t trailDots, unsigned labelPx)
+    {
+        mTrailDots = trailDots;
+        mLabelPx = labelPx;
+    }
+
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;  // the blip
     [[nodiscard]] bool BlockContains(const sf::Vector2f& point) const;  // the data block
 
@@ -46,6 +53,8 @@ class AircraftShape : public sf::Drawable
 
    private:
     float mSize;
+    std::size_t mTrailDots = 8;
+    unsigned mLabelPx = 11;
 
     sf::VertexArray mBody;           // diamond blip (5 vertices, LineStrip)
     // Shape cues besides colour: filled in conflict, a second outline when close

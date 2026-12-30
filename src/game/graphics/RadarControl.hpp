@@ -16,6 +16,7 @@
 #include "RenderEngine.hpp"
 #include "ScopeNavigation.hpp"
 #include "ScreenTransform.hpp"
+#include "SettingsPanel.hpp"
 #include "core/feed.hpp"
 #include "core/simulation.hpp"
 
@@ -40,6 +41,9 @@ class RadarControl
     {
         mSim.SetMode(mode);
     }
+    // The settings page's values (traffic, display, mode for the next game, game speed),
+    // applied now and changed by the page. Owned by the caller, which saves them.
+    void SetOptions(Settings::_Menu* options);
     // Save the game to `path` every minute and when it closes, and delete the file when
     // the game is over. Not for games with real traffic, which can't be resumed.
     void SaveTo(std::string path);
@@ -101,6 +105,14 @@ class RadarControl
     std::shared_ptr<EventCues> mEventCues;
     std::shared_ptr<ClearancePanel> mPanel;  // the selected aircraft's clearances
     std::shared_ptr<GameSidebar> mSidebar;   // status, buttons, panel and log on the left
+    std::shared_ptr<SettingsPanel> mSettings;  // in the panel's place while open
+    bool mSettingsOpen = false;
+    Settings::_Menu* mOptions = nullptr;
+    std::size_t mTrailDots = 8;
+    unsigned mLabelPx = 11;
+    bool mRings = true;
+    void ApplyOptions();
+    void HandleSettings(SettingsPanel::Action action);
     sf::FloatRect mScope;                    // the rest of the window: the radar
 
     [[nodiscard]] Aircraft* Selected();

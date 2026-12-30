@@ -163,13 +163,14 @@ std::string StartMenu::Value(Item item) const
     switch (item)
     {
         case Item::Continue:
-            return "   " + mOptions.savedGame.value_or("no saved game");
-        case Item::Play: return "   ATCOS aerodrome";  // in line with the < > values
+            return mOptions.savedGame.value_or("no saved game");
+        case Item::Play:
+            return "ATCOS aerodrome";
         case Item::PlayAirport:
         {
-            v = "   " + mState.Airport;
+            v = mState.Airport;
             if (Current() == item && mState.Airport.size() < kIcaoLength) v += "_";
-            if (mState.Airport.empty()) return v + "  type an ICAO code";
+            if (mState.Airport.empty()) return v.empty() ? "type an ICAO code" : v + "  type an ICAO code";
             // Not found is only worth saying once the code is complete
             if (!mAirportName && mState.Airport.size() < kIcaoLength) return v;
             // As much of the name as fits in the value column (monospace: ~0.6 em a char)
@@ -198,7 +199,7 @@ std::string StartMenu::Value(Item item) const
             break;
         case Item::Quit: return "";
     }
-    return "<  " + v + "  >";
+    return v;
 }
 
 std::optional<Item> StartMenu::HandleEvent(const sf::Event& event, const sf::RenderWindow& window)
@@ -251,6 +252,7 @@ std::optional<Item> StartMenu::HandleEvent(const sf::Event& event, const sf::Ren
     else if (const auto* moved = event.getIf<sf::Event::MouseMoved>())
     {
         const sf::Vector2f p = window.mapPixelToCoords(moved->position);
+        mMouse = p;
         for (std::size_t i = 0; i < mRowBounds.size(); ++i)
             if (mRowBounds[i].contains(p)) mState.Item = static_cast<int>(i);
     }
@@ -281,6 +283,7 @@ void StartMenu::Layout()
 {
     using theme::Px;
     mTexts.clear();
+    mButtons.clear();
     mRowBounds.clear();
     mValueBounds.clear();
 
@@ -323,20 +326,32 @@ void StartMenu::Layout()
                                   : unavailable ? theme::kTextMuted
                                                 : theme::kText,
                                   {left + Px(10.f), textY}));
+        // The value column: < value > for lists
+        const float arrow = Px(24.f);
+        const float arrowH = rowH - Px(10.f);
+        const sf::FloatRect column({valueX, y + Px(3.f)},
+                                   {left + width - Px(6.f) - valueX, arrowH});
         mTexts.push_back(MakeText(Value(item), 14, current ? theme::kText : theme::kTextMuted,
-                                  {valueX, textY + Px(1.f)}));
-        mValueBounds.push_back(mTexts.back().getGlobalBounds());
+                                  {valueX + arrow + Px(10.f), textY + Px(1.f)}));
+        mValueBounds.push_back(column);
+        const sf::FloatRect row({left, y}, {width, rowH - Px(4.f)});
+        mButtons.push_back({row, "", current});
+        if (HasList(item))
+        {
+            mButtons.push_back({{column.position, {arrow, arrowH}}, "<"});
+            mButtons.push_back(
+                {{{column.position.x + column.size.x - arrow, column.position.y}, {arrow, arrowH}},
+                 ">"});
+        }
         if (current)
         {
-            mHighlight.setPosition({left, y});
-            mHighlight.setSize({width, rowH - Px(2.f)});
+            mHighlight.setPosition(row.position);
+            mHighlight.setSize(row.size);
         }
         mRowBounds.emplace_back(sf::Vector2f{left, y}, sf::Vector2f{width, rowH});
         y += rowH;
     }
     mHighlight.setFillColor(theme::Alpha(theme::kSelected, 28));
-    mHighlight.setOutlineColor(theme::Alpha(theme::kSelected, 120));
-    mHighlight.setOutlineThickness(1.f);
 
     y += Px(8.f);
     if (!mError.empty())
@@ -353,5 +368,8 @@ void StartMenu::Layout()
 void StartMenu::draw(sf::RenderTarget& target, sf::RenderStates states) const
 {
     target.draw(mHighlight, states);
+    // Rows light up by being chosen, not under the mouse: the mouse chooses them
+    for (const ui::Button& b : mButtons)
+        ui::DrawButton(target, states, b, b.label.empty() ? sf::Vector2f{-1.f, -1.f} : mMouse, 14);
     for (const auto& t : mTexts) target.draw(t, states);
 }

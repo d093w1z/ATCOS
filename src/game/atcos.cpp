@@ -353,6 +353,7 @@ void ATCOSApp::StartGame(const std::optional<AirportRecord>& airport, float time
     mRadar = std::make_shared<RadarControl>();
     mRadar->AddRenderEngine(mRenderEngine);
     mRadar->Start(mWindow.getSize(), timeScale, airport, std::move(source));
+    mRadar->SetOptions(&mConfig.GetSettings().Menu);
 }
 
 void ATCOSApp::PlayWatchedTraffic()
@@ -368,6 +369,7 @@ void ATCOSApp::PlayWatchedTraffic()
 
 void ATCOSApp::ShowMenu()
 {
+    if (mRadar) mConfig.SaveMenu(kMenuFile);  // what the settings page changed
     mRenderEngine->ClearDrawables();
     mRadar.reset();
     mWatch.reset();  // stops a live feed (and a recording)
@@ -398,7 +400,10 @@ void ATCOSApp::StartFromMenu(StartMenu::Item item)
         mWindow.close();
         return;
     }
-    const Settings::_Menu& state = mMenu->State();
+    // The game's settings page changes these, so they are the menu's choice from now
+    Settings::_Menu& state = mConfig.GetSettings().Menu;
+    state = mMenu->State();
+    state.Item = static_cast<int>(item);
     Launch launch;
     launch.game = item == Item::Continue || item == Item::Play || item == Item::PlayAirport ||
                   item == Item::PlayRecording || item == Item::PlayLive;
@@ -427,15 +432,13 @@ void ATCOSApp::StartFromMenu(StartMenu::Item item)
         mMenu->ShowError(e.what());
         return;
     }
-    Settings::_Menu& saved = mConfig.GetSettings().Menu;
-    saved = state;
-    saved.Item = static_cast<int>(item);
     mConfig.SaveMenu(kMenuFile);
     mMenu.reset();
 }
 
 ATCOSApp::~ATCOSApp()
 {
+    if (mRadar) mConfig.SaveMenu(kMenuFile);
     ATCOS_INFO("Game Shutdown");
 }
 

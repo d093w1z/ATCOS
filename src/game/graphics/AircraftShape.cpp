@@ -11,9 +11,8 @@
 
 // Speed vector: where the aircraft will be in 2 minutes (a common radar setting)
 static constexpr float kVelVectorSecs = 120.f;
-// History dots: one per this much distance flown, at most kTrailDots
+// History dots: one per this much distance flown
 static constexpr float kTrailSpacingNM = 0.3f;
-static constexpr std::size_t kTrailDots = 8;
 
 AircraftShape::AircraftShape(float size)
     : mSize(size),
@@ -69,10 +68,8 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
 
     // History trail: drop a dot each time the aircraft has flown kTrailSpacingNM
     if (mTrailWorld.empty() || Distance(mTrailWorld.front(), pos) >= kTrailSpacingNM)
-    {
         mTrailWorld.push_front(pos);
-        if (mTrailWorld.size() > kTrailDots) mTrailWorld.pop_back();
-    }
+    while (mTrailWorld.size() > mTrailDots) mTrailWorld.pop_back();
     mTrail.clear();
     for (const Vec2& p : mTrailWorld)
     {
@@ -118,7 +115,7 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     std::string label = blip.label;
     if (highlight.conflict) label.insert(std::min(label.find('\n'), label.size()), " CNF");
     mLabel.setString(label);
-    mLabel.setCharacterSize(theme::TextPx(11));
+    mLabel.setCharacterSize(theme::TextPx(mLabelPx));
     mLabel.setFillColor(col);
     const sf::FloatRect lb = mLabel.getLocalBounds();
     mBlockSize = {lb.size.x + theme::Px(8.f), lb.size.y + theme::Px(6.f)};

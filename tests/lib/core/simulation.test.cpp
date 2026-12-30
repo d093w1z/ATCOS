@@ -507,6 +507,15 @@ TEST(Simulation, EndlessCostsPointsInsteadOfStrikes)
     EXPECT_EQ(sim.GetSession().mode, GameMode::Endless);  // a new game keeps the mode
 }
 
+TEST(Simulation, TrafficRateSpawnsMoreOften)
+{
+    Simulation sim(kSector, 1);
+    sim.SetTimeScale(1.f);
+    sim.SetTrafficRate(2.f);
+    sim.Update(GameSession::kFirstSpawnInterval / 2.f + 0.1f);
+    EXPECT_EQ(sim.GetAircraft().size(), 1U);
+}
+
 TEST(GameSession, EndlessGoAroundsCostAPoint)
 {
     GameSession session;
