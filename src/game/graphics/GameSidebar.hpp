@@ -18,7 +18,7 @@ class GameSidebar : public sf::Drawable
     {
         Pause,  // or resume
         Help,
-        Menu,  // pauses first; again while paused leaves the game
+        Menu,  // the settings page, with the way out of the game
         Slower,
         Faster
     };
@@ -31,6 +31,7 @@ class GameSidebar : public sf::Drawable
         int aircraft = 0;
         int arrivals = 0;
         bool paused = false;
+        bool settingsOpen = false;
     };
 
     GameSidebar();

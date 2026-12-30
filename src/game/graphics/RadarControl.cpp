@@ -30,7 +30,8 @@ RadarControl::RadarControl()
       mAttributionText(std::make_shared<sf::Text>(UiFont())),
       mEventCues(std::make_shared<EventCues>()),
       mPanel(std::make_shared<ClearancePanel>()),
-      mSidebar(std::make_shared<GameSidebar>())
+      mSidebar(std::make_shared<GameSidebar>()),
+      mSettings(std::make_shared<SettingsPanel>())
 {
     mDragLabel->setFillColor(theme::kSelected);
     mDragLabel->setOutlineColor(theme::kPanel);
@@ -90,6 +91,45 @@ bool RadarControl::Resume(std::istream& saved)
     ATCOS_INFO("Resumed a saved game: {} aircraft, score {}", mSim.GetAircraft().size(),
                mSim.GetSession().score);
     return true;
+}
+
+void RadarControl::SetOptions(Settings::_Menu* options)
+{
+    mOptions = options;
+    ApplyOptions();
+}
+
+void RadarControl::ApplyOptions()
+{
+    if (!mOptions) return;
+    const Settings::_Menu& o = *mOptions;
+    mSim.SetTrafficRate(o.Traffic == "Light" ? 0.6f : o.Traffic == "Busy" ? 1.6f : 1.f);
+    mTrailDots = o.Trails == "Off" ? 0 : o.Trails == "Long" ? 20 : 8;
+    mLabelPx = o.Labels == "Small" ? 10 : o.Labels == "Large" ? 13 : 11;
+    mRings = o.Rings != "Off";
+    RebuildScope();
+}
+
+void RadarControl::HandleSettings(SettingsPanel::Action action)
+{
+    switch (action)
+    {
+        case SettingsPanel::Action::Changed:
+            ApplyOptions();
+            break;
+        case SettingsPanel::Action::Slower:
+            StepSpeed(-1);
+            break;
+        case SettingsPanel::Action::Faster:
+            StepSpeed(1);
+            break;
+        case SettingsPanel::Action::Close:
+            mSettingsOpen = false;
+            break;
+        case SettingsPanel::Action::Leave:
+            mWantsMenu = true;
+            break;
+    }
 }
 
 void RadarControl::AddRenderEngine(std::shared_ptr<RenderEngine> re)
@@ -175,7 +215,7 @@ void RadarControl::Resize(sf::Vector2u windowSize)
 
 void RadarControl::RebuildScope()
 {
-    mRadarBackground->Build(mWindowSize, mTransform, mSim.GetSector());
+    mRadarBackground->Build(mWindowSize, mTransform, mSim.GetSector(), mRings);
     mAirspaceShape->Build(mTransform, mSim.GetAirspace());
 }
 
@@ -362,17 +402,31 @@ void RadarControl::Update(float dt)
          mSeed && mSeed->Duration() <= 0.0, static_cast<int>(aircraft.size()),
          static_cast<int>(std::count_if(aircraft.begin(), aircraft.end(), [](const auto& e)
                                         { return e.second.GetFlightPlan().IsArrival(); })),
-         mPaused});
+         mPaused, mSettingsOpen});
     mRenderEngine->AddDrawables(mSidebar);
     const sf::Vector2f panelAt{0.f, mSidebar->ContentTop()};
     const float panelWidth = mSidebar->Bounds().size.x - 1.f;
-    if (const Aircraft* ac = Selected(); ac && !IsGameOver())
+    if (mSettingsOpen && mOptions)
+    {
+        const bool fixed = mSeed && mSeed->Duration() <= 0.0;
+        std::ostringstream speed;
+        speed << 'x' << mSim.GetTimeScale();
+        const bool endless = mSim.GetSession().mode == GameMode::Endless;
+        mSettings->Sync(*mOptions, {fixed ? "" : speed.str(), endless ? "Endless" : "Challenge"},
+                        panelAt, panelWidth);
+        mRenderEngine->AddDrawables(mSettings);
+        mCommandInput->SetLogTop(mSettings->Bottom() + theme::Px(12.f));
+    }
+    else if (const Aircraft* ac = Selected(); ac && !IsGameOver())
         mPanel->Sync(Simulation::DisplayName(*mSelected, *ac), *ac, mSim.GetAirspace(), panelAt,
                      panelWidth);
     else
         mPanel->SyncEmpty(panelAt, panelWidth);
-    mRenderEngine->AddDrawables(mPanel);
-    mCommandInput->SetLogTop(mPanel->Bottom() + theme::Px(8.f));
+    if (!mSettingsOpen || !mOptions)
+    {
+        mRenderEngine->AddDrawables(mPanel);
+        mCommandInput->SetLogTop(mPanel->Bottom() + theme::Px(8.f));
+    }
     mRenderEngine->AddDrawables(mCommandInput);
     mRenderEngine->AddDrawables(mGameOverlay);
 
@@ -394,6 +448,7 @@ void RadarControl::SyncShapes()
     {
         auto& shape = mShapes[squawk];
         if (!shape) shape = std::make_shared<AircraftShape>();
+        shape->SetStyle(mTrailDots, mLabelPx);
         shape->Sync(ac,
                     {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk)},
                     mTransform);
@@ -457,8 +512,16 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         if (swallowRestartChar && (te->unicode == 'r' || te->unicode == 'R')) return;
     }
 
+    // The settings page, while open, in place of the clearance panel
+    if (mSettingsOpen && mOptions)
+    {
+        bool consumed = false;
+        if (const auto action = mSettings->HandleEvent(*event, *mOptions, consumed))
+            HandleSettings(*action);
+        if (consumed) return;
+    }
     // The clearance panel first: clicks and the wheel over it, keys while typing a value
-    if (!IsGameOver())
+    else if (!IsGameOver())
     {
         bool consumed = false;
         if (const auto command = mPanel->HandleEvent(*event, consumed)) Issue(*command);
@@ -478,11 +541,11 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
                 case GameSidebar::Action::Help:
                     mGameOverlay->ToggleHelp();
                     break;
-                case GameSidebar::Action::Menu:  // pause first, then leave
-                    if (IsGameOver() || mPaused)
-                        mWantsMenu = true;
+                case GameSidebar::Action::Menu:  // the settings page; leaving is on it
+                    if (mOptions)
+                        mSettingsOpen = !mSettingsOpen;
                     else
-                        mPaused = true;
+                        mWantsMenu = true;
                     break;
                 case GameSidebar::Action::Slower:
                 case GameSidebar::Action::Faster:
@@ -525,6 +588,11 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             if (mGameOverlay->IsHelpVisible())
             {
                 mGameOverlay->ToggleHelp();
+                return;
+            }
+            if (mSettingsOpen)
+            {
+                mSettingsOpen = false;
                 return;
             }
             if (IsGameOver() || mPaused)
@@ -732,11 +800,13 @@ void RadarControl::StepSpeed(int dir)
     }
     mSim.SetTimeScale(next);
     if (mSeed) mSeed->SetSpeed(next);  // a replay keeps the same clock as the game
+    else if (mOptions)
+        mOptions->TimeScale = next;  // the next game starts at it too
 }
 
 bool RadarControl::IsPaused() const
 {
-    return mPaused || mGameOverlay->IsHelpVisible();
+    return mPaused || mSettingsOpen || mGameOverlay->IsHelpVisible();
 }
 
 bool RadarControl::IsGameOver() const
@@ -746,6 +816,8 @@ bool RadarControl::IsGameOver() const
 
 void RadarControl::Reset()
 {
+    if (mOptions)
+        mSim.SetMode(mOptions->Mode == "Challenge" ? GameMode::Challenge : GameMode::Endless);
     mSim.Reset();
     mShapes.clear();
     mSeeded.clear();  // real aircraft still in the sector join the new game
