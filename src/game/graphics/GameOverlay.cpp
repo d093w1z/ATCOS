@@ -45,7 +45,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += row("  Mouse wheel", 23, "Zoom");
     h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
     h += row("  Ctrl+drag", 23, "Range/bearing line (Esc clears)");
-    h += row("  Drag a data block", 23, "Move it");
+    h += row("  Drag a data block", 23, "Move it (Ctrl+arrows: its leader)");
+    h += row("  Click a block value", 23, "Type it (the wheel steps it)");
     h += "\n  TYPE COMMANDS + Enter (Up: previous):\n";
     h += "    (selecting types its name, Tab completes)\n";
     h += row("    NRV412 HDG 270", 24, "set heading");
@@ -58,7 +59,7 @@ std::string BuildHelp(const Airspace& airspace)
     h += "\n";
     if (!fixes.empty()) h += "  Fixes: " + fixes + "\n";
     h += "  Runways in use: " + airspace.ActiveRunways() + "\n\n";
-    const std::string exit = ">" + fix.substr(0, 3) + "120";
+    const std::string exit = fix.substr(0, 3) + "120";
     h += row("  ARR", 13, "land it on the ILS         +3");
     std::string leave = "leave over " + fix + " at FL120";
     leave += std::string(leave.size() < 27 ? 27 - leave.size() : 1, ' ') + "+2";

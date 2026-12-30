@@ -140,14 +140,14 @@ void WatchControl::Start(sf::Vector2u windowSize)
     help += row("Esc", "Start menu");
     help += "\n  DATA BLOCK\n";
     help += row("BAW123 A320", "Callsign, type");
-    help += row("FL120^ 250kt", "Level, speed over ground");
-    help += row("^ / v", "Climbing / descending");
-    help += row("Line ahead", "Where it will be in 2 min");
+    help += row("120\u2191 25", "Level in 100s of ft, speed / 10 kt");
+    help += row("\u2191 / \u2193", "Climbing / descending");
+    help += row("Line ahead", "Where it will be in 1 min");
     help += row("Dots behind", "Where it has been");
     help += row("Cyan", "The aircraft you clicked");
     help += "\n";
     help += "  F1: close help";
-    mHelpText->setString(help);
+    mHelpText->setString(sf::String::fromUtf8(help.begin(), help.end()));
     LayOutHud();
 }
 
