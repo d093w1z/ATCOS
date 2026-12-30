@@ -239,14 +239,28 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
     AddText(name, at(pad), theme::kSelected, 16);
     AddText(std::string(perf.icaoCode) + " " + perf.wtcLabel,
             at(pad + theme::Px(100.f), theme::Px(3.f)), theme::kTextMuted, 12);
+    if (!plan.origin.empty() || !plan.destination.empty())
+    {
+        // Where it flies from and to, as on its strip
+        const std::string trip = (plan.origin.empty() ? "?" : plan.origin) + "-" +
+                                 (plan.destination.empty() ? "?" : plan.destination);
+        const sf::Text probe(UiFont(), trip, theme::TextPx(12));
+        AddText(trip, at(width - pad - probe.getLocalBounds().size.x, theme::Px(3.f)),
+                theme::kTextMuted, 12);
+    }
     y += theme::Px(24.f);
     const bool departure = plan.kind == FlightPlan::Kind::Departure;
     const std::string task = plan.IsArrival()
                                  ? "ARR  land on the ILS"
                                  : std::string(departure ? "DEP  " : "") + "EXIT " + plan.exitFix +
                                        " " + LevelName(static_cast<float>(plan.exitFL));
+    using Control = FlightPlan::Control;
     std::string mode;
-    if (aircraft.IsHolding())
+    if (plan.control == Control::Transferred)
+        mode = plan.IsArrival() ? "with tower" : "with centre";
+    else if (plan.control == Control::Pending)
+        mode = "not accepted";
+    else if (aircraft.IsHolding())
         mode = "holding " + aircraft.GetHold()->fix;
     else if (aircraft.IsOnILS())
     {
@@ -273,7 +287,8 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
     if (!mode.empty())
     {
         const sf::Text probe(UiFont(), mode, theme::TextPx(11));
-        AddText(mode, at(width - pad - probe.getLocalBounds().size.x), theme::kGood, 11);
+        AddText(mode, at(width - pad - probe.getLocalBounds().size.x),
+                plan.control == Control::Assumed ? theme::kGood : theme::kText, 11);
     }
     y += theme::Px(24.f);
 
@@ -361,11 +376,18 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
             if (rwy.active) runways.push_back(rwy.id);
         buttonRow("ILS", runways, "ILS", Kind::Route);
         if (!aircraft.IsOnILS()) AddIlsStatus(aircraft, airspace, topLeft.x + pad, y);
+        // Established on the localiser: tower's from here
+        const auto approach = aircraft.GetApproachMode();
+        if (plan.control != Control::Transferred &&
+            (approach == Aircraft::ApproachMode::Intercepting ||
+             approach == Aircraft::ApproachMode::OnGlideslope))
+            buttonRow("", {"CONTACT TOWER"}, "TWR", Kind::Command);
     }
-    else
+    else if (plan.control != Control::Transferred)
     {
         buttonRow("", {"HAND OFF"}, "HND", Kind::Command);
     }
+    if (plan.control == Control::Pending) buttonRow("", {"ACCEPT"}, "ACC", Kind::Command);
 
     // Send or drop what has been set up
     y += theme::Px(4.f);
