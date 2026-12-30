@@ -33,8 +33,10 @@ class ClearancePanel : public sf::Drawable
               sf::Vector2f topLeft, float width);
     // Nothing selected: the strips of the traffic that is ours or coming (clicking one
     // gives "SELECT <squawk>"), and how to select one
-    void SyncEmpty(sf::Vector2f topLeft, float width,
-                   const std::map<SquawkCode, Aircraft>& traffic);
+    // `flags`: what needs doing about an aircraft ("CNF", "STCA", "WAKE", "HAND OFF",
+    // "TO TOWER"); those strips come first, the worst at the top, then the new ones
+    void SyncEmpty(sf::Vector2f topLeft, float width, const std::map<SquawkCode, Aircraft>& traffic,
+                   const std::map<SquawkCode, std::string>& flags);
     // The panel's lower edge, for laying out what comes under it
     [[nodiscard]] float Bottom() const
     {

@@ -205,3 +205,53 @@ TEST(Realistic, AWideInterceptGoesAround)
     EXPECT_TRUE(wentAround);
     EXPECT_FALSE(sim.Find(SquawkCode("1000"))->IsOnILS());
 }
+
+TEST(Alerts, ListedWorstFirstWithDistanceHeightAndTime)
+{
+    Simulation sim = Calm();
+    // Head on, 16 NM apart at the same level: STCA, about 2 minutes ahead
+    sim.AddAircraft(SquawkCode("1000"),
+                    MakeAc(AircraftType::A320, {-8.f, 20.f}, 90.f, 100U, 200.f));
+    sim.AddAircraft(SquawkCode("2000"),
+                    MakeAc(AircraftType::A320, {8.f, 20.f}, 270.f, 100U, 200.f));
+    // 2 NM apart, 500 ft: separation lost
+    sim.AddAircraft(SquawkCode("3000"), MakeAc(AircraftType::A320, {0.f, -10.f}, 0.f, 60U, 160.f));
+    sim.AddAircraft(SquawkCode("4000"), MakeAc(AircraftType::A320, {2.f, -10.f}, 0.f, 65U, 160.f));
+    sim.Update(0.01f);
+
+    const auto alerts = sim.Alerts();
+    ASSERT_GE(alerts.size(), 2u);
+    EXPECT_EQ(alerts[0].tag, "CNF");
+    EXPECT_EQ(alerts[0].level, Simulation::Alert::Level::Critical);
+    EXPECT_NEAR(alerts[0].nm, 2.f, 0.1f);
+    EXPECT_NEAR(alerts[0].feet, 500.f, 1.f);
+    EXPECT_FALSE(alerts[0].inSec);
+    const auto stca =
+        std::find_if(alerts.begin(), alerts.end(), [](const auto& a) { return a.tag == "STCA"; });
+    ASSERT_NE(stca, alerts.end());
+    EXPECT_EQ(stca->level, Simulation::Alert::Level::Warning);
+    EXPECT_NEAR(stca->nm, 16.f, 0.2f);
+    EXPECT_EQ(stca->feet, 0.f);
+    ASSERT_TRUE(stca->inSec);
+    EXPECT_NEAR(*stca->inSec, 105.f, 20.f);
+    // Nothing on the list is milder than the ones after it
+    for (std::size_t i = 1; i < alerts.size(); ++i) EXPECT_GE(alerts[i - 1].level, alerts[i].level);
+
+    // Climbing one out of the way clears its alerts
+    sim.Execute("2000 FL 140");
+    sim.Update(0.01f);
+    for (const auto& a : sim.Alerts()) EXPECT_NE(a.tag, "STCA");
+}
+
+TEST(Alerts, ProximityIsAnAdvisory)
+{
+    Simulation sim = Calm();
+    // 4 NM apart at the same level: inside 1.5x the minima, not yet lost
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(AircraftType::A320, {0.f, 0.f}, 0.f, 60U, 160.f));
+    sim.AddAircraft(SquawkCode("2000"), MakeAc(AircraftType::A320, {4.f, 0.f}, 0.f, 60U, 160.f));
+    sim.Update(0.01f);
+    const auto alerts = sim.Alerts();
+    ASSERT_FALSE(alerts.empty());
+    EXPECT_EQ(alerts.back().tag, "PROX");
+    EXPECT_EQ(alerts.back().level, Simulation::Alert::Level::Advisory);
+}

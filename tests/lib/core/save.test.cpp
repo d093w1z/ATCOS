@@ -94,3 +94,20 @@ TEST(Save, OtherTextIsRefusedAndChangesNothing)
         EXPECT_EQ(Saved(sim), before);
     }
 }
+
+TEST(Save, TimeInSectorIsCountedAndKept)
+{
+    Simulation sim = GameUnderWay();
+    Advance(sim, 160.f);  // 40 game minutes: some flights land or leave
+    const auto& st = sim.GetSession().stats;
+    ASSERT_GT(st.FlightsLeft(), 0);
+    EXPECT_GT(st.AverageSecondsInSector(), 60.f);
+    EXPECT_LT(st.AverageSecondsInSector(), sim.GetSession().simSeconds);
+    EXPECT_LE(st.HandoffsMade(), st.FlightsLeft());
+
+    Simulation loaded(Simulation::kDefaultSector, 1);
+    std::istringstream in(Saved(sim));
+    ASSERT_TRUE(loaded.Load(in));
+    EXPECT_FLOAT_EQ(loaded.GetSession().stats.secondsInSector, st.secondsInSector);
+    EXPECT_EQ(Saved(loaded), Saved(sim));
+}

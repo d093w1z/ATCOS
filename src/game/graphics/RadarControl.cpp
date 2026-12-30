@@ -48,6 +48,7 @@ RadarControl::RadarControl()
       mGhosts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mAttributionText(std::make_shared<sf::Text>(UiFont())),
       mEventCues(std::make_shared<EventCues>()),
+      mAlertList(std::make_shared<AlertList>()),
       mPanel(std::make_shared<ClearancePanel>()),
       mSidebar(std::make_shared<GameSidebar>()),
       mSettings(std::make_shared<SettingsPanel>()),
@@ -432,7 +433,7 @@ void RadarControl::CycleSelection(int step)
     Select(it->first);
 }
 
-void RadarControl::Complete()
+std::pair<std::vector<std::string>, std::vector<std::string>> RadarControl::Names() const
 {
     const Airspace& airspace = mSim.GetAirspace();
     std::vector<std::string> fixes;
@@ -441,6 +442,12 @@ void RadarControl::Complete()
         for (const auto& fix : *list) fixes.push_back(fix.name);
     for (const auto& rwy : airspace.runways)
         if (rwy.active) runways.push_back(rwy.id);
+    return {fixes, runways};
+}
+
+void RadarControl::Complete()
+{
+    const auto [fixes, runways] = Names();
     const auto completion = CompleteCommand(mCommandInput->Text(), fixes, runways);
     mCommandInput->SetText(completion.line);
     if (!completion.options.empty())
@@ -593,6 +600,18 @@ void RadarControl::Update(float dt)
     for (const auto& [squawk, shape] : mShapes) mRenderEngine->AddDrawables(shape);
     mEventCues->Update(dt, mTransform, mScope);
     mRenderEngine->AddDrawables(mEventCues);
+    mAlertList->Sync(
+        mSim.Alerts(),
+        [this](const SquawkCode& sq)
+        {
+            const auto it = mSim.GetAircraft().find(sq);
+            return it == mSim.GetAircraft().end() ? sq.GetString()
+                                                  : Simulation::DisplayName(sq, it->second);
+        },
+        mScope);
+    mRenderEngine->AddDrawables(mAlertList);
+    const auto [fixes, runways] = Names();
+    mCommandInput->SetHint(CommandHint(mCommandInput->Text(), fixes, runways));
     if (const Aircraft* selected = Selected())
     {
         // Where it will go with what is set up in the panel
@@ -651,7 +670,7 @@ void RadarControl::Update(float dt)
         mPanel->Sync(Simulation::DisplayName(*mSelected, *ac), *ac, mSim.GetAirspace(), panelAt,
                      panelWidth);
     else
-        mPanel->SyncEmpty(panelAt, panelWidth, mSim.GetAircraft());
+        mPanel->SyncEmpty(panelAt, panelWidth, mSim.GetAircraft(), mFlags);
     if (!mSettingsOpen || !mOptions)
     {
         mRenderEngine->AddDrawables(mPanel);
@@ -675,6 +694,7 @@ void RadarControl::SyncShapes(float dt)
         it = aircraft.count(it->first) ? std::next(it) : mShapes.erase(it);
 
     std::vector<AircraftShape*> shapes;
+    mFlags.clear();
     for (const auto& [squawk, ac] : aircraft)
     {
         auto& shape = mShapes[squawk];
@@ -695,6 +715,7 @@ void RadarControl::SyncShapes(float dt)
         // Then a hand-off that is due, so it isn't missed (-1)
         if (const auto due = mSim.TransferDue(squawk); alert.empty() && due)
             alert = *due == "TWR" ? "TO TOWER" : "HAND OFF";
+        if (!alert.empty()) mFlags[squawk] = alert.rfind("WAKE", 0) == 0 ? "WAKE" : alert;
         shape->Sync(ac,
                     {mSelected == squawk, mSim.IsInConflict(squawk),
                      mSim.IsInProximity(squawk) || mSim.IsStca(squawk) || wake.has_value(), hovered,
@@ -1126,6 +1147,13 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             // Ctrl+drag: a range/bearing line
             const RangeEnd start = RangeEndAt(clickPos);
             mRangeDraft = RangeLine{start, start};
+            return;
+        }
+        // A line of the alert list: select the aircraft it is about
+        if (const auto alerted = mAlertList->At(clickPos);
+            mb->button == sf::Mouse::Button::Left && alerted)
+        {
+            Select(*alerted);
             return;
         }
         if (mb->button == sf::Mouse::Button::Left)

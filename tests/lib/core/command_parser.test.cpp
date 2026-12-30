@@ -258,6 +258,29 @@ TEST(CommandCompletion, CompletesVerbsFixesAndRunways)
     EXPECT_EQ(CompleteCommand("", fixes, runways).line, "");
 }
 
+TEST(CommandCompletion, CompletesLaterClauses)
+{
+    const std::vector<std::string> fixes{"ALPHA", "BRAVO"};
+    const std::vector<std::string> runways{"27L"};
+    EXPECT_EQ(CompleteCommand("1234 FL 40 dc", fixes, runways).line, "1234 FL 40 DCT ");
+    EXPECT_EQ(CompleteCommand("1234 RES DCT b", fixes, runways).line, "1234 RES DCT BRAVO ");
+}
+
+TEST(CommandHint, SaysWhatCanComeNext)
+{
+    const std::vector<std::string> fixes{"ALPHA", "BRAVO"};
+    const std::vector<std::string> runways{"27L"};
+    EXPECT_EQ(CommandHint("", fixes, runways), "");
+    EXPECT_NE(CommandHint("TLN825 ", fixes, runways).find("HDG SPD FL"), std::string::npos);
+    EXPECT_NE(CommandHint("TLN825 ", fixes, runways).find("DESCEND 4000"), std::string::npos);
+    EXPECT_EQ(CommandHint("TLN825 H", fixes, runways), "HDG HOLD HND");
+    EXPECT_NE(CommandHint("TLN825 HDG ", fixes, runways).find("0-360"), std::string::npos);
+    EXPECT_EQ(CommandHint("TLN825 DCT ", fixes, runways), "ALPHA BRAVO");
+    EXPECT_EQ(CommandHint("TLN825 ILS ", fixes, runways), "27L");
+    EXPECT_EQ(CommandHint("TLN825 FL 40 ", fixes, runways).rfind("Enter sends", 0), 0u);
+    EXPECT_EQ(CommandHint("TLN825 DESCEND ", fixes, runways), "");
+}
+
 TEST(CommandParser, ParseAllReadsSeveralInstructions)
 {
     const auto r = CommandParser::ParseAll("1234 fl 40 HDG 120 ils 27r hnd");

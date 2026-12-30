@@ -44,6 +44,8 @@ std::string BuildHelp(const Airspace& airspace)
     h += "\n";
     h += row("  Mouse wheel", 23, "Zoom");
     h += row("  Middle/Shift+drag", 23, "Pan (Home: reset)");
+    h += row("  Shift+Home", 23, "Centre on the selected aircraft");
+    h += row("  Alert list", 23, "Bottom right; click: select");
     h += row("  Ctrl+drag", 23, "Range line (right-click: clear)");
     h += row("  Drag a data block", 23, "Move it (Ctrl+arrows: its leader)");
     h += row("  Click a block value", 23, "Type it (the wheel steps it)");
@@ -85,6 +87,13 @@ std::string BuildHelp(const Airspace& airspace)
     h += "  F1: Help (pauses)  F2/Esc: Pause, resume\n";
     h += "  PgUp/PgDn: Game speed  MENU: Settings";
     return h;
+}
+std::string MinSec(float seconds)
+{
+    const int s = static_cast<int>(seconds);
+    std::ostringstream out;
+    out << s / 60 << ':' << std::setw(2) << std::setfill('0') << s % 60;
+    return out.str();
 }
 }  // namespace
 
@@ -250,10 +259,14 @@ void GameOverlay::Update(const GameSession& session, bool hasConflict, float dt)
         line("Off clearance", std::to_string(st.offClearanceExits)) +
         line("Go-arounds", std::to_string(st.goArounds)) +
         line("Missed arrivals", std::to_string(st.missedArrivals)) +
+        line("Hand-offs made", std::to_string(st.HandoffsMade())) +
         line("Missed hand-offs", std::to_string(st.missedTransfers)) +
         (st.wakeIncidents > 0 ? line("Wake incidents", std::to_string(st.wakeIncidents)) : "") +
         line("Separation lost", std::to_string(st.conflictStrikes)) +
-        line("Time controlled", time.str()) + (mShowGameOver ? "\nR  new game    Esc  menu" : ""));
+        line("Time controlled", time.str()) +
+        (st.FlightsLeft() > 0 ? line("Avg time in sector", MinSec(st.AverageSecondsInSector()))
+                              : "") +
+        (mShowGameOver ? "\nR  new game    Esc  menu" : ""));
 
     mGameOverText.setString(mShowGameOver ? "GAME OVER" : "THIS GAME");
     mGameOverText.setFillColor(mShowGameOver ? theme::kAlertText : theme::kWarning);

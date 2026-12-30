@@ -75,3 +75,8 @@ struct Completion
 [[nodiscard]] Completion CompleteCommand(std::string_view line,
                                          const std::vector<std::string>& fixes,
                                          const std::vector<std::string>& runways);
+
+// A one-line hint for what can come next in `line`: the verbs, what a verb's value looks
+// like, or the fixes / runways that fit. Empty when nothing useful can be said.
+[[nodiscard]] std::string CommandHint(std::string_view line, const std::vector<std::string>& fixes,
+                                      const std::vector<std::string>& runways);

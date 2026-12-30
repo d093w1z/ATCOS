@@ -130,6 +130,9 @@ void Simulation::Reset()
     mProximate.clear();
     mStcaPairs.clear();
     mStca.clear();
+    mStcaAhead.clear();
+    mConflictPairs.clear();
+    mProximityPairs.clear();
     mWake.clear();
     mDelayed.clear();
     mSession.Reset();
@@ -221,13 +224,15 @@ void Simulation::Update(float dt)
 void Simulation::UpdateSeparation()
 {
     mConflicting.clear();
-    for (const auto& pair : mConflictDetector.Detect(mAircraft))
+    mConflictPairs = mConflictDetector.Detect(mAircraft);
+    for (const auto& pair : mConflictPairs)
     {
         mConflicting.insert(pair.a);
         mConflicting.insert(pair.b);
     }
     mProximate.clear();
-    for (const auto& pair : mProximityDetector.Detect(mAircraft))
+    mProximityPairs = mProximityDetector.Detect(mAircraft);
+    for (const auto& pair : mProximityPairs)
     {
         mProximate.insert(pair.a);
         mProximate.insert(pair.b);
@@ -255,7 +260,7 @@ void Simulation::UpdateStca()
     static constexpr float kStepSec = 5.f;
     const SeparationMinima& minima = mConflictDetector.GetMinima();
     std::vector<std::pair<SquawkCode, Aircraft>> ahead(mAircraft.begin(), mAircraft.end());
-    std::set<std::pair<SquawkCode, SquawkCode>> pairs;
+    std::map<std::pair<SquawkCode, SquawkCode>, float> pairs;  // the first time each meets
     for (float t = kStepSec; t <= kStcaLookaheadSec; t += kStepSec)
     {
         for (auto& [squawk, ac] : ahead) FlyAhead(ac, kStepSec);
@@ -271,7 +276,7 @@ void Simulation::UpdateStca()
                 const auto flb = static_cast<float>(b.GetFlightLevel());
                 if (Distance(a.GetPosition(), b.GetPosition()) < minima.horizontal &&
                     std::fabs(fla - flb) < static_cast<float>(minima.vertical))
-                    pairs.insert({sa, sb});
+                    pairs.emplace(std::make_pair(sa, sb), t);
             }
     }
     static constexpr float kEncounterSec = 60.f;
@@ -279,7 +284,8 @@ void Simulation::UpdateStca()
     for (auto it = mStcaPairs.begin(); it != mStcaPairs.end();)
         it = now - it->second > kEncounterSec ? mStcaPairs.erase(it) : std::next(it);
     mStca.clear();
-    for (const auto& pair : pairs)
+    mStcaAhead = pairs;
+    for (const auto& [pair, ahead] : pairs)
     {
         mStca.insert(pair.first);
         mStca.insert(pair.second);
@@ -322,7 +328,7 @@ void Simulation::UpdateWake()
             const float gap = Distance(leader.GetPosition(), follower.GetPosition());
             if (gap >= needed) continue;
             const SquawkCode& squawk = queue[i].second;
-            wake[squawk] = {gap, needed};
+            wake[squawk] = {gap, needed, queue[i - 1].second};
             if (mWake.count(squawk)) continue;
             char text[160];
             std::snprintf(text, sizeof text, "Wake: %s is %.1f NM behind %s (%s), needs %.0f NM",
@@ -346,6 +352,37 @@ void Simulation::UpdateWake()
     mWake = std::move(wake);
 }
 
+std::vector<Simulation::Alert> Simulation::Alerts() const
+{
+    std::vector<Alert> alerts;
+    const auto add = [&](Alert::Level level, const char* tag, const SquawkCode& a,
+                         const SquawkCode& b, std::optional<float> inSec)
+    {
+        const auto ia = mAircraft.find(a);
+        const auto ib = mAircraft.find(b);
+        if (ia == mAircraft.end() || ib == mAircraft.end()) return;
+        const float feet = std::fabs(static_cast<float>(ia->second.GetFlightLevel()) -
+                                     static_cast<float>(ib->second.GetFlightLevel())) *
+                           100.f;
+        alerts.push_back({level, tag, a, b,
+                          Distance(ia->second.GetPosition(), ib->second.GetPosition()), feet,
+                          inSec});
+    };
+    using Level = Alert::Level;
+    for (const auto& p : mConflictPairs) add(Level::Critical, "CNF", p.a, p.b, std::nullopt);
+    for (const auto& [pair, ahead] : mStcaAhead)
+        add(Level::Warning, "STCA", pair.first, pair.second, ahead);
+    for (const auto& [follower, gap] : mWake)
+        add(Level::Warning, "WAKE", follower, gap.leader, std::nullopt);
+    for (const auto& p : mProximityPairs)
+        if (!IsInConflict(p.a) && !IsInConflict(p.b))
+            add(Level::Advisory, "PROX", p.a, p.b, std::nullopt);
+    // Worst first; the closest first within a level
+    std::stable_sort(alerts.begin(), alerts.end(), [](const Alert& x, const Alert& y)
+                     { return x.level != y.level ? x.level > y.level : x.nm < y.nm; });
+    return alerts;
+}
+
 std::optional<std::string> Simulation::TransferDue(const SquawkCode& squawk) const
 {
     const auto it = mAircraft.find(squawk);
@@ -353,7 +390,14 @@ std::optional<std::string> Simulation::TransferDue(const SquawkCode& squawk) con
     const Aircraft& ac = it->second;
     if (ac.GetFlightPlan().IsArrival())
         return ac.IsOnLocaliser() ? std::optional<std::string>("TWR") : std::nullopt;
-    if (mSector.EdgeDistance(ac.GetPosition()) <= kHandoffZoneNM) return "HND";
+    // Ours (a new flight is accepted first), near the edge and on its way out: one just in
+    // from the edge isn't due
+    const Vec2 pos = ac.GetPosition();
+    const float edge = mSector.EdgeDistance(pos);
+    const bool leaving = mSector.EdgeDistance(pos + HeadingVector(ac.GetTrack())) < edge;
+    if (ac.GetFlightPlan().control == FlightPlan::Control::Assumed && edge <= kHandoffZoneNM &&
+        leaving)
+        return "HND";
     return std::nullopt;
 }
 
@@ -393,6 +437,8 @@ void Simulation::RemoveLandedAndExited()
             ++it;
             continue;
         }
+        mSession.stats.secondsInSector +=
+            mSession.simSeconds - it->second.GetFlightPlan().enteredAt;
         it = mAircraft.erase(it);
     }
 }
@@ -947,7 +993,11 @@ bool Simulation::SpawnDeparture()
 
 Aircraft& Simulation::AddAircraft(const SquawkCode& squawk, const Aircraft& aircraft)
 {
-    return mAircraft[squawk] = aircraft;
+    Aircraft& added = mAircraft[squawk] = aircraft;
+    FlightPlan plan = added.GetFlightPlan();
+    plan.enteredAt = mSession.simSeconds;
+    added.SetFlightPlan(plan);
+    return added;
 }
 
 std::optional<SquawkCode> Simulation::AddSeeded(const Aircraft& aircraft)
@@ -1040,7 +1090,7 @@ void Simulation::Save(std::ostream& out) const
         << g.spawnTimer << ' ' << g.simSeconds << ' ' << g.stats.landed << ' ' << g.stats.cleanExits
         << ' ' << g.stats.offClearanceExits << ' ' << g.stats.missedArrivals << ' '
         << g.stats.conflictStrikes << ' ' << g.stats.goArounds << ' ' << g.stats.missedTransfers
-        << ' ' << g.stats.wakeIncidents << "\n"
+        << ' ' << g.stats.wakeIncidents << ' ' << g.stats.secondsInSector << "\n"
         << "next " << mNextSquawk << "\n"
         << "rng " << mRng << "\n"
         << "wind " << mWind.fromDeg << ' ' << mWind.kt << ' ' << mWindTimer << ' '
@@ -1085,7 +1135,7 @@ bool Simulation::Load(std::istream& in)
                 session.simSeconds >> st.landed >> st.cleanExits >> st.offClearanceExits >>
                 st.missedArrivals >> st.conflictStrikes >> st.goArounds;
             if (!words || (mode != 0 && mode != 1)) return false;
-            if (!(words >> st.missedTransfers >> st.wakeIncidents))
+            if (!(words >> st.missedTransfers >> st.wakeIncidents >> st.secondsInSector))
                 words.clear();  // older saves stop before them
             session.mode = static_cast<GameMode>(mode);
             sawSession = true;

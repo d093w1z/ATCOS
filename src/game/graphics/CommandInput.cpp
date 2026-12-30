@@ -192,6 +192,20 @@ void CommandInput::draw(sf::RenderTarget& target, sf::RenderStates states) const
     // Messages above the bar, newest lowest, as many as fit below the log's top
     const float rowPx = theme::Px(kLogRowPx);
     float y = mBarPos.y - theme::Px(4.f);
+    if (!mHint.empty())
+    {
+        sf::Text hint = mText;
+        hint.setCharacterSize(theme::TextPx(11));
+        hint.setFillColor(theme::kTextMuted);
+        hint.setString(mHint);
+        // One line: cut it to the bar's width
+        while (hint.getString().getSize() > 1 &&
+               hint.getLocalBounds().size.x > mWidth - theme::Px(16.f))
+            hint.setString(hint.getString().substring(0, hint.getString().getSize() - 1));
+        y -= rowPx;
+        hint.setPosition({mBarPos.x + theme::Px(8.f), y});
+        target.draw(hint, states);
+    }
     for (auto it = mLog.rbegin(); it != mLog.rend(); ++it)
     {
         const std::string str = it->text.getString().toAnsiString();

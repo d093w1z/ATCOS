@@ -162,9 +162,28 @@ class Simulation
     {
         float nm;
         float neededNM;
+        SquawkCode leader;  // the aircraft ahead
     };
     [[nodiscard]] std::optional<WakeGap> WakeInfringement(const SquawkCode& squawk) const;
     [[nodiscard]] bool HasConflict() const;
+    // Every alert now, the worst first: separation lost (Critical), STCA and wake spacing
+    // (Warning), inside 1.5x the minima (Advisory). For the scope's alert list.
+    struct Alert
+    {
+        enum class Level
+        {
+            Advisory,
+            Warning,
+            Critical
+        };
+        Level level;
+        std::string tag;             // "CNF", "STCA", "WAKE", "PROX"
+        SquawkCode a, b;             // for WAKE: the follower, then the leader
+        float nm;                    // horizontal distance now
+        float feet;                  // vertical separation now
+        std::optional<float> inSec;  // STCA: game seconds until separation is lost
+    };
+    [[nodiscard]] std::vector<Alert> Alerts() const;
     // A hand-off the controller should make now: "TWR" for an arrival on the localiser,
     // "HND" for anything else within kHandoffZoneNM of the edge; nothing once transferred
     [[nodiscard]] std::optional<std::string> TransferDue(const SquawkCode& squawk) const;
@@ -212,6 +231,9 @@ class Simulation
     ConflictDetector mConflictDetector;
     ConflictDetector mProximityDetector{kProximityMinima};
     std::set<SquawkCode> mConflicting;
+    std::vector<ConflictPair> mConflictPairs, mProximityPairs;
+    // STCA pairs now, and how far ahead (game seconds) each loses separation
+    std::map<std::pair<SquawkCode, SquawkCode>, float> mStcaAhead;
     std::set<SquawkCode> mProximate;
     // Pairs STCA has warned of, and the game time each was last predicted: one warning
     // per encounter, not one each time a pair flickers in and out of the prediction

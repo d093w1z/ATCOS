@@ -8,6 +8,7 @@
 
 #include "AircraftShape.hpp"
 #include "AirspaceShape.hpp"
+#include "AlertList.hpp"
 #include "ClearancePanel.hpp"
 #include "CommandInput.hpp"
 #include "EventCues.hpp"
@@ -156,6 +157,8 @@ class RadarControl
     std::shared_ptr<sf::VertexArray> mGhosts;
     std::shared_ptr<sf::Text> mAttributionText;
     std::shared_ptr<EventCues> mEventCues;
+    std::shared_ptr<AlertList> mAlertList;
+    std::map<SquawkCode, std::string> mFlags;  // each aircraft's tag, for the strips
     std::shared_ptr<ClearancePanel> mPanel;  // the selected aircraft's clearances
     std::shared_ptr<GameSidebar> mSidebar;   // status, buttons, panel and log on the left
     std::shared_ptr<SettingsPanel> mSettings;  // in the panel's place while open
@@ -174,6 +177,8 @@ class RadarControl
     [[nodiscard]] Aircraft* Selected();
     void Select(const SquawkCode& squawk);  // and put its name in the command line
     void CycleSelection(int step);          // +1 next, -1 previous, in squawk order
+    // The fixes and active runways, for completion and hints
+    [[nodiscard]] std::pair<std::vector<std::string>, std::vector<std::string>> Names() const;
     void Complete();                        // Tab while typing: the verb, fix or runway
     void Deselect();
     void StepSpeed(int dir);

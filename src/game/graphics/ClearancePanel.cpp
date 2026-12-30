@@ -421,7 +421,8 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
 }
 
 void ClearancePanel::SyncEmpty(sf::Vector2f topLeft, float width,
-                               const std::map<SquawkCode, Aircraft>& traffic)
+                               const std::map<SquawkCode, Aircraft>& traffic,
+                               const std::map<SquawkCode, std::string>& flags)
 {
     ClearPending();
     mName.clear();
@@ -437,6 +438,22 @@ void ClearancePanel::SyncEmpty(sf::Vector2f topLeft, float width,
     for (const Control c : {Control::Pending, Control::Assumed})
         for (const auto& [squawk, ac] : traffic)
             if (ac.GetFlightPlan().control == c) strips.emplace_back(squawk, &ac);
+    // What needs attention first: separation, then a hand-off due, then the new ones
+    const auto flagOf = [&](const SquawkCode& sq)
+    {
+        const auto it = flags.find(sq);
+        return it == flags.end() ? std::string() : it->second;
+    };
+    const auto rank = [&](const auto& strip)
+    {
+        const std::string f = flagOf(strip.first);
+        if (f == "CNF") return 0;
+        if (f == "STCA" || f == "WAKE") return 1;
+        if (!f.empty()) return 2;
+        return strip.second->GetFlightPlan().control == Control::Pending ? 3 : 4;
+    };
+    std::stable_sort(strips.begin(), strips.end(),
+                     [&](const auto& x, const auto& y) { return rank(x) < rank(y); });
     static constexpr std::size_t kMaxStrips = 8;
     const float stripH = theme::Px(34.f);
     for (std::size_t i = 0; i < strips.size() && i < kMaxStrips; ++i)
@@ -464,14 +481,20 @@ void ClearancePanel::SyncEmpty(sf::Vector2f topLeft, float width,
                               : plan.exitFix + " " + LevelName(static_cast<float>(plan.exitFL)));
         AddText(line1, at + sf::Vector2f{theme::Px(5.f), theme::Px(2.f)}, col, 11);
         AddText(line2, at + sf::Vector2f{theme::Px(5.f), theme::Px(16.f)}, theme::kTextMuted, 10);
-        if (pending)
+        // On the right: what it needs, else NEW for one to accept
+        const std::string flag = flagOf(squawk);
+        const std::string marker = !flag.empty() ? flag : pending ? "NEW" : "";
+        if (!marker.empty())
         {
-            const sf::Text probe(UiFont(), "NEW", theme::TextPx(10));
-            AddText("NEW",
+            const sf::Text probe(UiFont(), marker, theme::TextPx(10));
+            AddText(marker,
                     at + sf::Vector2f{width - 2.f * pad - theme::Px(6.f) -
                                           probe.getLocalBounds().size.x,
                                       theme::Px(16.f)},
-                    theme::kText, 10);
+                    flag == "CNF"   ? theme::kAlertText
+                    : !flag.empty() ? theme::kWarning
+                                    : theme::kText,
+                    10);
         }
         y += stripH;
     }
