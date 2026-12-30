@@ -54,6 +54,9 @@ class RadarControl
     [[nodiscard]] bool Resume(std::istream& saved);
     // The airport a saved game was played at ("" = built-in), from its first line
     [[nodiscard]] static std::optional<std::string> SavedAirport(std::istream& saved);
+    // After Start (built-in aerodrome): the tutorial instead of a game. One arrival, and
+    // a prompt for each step that waits for it, pointing at the control to use.
+    void StartTutorial();
     // The window was resized: lay out the HUD again and refit the scope
     void Resize(sf::Vector2u windowSize);
     // A problem the player should know about, shown in red above the command line
@@ -162,6 +165,16 @@ class RadarControl
     bool mWantsMenu = false;
     bool mScoreRecorded = false;  // this game's score was checked against the best
     void RecordScore();
+    // Tutorial: on, its prompt, and highlights around the control to use
+    bool mTutorial = false;
+    std::shared_ptr<sf::RectangleShape> mPromptBg;
+    std::shared_ptr<sf::Text> mPromptText;
+    std::vector<std::shared_ptr<sf::RectangleShape>> mHighlights;
+    float mTutorialClock = 0.f;  // for the highlights' pulse
+    // The step reached: 0 select, 1 slow down, 2 clear ILS, 3 watch it land, 4 done
+    [[nodiscard]] int TutorialStep() const;
+    void AddTutorialAircraft();
+    void DrawTutorial(float dt);
     void RebuildScope();  // static layers, after a zoom
     std::shared_ptr<sf::VertexArray> mWindArrow;  // top left of the scope
     std::shared_ptr<sf::Text> mWindText;

@@ -34,7 +34,9 @@ RadarControl::RadarControl()
       mSettings(std::make_shared<SettingsPanel>()),
       mWindArrow(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
       mWindText(std::make_shared<sf::Text>(UiFont())),
-      mRangeVerts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines))
+      mRangeVerts(std::make_shared<sf::VertexArray>(sf::PrimitiveType::Lines)),
+      mPromptBg(std::make_shared<sf::RectangleShape>()),
+      mPromptText(std::make_shared<sf::Text>(UiFont()))
 {
     mDragLabel->setFillColor(theme::kSelected);
     mDragLabel->setOutlineColor(theme::kPanel);
@@ -185,6 +187,129 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
     mGameOverlay->SetHelp(mSim.GetAirspace());
     RebuildScope();
     Reset();
+}
+
+namespace
+{
+constexpr const char* kTutorialCallsign = "NRV101";
+constexpr float kTutorialSlowKt = 180.f;
+}  // namespace
+
+void RadarControl::StartTutorial()
+{
+    mTutorial = true;
+    mSim.SetAutoSpawn(false);
+    mSim.SetMode(GameMode::Endless);
+    mSim.Reset();
+    AddTutorialAircraft();
+    if (mGameOverlay->IsHelpVisible()) mGameOverlay->ToggleHelp();
+}
+
+void RadarControl::AddTutorialAircraft()
+{
+    // East of the airport, below the glideslope and inside the approach cone, flying
+    // the runway's way: an ILS clearance joins at once
+    Aircraft ac;
+    ac.SetType(AircraftType::A320);
+    ac.SetCallsign(kTutorialCallsign);
+    ac.SetPosition(13.f, 2.5f);
+    ac.SetHeading(270.f);
+    ac.SetTargetHeading(270.f);
+    ac.SetSpeed(220.f);
+    ac.SetTargetSpeed(220.f);
+    ac.SetFlightLevel(30U);
+    ac.SetTargetFlightLevel(30U);
+    FlightPlan plan;
+    plan.kind = FlightPlan::Kind::Arrival;
+    ac.SetFlightPlan(plan);
+    const SquawkCode squawk("0101");
+    ac.SetSquawkCode(squawk.GetString());
+    mSim.AddAircraft(squawk, ac);
+}
+
+int RadarControl::TutorialStep() const
+{
+    if (mSim.GetSession().stats.landed > 0) return 4;
+    const auto& traffic = mSim.GetAircraft();
+    const auto it = traffic.find(SquawkCode("0101"));
+    if (it == traffic.end()) return 0;
+    if (it->second.IsOnILS()) return 3;
+    if (!(mSelected == it->first)) return 0;
+    return it->second.GetTargetSpeed() > kTutorialSlowKt + 5.f ? 1 : 2;
+}
+
+void RadarControl::DrawTutorial(float dt)
+{
+    // It got away (a go-around keeps it): start it again
+    if (!mSim.GetAircraft().count(SquawkCode("0101")) && mSim.GetSession().stats.landed == 0)
+    {
+        AddTutorialAircraft();
+        mCommandInput->Post("NRV101 left the sector: here it is again",
+                            CommandInput::Tone::Warning);
+    }
+    static const char* const kPrompts[] = {
+        "1/4  This is NRV101, an arrival (ARR). Click it on the scope\n"
+        "     to select it. The game waits for you.",
+        "2/4  Its clearances are in the sidebar. Slow it to 180 kt:\n"
+        "     press - next to SPD until it shows 180, then SEND.",
+        "3/4  Clear it to land: click 27 next to ILS, then SEND.\n"
+        "     Arrivals join the localiser and fly the glideslope down.",
+        "4/4  The game runs again. Watch NRV101 turn onto the runway's\n"
+        "     centreline and land.",
+        "Landed, +3. That's the job: land the arrivals, send departures and\n"
+        "overflights out over their gate at their level, and keep everyone\n"
+        "3 NM or 1000 ft apart. MENU, then LEAVE GAME, when you're ready."};
+    const int step = TutorialStep();
+    mPromptText->setString(kPrompts[step]);
+    mPromptText->setCharacterSize(theme::TextPx(13));
+    mPromptText->setFillColor(step == 4 ? theme::kGood : theme::kText);
+    const sf::FloatRect tb = mPromptText->getLocalBounds();
+    const sf::Vector2f pad{theme::Px(14.f), theme::Px(10.f)};
+    const sf::Vector2f size = tb.size + pad * 2.f + tb.position;
+    const sf::Vector2f at{mScope.position.x + (mScope.size.x - size.x) / 2.f, theme::Px(44.f)};
+    mPromptBg->setPosition(at);
+    mPromptBg->setSize(size);
+    mPromptBg->setFillColor(theme::Alpha(theme::kPanel, 235));
+    mPromptBg->setOutlineColor(theme::kSelected);
+    mPromptBg->setOutlineThickness(1.f);
+    mPromptText->setPosition(at + pad);
+    mRenderEngine->AddDrawables(mPromptBg);
+    mRenderEngine->AddDrawables(mPromptText);
+
+    // A pulsing box round what to use next
+    mTutorialClock += dt;
+    std::vector<sf::FloatRect> targets;
+    const auto aircraft = mShapes.find(SquawkCode("0101"));
+    if ((step == 0 || step == 3) && aircraft != mShapes.end())
+    {
+        const sf::Vector2f c =
+            mTransform.ToScreen(mSim.GetAircraft().at(SquawkCode("0101")).GetPosition());
+        const float r = theme::Px(16.f);
+        targets.emplace_back(c - sf::Vector2f{r, r}, sf::Vector2f{2.f * r, 2.f * r});
+    }
+    const auto add = [&](std::optional<sf::FloatRect> r)
+    {
+        if (r) targets.push_back(*r);
+    };
+    if (step == 1) add(mPanel->RowBounds(ClearancePanel::Field::Speed));
+    if (step == 2) add(mPanel->ButtonBounds("ILS 27"));
+    if ((step == 1 || step == 2) && mPanel->HasPending()) add(mPanel->ButtonBounds("SEND"));
+    const auto alpha = static_cast<std::uint8_t>(140.f + 110.f * std::sin(mTutorialClock * 6.f));
+    mHighlights.clear();
+    for (const sf::FloatRect& r : targets)
+    {
+        // Grown a little, but kept inside the sidebar for its controls
+        sf::Vector2f size = r.size + sf::Vector2f{6.f, 6.f};
+        const sf::Vector2f pos = r.position - sf::Vector2f{3.f, 3.f};
+        if (pos.x < mScope.position.x) size.x = std::min(size.x, mScope.position.x - 2.f - pos.x);
+        auto box = std::make_shared<sf::RectangleShape>(size);
+        box->setPosition(pos);
+        box->setFillColor(sf::Color::Transparent);
+        box->setOutlineColor(theme::Alpha(theme::kWarning, alpha));
+        box->setOutlineThickness(2.f);
+        mRenderEngine->AddDrawables(box);
+        mHighlights.push_back(std::move(box));
+    }
 }
 
 void RadarControl::ShowError(const std::string& message)
@@ -495,6 +620,7 @@ void RadarControl::Update(float dt)
     }
     mRenderEngine->AddDrawables(mCommandInput);
     mRenderEngine->AddDrawables(mGameOverlay);
+    if (mTutorial) DrawTutorial(dt);
 
     if (IsGameOver() && !mScoreRecorded) RecordScore();
     mGameOverlay->SetPaused(mPaused && !mGameOverlay->IsHelpVisible());
@@ -959,7 +1085,9 @@ void RadarControl::StepSpeed(int dir)
 
 bool RadarControl::IsPaused() const
 {
-    return mPaused || mSettingsOpen || mGameOverlay->IsHelpVisible();
+    // The tutorial waits while the player sets up the approach
+    return mPaused || mSettingsOpen || mGameOverlay->IsHelpVisible() ||
+           (mTutorial && TutorialStep() < 3);
 }
 
 bool RadarControl::IsGameOver() const
