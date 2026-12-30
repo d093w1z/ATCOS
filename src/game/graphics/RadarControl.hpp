@@ -18,6 +18,7 @@
 #include "ScopeNavigation.hpp"
 #include "ScreenTransform.hpp"
 #include "SettingsPanel.hpp"
+#include "SoundCues.hpp"
 #include "core/feed.hpp"
 #include "core/simulation.hpp"
 
@@ -136,6 +137,8 @@ class RadarControl
     std::shared_ptr<ClearancePanel> mPanel;  // the selected aircraft's clearances
     std::shared_ptr<GameSidebar> mSidebar;   // status, buttons, panel and log on the left
     std::shared_ptr<SettingsPanel> mSettings;  // in the panel's place while open
+    SoundCues mSound;
+    float mSinceConflictCue = 0.f;  // the conflict warble repeats while it lasts
     bool mSettingsOpen = false;
     Settings::_Menu* mOptions = nullptr;
     std::size_t mTrailDots = 8;

@@ -369,6 +369,17 @@ void RadarControl::Update(float dt)
     }
     if (mSelected && !Selected()) Deselect();  // landed, exited or handed off
 
+    // The conflict warble: at once, then every couple of seconds while it lasts
+    static constexpr float kConflictCueEverySec = 2.f;
+    mSinceConflictCue += dt;
+    if (!mSim.HasConflict() || paused)
+        mSinceConflictCue = kConflictCueEverySec;
+    else if (mSinceConflictCue >= kConflictCueEverySec)
+    {
+        mSound.Play(SoundCues::Cue::Conflict);
+        mSinceConflictCue = 0.f;
+    }
+
     static constexpr float kSaveEverySec = 60.f;
     mSinceSave += dt;
     if (mSinceSave >= kSaveEverySec || (IsGameOver() && !mScoreRecorded)) Save();
@@ -383,6 +394,7 @@ void RadarControl::Update(float dt)
             // Long enough to read; a new runway redraws its approach and the help
             static constexpr float kWindMessageSec = 20.f;
             mCommandInput->Post(event.text, CommandInput::Tone::Warning, kWindMessageSec);
+            if (event.kind == GameEvent::Kind::WindWarning) mSound.Play(SoundCues::Cue::Warning);
             if (event.kind == GameEvent::Kind::WindChange)
             {
                 RebuildScope();
@@ -391,6 +403,12 @@ void RadarControl::Update(float dt)
             continue;
         }
         mEventCues->Add(event, mSim.GetSession());
+        if (event.IsStrike())
+            mSound.Play(SoundCues::Cue::Incident);
+        else if (event.kind == GameEvent::Kind::GoAround)
+            mSound.Play(SoundCues::Cue::Warning);
+        else if (event.points > 0)
+            mSound.Play(SoundCues::Cue::Score);
         mCommandInput->Post(
             event.text, event.IsStrike() ? CommandInput::Tone::Error : CommandInput::Tone::Info);
     }
