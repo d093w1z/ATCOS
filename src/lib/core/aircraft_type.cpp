@@ -19,6 +19,15 @@ const AircraftPerformance& GetPerformance(AircraftType t)
     return kTable[static_cast<std::size_t>(t)];
 }
 
+float WakeSpacingNM(const char* leaderWtc, const char* followerWtc)
+{
+    const char lead = leaderWtc[0];
+    const char follow = followerWtc[0];
+    if (lead == 'H') return follow == 'H' ? 4.f : follow == 'M' ? 5.f : 6.f;
+    if (lead == 'M' && follow == 'L') return 5.f;
+    return 3.f;
+}
+
 float ComputeTurnRate(float speedKt, float maxBankDeg)
 {
     if (speedKt <= 0.f) return kStandardRateDegPerSec;
