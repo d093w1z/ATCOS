@@ -582,8 +582,8 @@ void Aircraft::Save(std::ostream& out) const
         << ' ' << ils.thresholdX << ' ' << ils.thresholdY << ' ' << ils.glideslopeFLPerNM << ' '
         << Word(mCallsign) << ' ' << Word(mPlan.exitFix);
     // The route, if any, at the end: saves from before routes stop short of it
-    out << " route " << mLeg << ' ' << mOwnNav << ' ' << mLevelAssigned << ' ' << mSpeedAssigned
-        << ' ' << mRoute.size();
+    out << " route " << Word(mPlan.entryFix) << ' ' << mLeg << ' ' << mOwnNav << ' '
+        << mLevelAssigned << ' ' << mSpeedAssigned << ' ' << mRoute.size();
     for (const RouteLeg& leg : mRoute)
         out << ' ' << leg.fix << ' ' << leg.pos.x << ' ' << leg.pos.y << ' ' << leg.maxFL << ' '
             << leg.maxSpeedKt;
@@ -622,14 +622,16 @@ std::optional<Aircraft> Aircraft::Load(std::istream& in)
     {
         std::size_t legs = 0;
         static constexpr std::size_t kMaxLegs = 64;
+        std::string entry;
         if (tag != "route" ||
-            !(in >> a.mLeg >> a.mOwnNav >> a.mLevelAssigned >> a.mSpeedAssigned >> legs) ||
+            !(in >> entry >> a.mLeg >> a.mOwnNav >> a.mLevelAssigned >> a.mSpeedAssigned >> legs) ||
             legs > kMaxLegs || a.mLeg > legs)
             return std::nullopt;
         a.mRoute.resize(legs);
         for (RouteLeg& leg : a.mRoute)
             in >> leg.fix >> leg.pos.x >> leg.pos.y >> leg.maxFL >> leg.maxSpeedKt;
         if (!in) return std::nullopt;
+        a.mPlan.entryFix = Unword(entry);
     }
     else
         in.clear();  // saved before routes

@@ -76,6 +76,7 @@ struct FlightPlan
     Vec2 exitFixPos;  // where exitFix is
     unsigned int exitFL = 0;
     bool passedExitFix = false;  // set by the aircraft as it flies over exitFix
+    std::string entryFix;        // arrivals: the gate it came in by (its route starts there)
 
     [[nodiscard]] bool IsArrival() const { return kind == Kind::Arrival; }
 };

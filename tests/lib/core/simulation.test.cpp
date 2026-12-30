@@ -154,10 +154,11 @@ TEST(Simulation, SpawnedAircraftHeadForTheSector)
     Simulation sim(kSector, 3);
     ASSERT_TRUE(sim.SpawnAircraft());
     const Aircraft& ac = sim.GetAircraft().begin()->second;
-    ASSERT_TRUE(ac.GetWaypoint().has_value());
-    // Flying toward its exit gate: initial heading within the spawn deviation of the bearing
-    EXPECT_LE(HeadingDiff(ac.GetHeading(), BearingDeg(ac.GetPosition(), *ac.GetWaypoint())),
-              20.5f);
+    // Flying toward its exit gate (or its arrival route's first fix): initial heading
+    // within the spawn deviation of the bearing
+    ASSERT_TRUE(ac.GetWaypoint().has_value() || ac.NextFix());
+    const Vec2 to = ac.NextFix() ? ac.NextFix()->pos : *ac.GetWaypoint();
+    EXPECT_LE(HeadingDiff(ac.GetHeading(), BearingDeg(ac.GetPosition(), to)), 20.5f);
 }
 
 // ─── Commands ────────────────────────────────────────────────────────────────
@@ -404,15 +405,18 @@ TEST(Simulation, SpawnedFlightPlansAreActionable)
         {
             const FlightPlan& plan = ac.GetFlightPlan();
             if (plan.kind == FlightPlan::Kind::Departure) continue;  // runway heading
-            ASSERT_TRUE(ac.GetWaypoint().has_value());
             if (plan.IsArrival())
             {
-                // Routed toward the airport
-                EXPECT_FLOAT_EQ(ac.GetWaypoint()->x, kAirportX);
-                EXPECT_FLOAT_EQ(ac.GetWaypoint()->y, kAirportY);
+                // On its own along its arrival route: in by its gate, to the IF
+                ASSERT_TRUE(ac.IsOwnNav());
+                ASSERT_FALSE(ac.GetRoute().empty());
+                EXPECT_EQ(ac.GetRoute().front().fix, plan.entryFix);
+                EXPECT_EQ(ac.GetRoute().back().fix, "IF27");
+                EXPECT_GT(sim.GetSector().EdgeDistance(ac.GetRoute().front().pos), 0.f);
             }
             else
             {
+                ASSERT_TRUE(ac.GetWaypoint().has_value());
                 // Routed to a real exit fix, and needs a level change to meet the plan
                 const Waypoint* fix = Airspace::Builtin().FindFix(plan.exitFix);
                 ASSERT_NE(fix, nullptr) << plan.exitFix;
@@ -630,7 +634,9 @@ namespace
 // An arrival in from ALPHA (north-west), on its route
 Aircraft RoutedArrival(const Simulation& sim)
 {
-    Aircraft a = WithPlan(MakeAc(-12.f, 14.f, 140.f, 90U, 250.f), Arrival());
+    FlightPlan plan = Arrival();
+    plan.entryFix = "ALPHA";
+    Aircraft a = WithPlan(MakeAc(-12.f, 14.f, 140.f, 90U, 250.f), plan);
     a.SetRoute(sim.GetAirspace().ArrivalRoute("ALPHA"));
     return a;
 }

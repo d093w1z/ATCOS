@@ -505,29 +505,37 @@ bool Simulation::SpawnAircraft()
     std::uniform_int_distribution<unsigned int> flDist(8U, 15U);
     std::uniform_int_distribution<unsigned int> aboveGlideslope(0U, 2U);
 
-    // Entry point on a random edge. Retry until clear of traffic; give up for this cycle
-    // if the entry gates are too busy.
+    // Arrivals come in by a gate, from the sector edge beyond it, and fly its arrival
+    // route; overflights enter on a random edge. Retry until clear of traffic; give up
+    // for this cycle if the entries are too busy.
     static constexpr int kSpawnAttempts = 10;
+    std::uniform_int_distribution<std::size_t> gateDist(0, mAirspace.fixes.size() - 1);
+    const Waypoint* gate = nullptr;
     Vec2 entry;
     unsigned int fl = 0U;
     bool clear = false;
     for (int attempt = 0; attempt < kSpawnAttempts && !clear; ++attempt)
     {
-        switch (edgeDist(mRng))
-        {
-            case 0:  // top
-                entry = {edgePosX(mRng), s.maxY + kEntryMarginNM};
-                break;
-            case 1:  // right
-                entry = {s.maxX + kEntryMarginNM, edgePosY(mRng)};
-                break;
-            case 2:  // bottom
-                entry = {edgePosX(mRng), s.minY - kEntryMarginNM};
-                break;
-            default:  // left
-                entry = {s.minX - kEntryMarginNM, edgePosY(mRng)};
-                break;
-        }
+        gate = arrival && !mAirspace.fixes.empty() ? &mAirspace.fixes[gateDist(mRng)] : nullptr;
+        if (gate && mAirspace.ArrivalRoute(gate->name).empty()) gate = nullptr;
+        if (gate)
+            entry = EdgeBeyond({gate->x, gate->y});
+        else
+            switch (edgeDist(mRng))
+            {
+                case 0:  // top
+                    entry = {edgePosX(mRng), s.maxY + kEntryMarginNM};
+                    break;
+                case 1:  // right
+                    entry = {s.maxX + kEntryMarginNM, edgePosY(mRng)};
+                    break;
+                case 2:  // bottom
+                    entry = {edgePosX(mRng), s.minY - kEntryMarginNM};
+                    break;
+                default:  // left
+                    entry = {s.minX - kEntryMarginNM, edgePosY(mRng)};
+                    break;
+            }
         fl = arrival ? ArrivalLevel(Distance(entry, {kAirportX, kAirportY}), aboveGlideslope(mRng))
                      : flDist(mRng) * 10U;
         clear = IsClearOfTraffic(entry, fl);
@@ -547,8 +555,12 @@ bool Simulation::SpawnAircraft()
     // (crossing the sector), at a different level than they entered at.
     FlightPlan plan;
     Vec2 route{kAirportX, kAirportY};
+    if (gate) route = {gate->x, gate->y};
     if (arrival)
+    {
         plan.kind = FlightPlan::Kind::Arrival;
+        if (gate) plan.entryFix = gate->name;
+    }
     else
     {
         const Waypoint* exitFix = &mAirspace.fixes.front();
@@ -562,7 +574,7 @@ bool Simulation::SpawnAircraft()
         do plan.exitFL = exitFlDist(mRng) * 10U;
         while (plan.exitFL == fl);
     }
-    const float heading = BearingDeg(entry, route) + deviationDeg(mRng);
+    const float heading = BearingDeg(entry, route) + (gate ? 0.f : deviationDeg(mRng));
 
     const SquawkCode squawk = NextFreeSquawk();
     Aircraft ac;
@@ -576,14 +588,31 @@ bool Simulation::SpawnAircraft()
     ac.SetTargetSpeed(kt);
     ac.SetFlightLevel(fl);
     ac.SetTargetFlightLevel(fl);
-    ac.SetWaypoint(route);
     ac.SetFlightPlan(plan);
+    if (gate)
+        ac.SetRoute(mAirspace.ArrivalRoute(gate->name));
+    else
+        ac.SetWaypoint(route);
     AddAircraft(squawk, ac);
 
     ATCOS_LIB_INFO("Spawned {} {} FL{} {}kt {}", perf.icaoCode, ac.GetCallsign(), fl,
                    static_cast<int>(kt),
                    arrival ? "ARR" : plan.exitFix + "/" + std::to_string(plan.exitFL));
     return true;
+}
+
+Vec2 Simulation::EdgeBeyond(Vec2 point) const
+{
+    // Out from the airport through `point` to the sector edge, and a little past it
+    const float out = Distance(point, {kAirportX, kAirportY});
+    if (out < 1e-3f) return point;
+    const Vec2 dir = point * (1.f / out);
+    float t = std::numeric_limits<float>::max();
+    if (dir.x > 1e-6f) t = std::min(t, mSector.maxX / dir.x);
+    if (dir.x < -1e-6f) t = std::min(t, mSector.minX / dir.x);
+    if (dir.y > 1e-6f) t = std::min(t, mSector.maxY / dir.y);
+    if (dir.y < -1e-6f) t = std::min(t, mSector.minY / dir.y);
+    return dir * (t + kEntryMarginNM);
 }
 
 bool Simulation::SpawnDeparture()
