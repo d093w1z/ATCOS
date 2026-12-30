@@ -886,12 +886,27 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     }
 
     // Arrows with nothing typed set up a clearance for the selected aircraft: Left/Right
-    // heading, Up/Down speed, Shift+Up/Down level (held: the key repeats)
+    // heading, Up/Down speed, Shift+Up/Down level (held: the key repeats). With Ctrl they
+    // move its data block: Left/Right turn the leader line, Up/Down lengthen or shorten it.
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
         kp && !mCommandInput->HasText() && Selected())
     {
         using Key = sf::Keyboard::Key;
         using Field = ClearancePanel::Field;
+        const auto shape = mShapes.find(*mSelected);
+        if (kp->control && shape != mShapes.end()) switch (kp->code)
+            {
+                case Key::Left:
+                case Key::Right:
+                    shape->second->TurnLeader(kp->code == Key::Right ? 1 : -1);
+                    return;
+                case Key::Up:
+                case Key::Down:
+                    shape->second->SetLeaderLong(kp->code == Key::Up);
+                    return;
+                default:
+                    break;
+            }
         switch (kp->code)
         {
             case Key::Left:

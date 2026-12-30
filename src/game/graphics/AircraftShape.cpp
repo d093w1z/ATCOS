@@ -151,6 +151,21 @@ void AircraftShape::PinBlock(sf::Vector2f topLeft)
     PlaceBlock(mSlot);
 }
 
+void AircraftShape::TurnLeader(int dir)
+{
+    mPinned.reset();
+    mLeaderSet = true;
+    const int far = mSlot >= kDirections ? kDirections : 0;
+    PlaceBlock(far + ((mSlot % kDirections) + dir + kDirections) % kDirections);
+}
+
+void AircraftShape::SetLeaderLong(bool isLong)
+{
+    mPinned.reset();
+    mLeaderSet = true;
+    PlaceBlock(mSlot % kDirections + (isLong ? kDirections : 0));
+}
+
 sf::Vector2f AircraftShape::LeaderEnd(int slot) const
 {
     const sf::Vector2i d = kDirection[static_cast<std::size_t>(slot % kDirections)];
@@ -226,7 +241,7 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
 
     for (AircraftShape* shape : order)
     {
-        if (!shape->mPinned)
+        if (!shape->mPinned && !shape->mLeaderSet)
         {
             const float now = cost(shape, shape->mSlot);
             const float clear = shape->mSlot >= kDirections ? kFarCost : 0.f;

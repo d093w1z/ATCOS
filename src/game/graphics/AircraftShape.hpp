@@ -46,6 +46,10 @@ class AircraftShape : public sf::Drawable
     // Put the data block's top left here (screen px): it keeps that place relative to the
     // blip from now on, and Declutter leaves it there
     void PinBlock(sf::Vector2f topLeft);
+    // Set the leader line by hand: turn it one of 8 steps (+1 clockwise), make it long or
+    // short. Declutter leaves it there from then on.
+    void TurnLeader(int dir);
+    void SetLeaderLong(bool isLong);
     [[nodiscard]] sf::Vector2f BlockTopLeft() const
     {
         return mBlock.position;
@@ -94,6 +98,7 @@ class AircraftShape : public sf::Drawable
     int mSlot = 0;            // where the data block sits around the blip
     float mOverlapSecs = 1.f;  // how long the block has overlapped something (new: place now)
     std::optional<sf::Vector2f> mPinned;  // the block's offset from the blip, once moved
+    bool mLeaderSet = false;              // the leader line was set by hand
 
     [[nodiscard]] sf::Vector2f LeaderEnd(int slot) const;
     [[nodiscard]] sf::FloatRect BlockRect(int slot) const;
