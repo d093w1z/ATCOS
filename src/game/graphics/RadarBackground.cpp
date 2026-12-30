@@ -8,7 +8,7 @@
 #include "UiFont.hpp"
 
 void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& transform,
-                            const std::optional<Rect>& sector)
+                            const std::optional<Rect>& sector, bool rings)
 {
     mBackground.setSize(windowSize);
     mBackground.setFillColor(theme::kBackground);
@@ -22,7 +22,7 @@ void RadarBackground::Build(sf::Vector2f windowSize, const ScreenTransform& tran
          {sf::Vector2f{0.f, 0.f}, sf::Vector2f{windowSize.x, 0.f}, sf::Vector2f{0.f, windowSize.y},
           windowSize})
         farthestNM = std::max(farthestNM, Distance({0.f, 0.f}, transform.ToWorld(corner)));
-    const int numRings = static_cast<int>(farthestNM / kRingSpacingNM);
+    const int numRings = rings ? static_cast<int>(farthestNM / kRingSpacingNM) : 0;
 
     // Labels on every ring, or every few when zoomed out so they don't crowd
     const float kMinLabelGapPx = theme::Px(36.f);

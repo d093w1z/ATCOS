@@ -11,7 +11,7 @@ class RadarBackground : public sf::Drawable
    public:
     // Rebuild for a window size, the current zoom and the sector (world NM), if any
     void Build(sf::Vector2f windowSize, const ScreenTransform& transform,
-               const std::optional<Rect>& sector);
+               const std::optional<Rect>& sector, bool rings = true);
 
    private:
     sf::RectangleShape mBackground;
