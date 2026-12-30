@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -17,6 +18,24 @@
 #include "core/scores.hpp"
 #include "core/seed.hpp"
 #include "log.hpp"
+
+namespace
+{
+// A data block's value as the clearance panel's row
+ClearancePanel::Field PanelField(AircraftShape::Field field)
+{
+    switch (field)
+    {
+        case AircraftShape::Field::Level:
+            return ClearancePanel::Field::Level;
+        case AircraftShape::Field::Speed:
+            return ClearancePanel::Field::Speed;
+        case AircraftShape::Field::Heading:
+            return ClearancePanel::Field::Heading;
+    }
+    return ClearancePanel::Field::Heading;
+}
+}  // namespace
 
 RadarControl::RadarControl()
     : mCommandInput(std::make_shared<CommandInput>()),
@@ -109,7 +128,10 @@ void RadarControl::ApplyOptions()
     if (!mOptions) return;
     const Settings::_Menu& o = *mOptions;
     mSim.SetTrafficRate(o.Traffic == "Light" ? 0.6f : o.Traffic == "Busy" ? 1.6f : 1.f);
-    mTrailDots = o.Trails == "Off" ? 0 : o.Trails == "Long" ? 20 : 8;
+    mTrailDots = o.Trails == "Off" ? 0 : o.Trails == "Long" ? 20 : 5;
+    // "1 min" .. "3 min"; Off = none
+    mVectorSecs =
+        o.Vectors == "Off" ? 0.f : 60.f * static_cast<float>(std::atoi(o.Vectors.c_str()));
     mLabelPx = o.Labels == "Small" ? 10 : o.Labels == "Large" ? 13 : 11;
     mRings = o.Rings != "Off";
     mSound.SetVolume(o.Sound == "Off"    ? 0.f
@@ -549,7 +571,7 @@ void RadarControl::Update(float dt)
     }
 
     // Rebuild the drawable list each frame, back to front
-    SyncShapes();
+    SyncShapes(dt);
     mRenderEngine->ClearDrawables();
     mRenderEngine->AddDrawables(mRadarBackground);
     mRenderEngine->AddDrawables(mAirspaceShape);
@@ -627,7 +649,7 @@ void RadarControl::Update(float dt)
     mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict() && !paused, dt);
 }
 
-void RadarControl::SyncShapes()
+void RadarControl::SyncShapes(float dt)
 {
     const auto& aircraft = mSim.GetAircraft();
 
@@ -640,14 +662,17 @@ void RadarControl::SyncShapes()
     {
         auto& shape = mShapes[squawk];
         if (!shape) shape = std::make_shared<AircraftShape>();
-        shape->SetStyle(mTrailDots, mLabelPx);
-        shape->Sync(ac,
-                    {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk)},
-                    mTransform);
+        shape->SetStyle(mTrailDots, mLabelPx, mVectorSecs);
+        // The block under the mouse shows the full block, like the selected one
+        const bool hovered = shape->ContainsPoint(mMouse) || shape->BlockContains(mMouse);
+        shape->Sync(
+            ac,
+            {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk), hovered},
+            mTransform, &mSim.GetAirspace());
         shapes.push_back(shape.get());
     }
     // Data blocks stay on the scope
-    AircraftShape::Declutter(shapes, mScope);
+    AircraftShape::Declutter(shapes, mScope, dt, mAirspaceShape->LabelBounds());
 }
 
 RadarControl::RangeEnd RadarControl::RangeEndAt(sf::Vector2f screen) const
@@ -883,12 +908,27 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     }
 
     // Arrows with nothing typed set up a clearance for the selected aircraft: Left/Right
-    // heading, Up/Down speed, Shift+Up/Down level (held: the key repeats)
+    // heading, Up/Down speed, Shift+Up/Down level (held: the key repeats). With Ctrl they
+    // move its data block: Left/Right turn the leader line, Up/Down lengthen or shorten it.
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
         kp && !mCommandInput->HasText() && Selected())
     {
         using Key = sf::Keyboard::Key;
         using Field = ClearancePanel::Field;
+        const auto shape = mShapes.find(*mSelected);
+        if (kp->control && shape != mShapes.end()) switch (kp->code)
+            {
+                case Key::Left:
+                case Key::Right:
+                    shape->second->TurnLeader(kp->code == Key::Right ? 1 : -1);
+                    return;
+                case Key::Up:
+                case Key::Down:
+                    shape->second->SetLeaderLong(kp->code == Key::Up);
+                    return;
+                default:
+                    break;
+            }
         switch (kp->code)
         {
             case Key::Left:
@@ -906,6 +946,15 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
     // Arrow keys edit the command line while it has text (or nothing is selected)
     mCommandInput->HandleEvent(event, mCommandInput->HasText() || !Selected());
+
+    // The wheel over a value in the selected aircraft's block steps it, as in the panel
+    if (const auto* ws = event->getIf<sf::Event::MouseWheelScrolled>(); ws && mSelected)
+        if (const auto shape = mShapes.find(*mSelected); shape != mShapes.end())
+            if (const auto field = shape->second->FieldAt(window.mapPixelToCoords(ws->position)))
+            {
+                if (ws->delta != 0.f) mPanel->Step(PanelField(*field), ws->delta > 0.f ? 1 : -1);
+                return;
+            }
 
     // Zoom and pan; Home (with nothing typed) shows the whole sector again
     if (mNavigation.HandleEvent(*event, window, mTransform))
@@ -957,8 +1006,8 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             {
                 // Selects it, and a drag moves the block
                 Select(block->first);
-                mBlockDrag =
-                    BlockDrag{block->first, clickPos - block->second->BlockTopLeft(), clickPos};
+                mBlockDrag = BlockDrag{block->first, clickPos - block->second->BlockTopLeft(),
+                                       clickPos, false, block->second->FieldAt(clickPos)};
             }
             else
                 Deselect();
@@ -980,7 +1029,8 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
     if (const auto* mm = event->getIf<sf::Event::MouseMoved>())
     {
-        if (mDragging) mDragScreenPos = window.mapPixelToCoords(mm->position);
+        mMouse = window.mapPixelToCoords(mm->position);
+        if (mDragging) mDragScreenPos = mMouse;
         if (mRangeDraft) mRangeDraft->to = RangeEndAt(window.mapPixelToCoords(mm->position));
         if (mBlockDrag)
         {
@@ -997,7 +1047,13 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
 
     if (const auto* mr = event->getIf<sf::Event::MouseButtonReleased>())
     {
-        if (mr->button == sf::Mouse::Button::Left) mBlockDrag.reset();
+        if (mr->button == sf::Mouse::Button::Left && mBlockDrag)
+        {
+            // A value clicked (not dragged) in the block: type a new one in the panel
+            if (!mBlockDrag->moved && mBlockDrag->field)
+                mPanel->Edit(PanelField(*mBlockDrag->field));
+            mBlockDrag.reset();
+        }
         if (mr->button == sf::Mouse::Button::Left && mRangeDraft)
         {
             // Keep it unless it was only a click; the oldest goes past a handful

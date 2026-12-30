@@ -227,3 +227,11 @@ void AirspaceShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
     target.draw(mWaypoints, states);
     for (const auto& lbl : mLabels) target.draw(lbl, states);
 }
+
+std::vector<sf::FloatRect> AirspaceShape::LabelBounds() const
+{
+    std::vector<sf::FloatRect> bounds;
+    bounds.reserve(mLabels.size());
+    for (const auto& lbl : mLabels) bounds.push_back(lbl.getGlobalBounds());
+    return bounds;
+}

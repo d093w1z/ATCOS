@@ -91,6 +91,7 @@ class RadarControl
     bool mDragging = false;
     bool mSwallowRestartChar = false;
     sf::Vector2f mDragScreenPos;
+    sf::Vector2f mMouse{-1e6f, -1e6f};  // last mouse position: the block under it opens up
     std::shared_ptr<sf::VertexArray> mHeadingDragLine;
     std::shared_ptr<sf::Text> mDragLabel;  // the heading the drag will set
     // That heading, once the drag is long enough to count
@@ -104,6 +105,7 @@ class RadarControl
         sf::Vector2f grab;
         sf::Vector2f from;
         bool moved = false;
+        std::optional<AircraftShape::Field> field;  // a value pressed: typed, if not dragged
     };
     std::optional<BlockDrag> mBlockDrag;
 
@@ -144,7 +146,8 @@ class RadarControl
     float mSinceConflictCue = 0.f;  // the conflict warble repeats while it lasts
     bool mSettingsOpen = false;
     Settings::_Menu* mOptions = nullptr;
-    std::size_t mTrailDots = 8;
+    std::size_t mTrailDots = 5;
+    float mVectorSecs = 60.f;
     unsigned mLabelPx = 11;
     bool mRings = true;
     void ApplyOptions();
@@ -159,7 +162,7 @@ class RadarControl
     void StepSpeed(int dir);
     // Carry out a command for the selected aircraft ("FL 120") and show the reply
     void Issue(const std::string& command);  // PgUp / PgDn: next / previous game speed
-    void SyncShapes();
+    void SyncShapes(float dt);
     [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open
     bool mPaused = false;
     bool mWantsMenu = false;

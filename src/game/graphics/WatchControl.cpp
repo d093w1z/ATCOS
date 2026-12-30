@@ -140,14 +140,14 @@ void WatchControl::Start(sf::Vector2u windowSize)
     help += row("Esc", "Start menu");
     help += "\n  DATA BLOCK\n";
     help += row("BAW123 A320", "Callsign, type");
-    help += row("FL120^ 250kt", "Level, speed over ground");
-    help += row("^ / v", "Climbing / descending");
-    help += row("Line ahead", "Where it will be in 2 min");
+    help += row("120\u2191 25", "Level in 100s of ft, speed / 10 kt");
+    help += row("\u2191 / \u2193", "Climbing / descending");
+    help += row("Line ahead", "Where it will be in 1 min");
     help += row("Dots behind", "Where it has been");
     help += row("Cyan", "The aircraft you clicked");
     help += "\n";
     help += "  F1: close help";
-    mHelpText->setString(help);
+    mHelpText->setString(sf::String::fromUtf8(help.begin(), help.end()));
     LayOutHud();
 }
 
@@ -217,7 +217,7 @@ void WatchControl::Update(float dt)
     const float kTopBar = theme::Px(30.f);
     const float kBottomBar = theme::Px(22.f);
     AircraftShape::Declutter(
-        declutter, {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - kBottomBar}});
+        declutter, {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - kBottomBar}}, dt);
 
     bool healthy = true;
     mStatus->setString(StatusLine(tracks.size(), healthy));
@@ -414,16 +414,22 @@ void WatchControl::HandleInputs(const std::optional<sf::Event>& event,
 
 std::string WatchControl::Label(const TrafficTrack& track)
 {
-    // Line 1: callsign (or transponder address) + type; line 2: level with trend + speed
+    // Line 1: callsign (or transponder address) + type; line 2: level, trend, speed
     static constexpr float kLevelFlightFpm = 300.f;
     const TrafficReport& r = track.last;
     std::ostringstream ss;
-    ss << (r.callsign.empty() ? r.icao24 : r.callsign);
+    // Fixed fields like the game's blocks: level in 100s of ft, trend, groundspeed / 10
+    ss << std::left << std::setw(7) << (r.callsign.empty() ? r.icao24 : r.callsign) << std::right;
     if (!r.type.empty()) ss << " " << r.type;
-    ss << "\nFL" << std::setw(3) << std::setfill('0')
-       << std::max(0L, std::lround(track.altitudeFt / 100.f));  // QNH can put it below 0 ft
-    if (r.verticalRateFpm > kLevelFlightFpm) ss << "^";
-    if (r.verticalRateFpm < -kLevelFlightFpm) ss << "v";
-    ss << "  " << static_cast<int>(r.groundSpeedKt) << "kt";
+    ss << '\n'
+       << std::setw(3) << std::setfill('0')
+       << std::clamp(std::lround(track.altitudeFt / 100.f), 0L, 999L);  // QNH: below 0 ft
+    if (r.verticalRateFpm > kLevelFlightFpm)
+        ss << "\u2191";
+    else if (r.verticalRateFpm < -kLevelFlightFpm)
+        ss << "\u2193";
+    else
+        ss << ' ';
+    ss << ' ' << std::setw(2) << std::clamp(std::lround(r.groundSpeedKt / 10.f), 0L, 99L);
     return ss.str();
 }

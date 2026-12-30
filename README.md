@@ -28,13 +28,13 @@ mouse or typed ATC commands while keeping everyone separated.
 - **Saved games.** The game saves every minute and when you leave it; `Continue` on the
   start menu carries on where you were (games with real traffic aren't saved).
 - **Flight plans.** Every aircraft is an arrival (`ARR` in its data block), an
-  overflight or a departure with an exit clearance (`>BRA120` = leave over BRAVO at
-  FL120). Overflights enter at a different level than their exit level. Departures
+  overflight or a departure with an exit clearance (`BRA`, or `BRA120` in the full
+  block = leave over BRAVO at FL120). Overflights enter at a different level than their exit level. Departures
   take off from the runway in use, climb straight ahead to 5000 ft and wait for a climb
   and a `DCT` to their gate, so every aircraft needs work from the controller. Generated aircraft fly for made-up airlines
   (`NRV412`); real traffic keeps its real callsigns.
 - **Scope tools.** Range/bearing lines (`Ctrl`+drag), data blocks you can drag out of
-  the way, and a ring of half the separation minimum around aircraft in proximity or
+  the way or swing round on their leader line, and a ring of half the separation minimum around aircraft in proximity or
   conflict, so two rings touching means minimum separation.
 - **Wind.** Shown in the sidebar and as an arrow at the top left of the scope. The
   runway in use is the one facing it. Every 20–40 game minutes it shifts, with a warning
@@ -47,7 +47,7 @@ mouse or typed ATC commands while keeping everyone separated.
   column on the left, so nothing covers the scope.
 - **Settings during play.** `MENU` opens a settings page in the sidebar (the game waits
   while it is open): game speed, traffic (Light / Normal / Busy), the mode for the next
-  game, trails, range rings, label size and sound volume. Changes apply at once and are kept with the
+  game, trails, speed vectors, range rings, label size and sound volume. Changes apply at once and are kept with the
   start menu's choice. `LEAVE GAME` goes back to the start menu.
 - **Set up a clearance, then send it.** The selected aircraft's panel shows what it is
   doing now next to the new values. `-`/`+` (held: repeats), the mouse wheel, a typed
@@ -67,10 +67,21 @@ mouse or typed ATC commands while keeping everyone separated.
   runway, climbs to FL030 and waits to be cleared again. Arrivals enter near the
   glideslope for their distance out.
 - **Separation monitoring.** 3 nm / 1000 ft minima. Aircraft in conflict turn red with a
-  filled blip and `CNF` in the data block; close ones turn amber with a double outline. A conflict that lasts 5 s is an incident.
-- **Radar display.** Two-line data blocks (callsign, clearance, level with
-  climb/descent trend, speed); the selected aircraft's adds type, wake category and
-  heading, and a 20-minute predicted path. 2-minute speed vectors and history trails.
+  filled blip and `CNF` over the data block; close ones turn amber with a double outline. A conflict that lasts 5 s is an incident.
+- **Radar display.** Data blocks are text in fixed fields, as on a real scope, so they
+  never change width:
+
+  ```
+  BAW81CB ARR        callsign; ARR / ARM / ILS for an arrival, else its exit fix
+  063↓040 26         level in 100s of ft, climb/descent, cleared level, groundspeed / 10 kt
+  H250 S180 A320/M   full block (selected, or under the mouse): heading or >FIX, speed, type/wake
+  ```
+
+  Click the level, speed or heading in a block to type a new one, or turn the wheel
+  over it to step it. Blocks sit on a leader line in one of eight directions, move
+  only after overlapping something for a second, and keep clear of fix and runway
+  labels. The selected aircraft also shows a 20-minute predicted path. 1-minute speed
+  vectors (0–3 min on the settings page) and history trails.
 - **Real airports.** Play at any of 2,800 airports with scheduled service: real runway
   layouts, landing in one direction like the real thing, with entry/exit gates on
   nearby VORs and NDBs.
@@ -141,6 +152,8 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 | Middle-drag / `Shift`+drag | Pan the scope (watch mode too) |
 | `Ctrl`+drag | Range/bearing line; an end dropped on an aircraft follows it. `Esc` (or a right-click with nothing selected) clears them |
 | Drag a data block | Move it; it stays there relative to its aircraft |
+| `Ctrl`+Left / Right, `Ctrl`+Up / Down | Turn the selected aircraft's leader line, make it long / short |
+| Click a level, speed or heading in a data block | Type a new one in the panel; the wheel over it steps it |
 | `Home` | Back to the whole sector (with nothing typed) |
 | `F1` | Toggle help (the game waits while it is open) |
 | `F2` | Pause / resume |
@@ -218,7 +231,8 @@ With `--game`, the traffic becomes the game:
 ![A game with the recorded Heathrow traffic: real callsigns, ghosts of the real aircraft](docs/screenshot.png)
 
 When only watching, each data block shows the callsign,
-aircraft type, flight level with a climb (`^`) or descent (`v`) mark, and ground speed.
+aircraft type, level in hundreds of feet with a climb (`↑`) or descent (`↓`) mark, and
+ground speed in tens of knots.
 Positions between reports are dead-reckoned from track and ground speed.
 
 Live mode polls a free ADS-B API every 5 s on a worker thread. The status line

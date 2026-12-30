@@ -89,6 +89,13 @@ void ClearancePanel::SetHeading(float deg)
     if (IsDct(mPending.route)) mPending.route.reset();
 }
 
+void ClearancePanel::Edit(Field field)
+{
+    if (mEditing) FinishEdit();
+    mEditing = field;
+    mEditText.clear();
+}
+
 bool ClearancePanel::HasPending() const
 {
     return mPending.route || std::any_of(mPending.value.begin(), mPending.value.end(),
@@ -417,8 +424,7 @@ std::optional<std::string> ClearancePanel::Press(const Button& button)
             Step(button.field, button.dir);
             return std::nullopt;
         case Kind::Edit:
-            mEditing = button.field;
-            mEditText.clear();
+            Edit(button.field);
             return std::nullopt;
         case Kind::Route:
             if (mPending.route == button.command)
