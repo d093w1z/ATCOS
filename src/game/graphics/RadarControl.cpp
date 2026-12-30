@@ -183,7 +183,10 @@ void RadarControl::Start(sf::Vector2u windowSize, float timeScale,
     mTransform = ScreenTransform{mScope.getCenter()};
     const Vec2 topLeft = mTransform.ToWorld(mScope.position);
     const Vec2 bottomRight = mTransform.ToWorld(mScope.position + mScope.size);
-    const Rect sector{topLeft.x, bottomRight.x, bottomRight.y, topLeft.y};
+    // A window too small for the minimum sector shows it zoomed out
+    const Rect sector =
+        Simulation::AtLeastMinimum({topLeft.x, bottomRight.x, bottomRight.y, topLeft.y});
+    mTransform.Fit(sector, mScope);
     Airspace airspace = Airspace::Builtin();
     if (airport)
     {

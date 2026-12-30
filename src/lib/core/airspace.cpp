@@ -321,13 +321,35 @@ void UseRunwaysForWind(Airspace& airspace, float windFromDeg)
     BuildProcedures(airspace);
 }
 
+namespace
+{
+constexpr float kMinEdgeNM = 1.f;  // a gate must be this far inside the sector
+}
+
+void KeepGatesInside(Airspace& airspace, const Rect& sector)
+{
+    for (Waypoint& gate : airspace.fixes)
+    {
+        const Vec2 p{gate.x - kAirportX, gate.y - kAirportY};
+        if (sector.EdgeDistance({gate.x, gate.y}) >= kMinEdgeNM) continue;
+        // Along the line from the airport, so it still lies the same way
+        float scale = 1.f;
+        if (p.x > 0.f) scale = std::min(scale, (sector.maxX - kMinEdgeNM - kAirportX) / p.x);
+        if (p.x < 0.f) scale = std::min(scale, (sector.minX + kMinEdgeNM - kAirportX) / p.x);
+        if (p.y > 0.f) scale = std::min(scale, (sector.maxY - kMinEdgeNM - kAirportY) / p.y);
+        if (p.y < 0.f) scale = std::min(scale, (sector.minY + kMinEdgeNM - kAirportY) / p.y);
+        gate.x = kAirportX + p.x * scale;
+        gate.y = kAirportY + p.y * scale;
+    }
+    BuildProcedures(airspace);
+}
+
 void AddGates(Airspace& airspace, const AirportRecord& airport, const LocalProjection& projection,
               const Rect& sector)
 {
     static constexpr std::size_t kMaxGates = 5;
     static constexpr float kMinSpreadDeg = 50.f;   // between any two gates, seen from the ARP
     static constexpr float kMinFromAirportNM = 6.f;
-    static constexpr float kMinEdgeNM = 1.f;       // a gate must be inside the sector
     static constexpr float kCompassInsetNM = 3.f;  // where compass-point gates are put
 
     const Vec2 arp{kAirportX, kAirportY};

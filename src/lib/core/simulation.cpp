@@ -47,8 +47,9 @@ const char* LimitNote(float set, float asked)
 }  // namespace
 
 Simulation::Simulation(Rect sector, unsigned int seed, Airspace airspace)
-    : mSector(sector), mAirspace(std::move(airspace)), mRng(seed)
+    : mSector(AtLeastMinimum(sector)), mAirspace(std::move(airspace)), mRng(seed)
 {
+    KeepGatesInside(mAirspace, mSector);
     SetWind(mWind);
 }
 
@@ -980,6 +981,15 @@ bool Simulation::HasConflict() const
 const GameSession& Simulation::GetSession() const
 {
     return mSession;
+}
+
+Rect Simulation::AtLeastMinimum(Rect sector)
+{
+    sector.minX = std::min(sector.minX, kAirportX - kMinSectorHalfNM);
+    sector.maxX = std::max(sector.maxX, kAirportX + kMinSectorHalfNM);
+    sector.minY = std::min(sector.minY, kAirportY - kMinSectorHalfNM);
+    sector.maxY = std::max(sector.maxY, kAirportY + kMinSectorHalfNM);
+    return sector;
 }
 
 Rect Simulation::GetSector() const

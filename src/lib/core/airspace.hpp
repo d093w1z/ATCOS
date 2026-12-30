@@ -160,3 +160,8 @@ struct AirportRecord
 // and NDBs where there are some, else NORTH / EAST / SOUTH / WEST
 void AddGates(Airspace& airspace, const AirportRecord& airport,
               const LocalProjection& projection, const Rect& sector);
+
+// Moves any gate less than 1 NM inside `sector` in towards the airport until it is, and
+// rebuilds the procedures. The built-in gates are fixed, and a small window makes a small
+// sector: a gate outside it sends arrivals straight back out.
+void KeepGatesInside(Airspace& airspace, const Rect& sector);
