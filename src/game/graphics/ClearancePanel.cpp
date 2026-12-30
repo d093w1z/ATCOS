@@ -413,7 +413,8 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
     mBottom = y;
 }
 
-void ClearancePanel::SyncEmpty(sf::Vector2f topLeft, float width)
+void ClearancePanel::SyncEmpty(sf::Vector2f topLeft, float width,
+                               const std::map<SquawkCode, Aircraft>& traffic)
 {
     ClearPending();
     mName.clear();
@@ -421,11 +422,64 @@ void ClearancePanel::SyncEmpty(sf::Vector2f topLeft, float width)
     mButtons.clear();
     mRows.clear();
     const float pad = theme::Px(kPadPx);
-    AddText("No aircraft selected", topLeft + sf::Vector2f{pad, 0.f}, theme::kTextMuted, 13);
-    AddText("Click one on the scope,\nor press Tab", topLeft + sf::Vector2f{pad, theme::Px(22.f)},
-            theme::kTextMuted, 11);
-    mBounds = {topLeft, {width, theme::Px(56.f)}};
-    mBottom = topLeft.y + mBounds.size.y;
+    float y = topLeft.y;
+
+    // The strip bay: incoming first, then ours; not what has been handed on
+    using Control = FlightPlan::Control;
+    std::vector<std::pair<SquawkCode, const Aircraft*>> strips;
+    for (const Control c : {Control::Pending, Control::Assumed})
+        for (const auto& [squawk, ac] : traffic)
+            if (ac.GetFlightPlan().control == c) strips.emplace_back(squawk, &ac);
+    static constexpr std::size_t kMaxStrips = 8;
+    const float stripH = theme::Px(34.f);
+    for (std::size_t i = 0; i < strips.size() && i < kMaxStrips; ++i)
+    {
+        const auto& [squawk, ac] = strips[i];
+        const FlightPlan& plan = ac->GetFlightPlan();
+        const bool pending = plan.control == Control::Pending;
+        const sf::Color col = pending ? theme::kText : theme::kGood;
+        const sf::Vector2f at{topLeft.x + pad, y};
+        mButtons.push_back({{{at, {width - 2.f * pad, stripH - theme::Px(3.f)}}, ""},
+                            Kind::Select,
+                            Field::Heading,
+                            0,
+                            squawk.GetString()});
+        char line1[64];
+        std::snprintf(
+            line1, sizeof line1, "%-7s %-4s %s-%s", Simulation::DisplayName(squawk, *ac).c_str(),
+            GetPerformance(ac->GetType()).icaoCode, plan.origin.c_str(), plan.destination.c_str());
+        const char* kind = plan.IsArrival()                           ? "ARR"
+                           : plan.kind == FlightPlan::Kind::Departure ? "DEP"
+                                                                      : "OVF";
+        const std::string line2 =
+            std::string(kind) + " " +
+            (plan.IsArrival() ? "via " + plan.entryFix
+                              : plan.exitFix + " " + LevelName(static_cast<float>(plan.exitFL)));
+        AddText(line1, at + sf::Vector2f{theme::Px(5.f), theme::Px(2.f)}, col, 11);
+        AddText(line2, at + sf::Vector2f{theme::Px(5.f), theme::Px(16.f)}, theme::kTextMuted, 10);
+        if (pending)
+        {
+            const sf::Text probe(UiFont(), "NEW", theme::TextPx(10));
+            AddText("NEW",
+                    at + sf::Vector2f{width - 2.f * pad - theme::Px(6.f) -
+                                          probe.getLocalBounds().size.x,
+                                      theme::Px(16.f)},
+                    theme::kText, 10);
+        }
+        y += stripH;
+    }
+    if (strips.size() > kMaxStrips)
+    {
+        AddText("+" + std::to_string(strips.size() - kMaxStrips) + " more", {topLeft.x + pad, y},
+                theme::kTextMuted, 10);
+        y += theme::Px(16.f);
+    }
+    if (!strips.empty()) y += theme::Px(6.f);
+    AddText("Click a strip or an aircraft,\nor press Tab", {topLeft.x + pad, y}, theme::kTextMuted,
+            11);
+    y += theme::Px(34.f);
+    mBounds = {topLeft, {width, y - topLeft.y}};
+    mBottom = y;
 }
 
 void ClearancePanel::FinishEdit()
@@ -477,6 +531,8 @@ std::optional<std::string> ClearancePanel::Press(const Button& button)
         case Kind::Cancel:
             ClearPending();
             return std::nullopt;
+        case Kind::Select:
+            return "SELECT " + button.command;
     }
     return std::nullopt;
 }

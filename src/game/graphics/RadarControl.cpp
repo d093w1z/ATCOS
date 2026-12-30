@@ -639,7 +639,7 @@ void RadarControl::Update(float dt)
         mPanel->Sync(Simulation::DisplayName(*mSelected, *ac), *ac, mSim.GetAirspace(), panelAt,
                      panelWidth);
     else
-        mPanel->SyncEmpty(panelAt, panelWidth);
+        mPanel->SyncEmpty(panelAt, panelWidth, mSim.GetAircraft());
     if (!mSettingsOpen || !mOptions)
     {
         mRenderEngine->AddDrawables(mPanel);
@@ -890,7 +890,14 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     else if (!IsGameOver())
     {
         bool consumed = false;
-        if (const auto command = mPanel->HandleEvent(*event, consumed)) Issue(*command);
+        if (const auto command = mPanel->HandleEvent(*event, consumed))
+        {
+            static constexpr std::string_view kSelect = "SELECT ";
+            if (command->rfind(kSelect, 0) == 0)
+                Select(SquawkCode(command->substr(kSelect.size())));
+            else
+                Issue(*command);
+        }
         if (consumed) return;
     }
 
