@@ -232,9 +232,11 @@ void ClearancePanel::Sync(const std::string& name, const Aircraft& aircraft,
     AddText(std::string(perf.icaoCode) + " " + perf.wtcLabel,
             at(pad + theme::Px(100.f), theme::Px(3.f)), theme::kTextMuted, 12);
     y += theme::Px(24.f);
-    const std::string task = plan.IsArrival() ? "ARR  land on the ILS"
-                                              : "EXIT " + plan.exitFix + " " +
-                                                    LevelName(static_cast<float>(plan.exitFL));
+    const bool departure = plan.kind == FlightPlan::Kind::Departure;
+    const std::string task = plan.IsArrival()
+                                 ? "ARR  land on the ILS"
+                                 : std::string(departure ? "DEP  " : "") + "EXIT " + plan.exitFix +
+                                       " " + LevelName(static_cast<float>(plan.exitFL));
     std::string mode;
     if (aircraft.IsOnILS())
     {
