@@ -14,6 +14,12 @@ static std::string ToUpper(const std::string& s)
     return out;
 }
 
+bool CommandParser::TakesArgument(CommandType verb)
+{
+    return verb != CommandType::Handoff && verb != CommandType::Resume &&
+           verb != CommandType::Accept && verb != CommandType::Tower;
+}
+
 std::optional<CommandType> CommandParser::ParseVerb(const std::string& upperToken)
 {
     if (upperToken == "HDG") return CommandType::Heading;
@@ -24,6 +30,8 @@ std::optional<CommandType> CommandParser::ParseVerb(const std::string& upperToke
     if (upperToken == "HND") return CommandType::Handoff;
     if (upperToken == "RES" || upperToken == "RESUME") return CommandType::Resume;
     if (upperToken == "HOLD") return CommandType::Hold;
+    if (upperToken == "ACC") return CommandType::Accept;
+    if (upperToken == "TWR") return CommandType::Tower;
     return std::nullopt;
 }
 
@@ -35,7 +43,7 @@ ParseResult CommandParser::Parse(std::string_view input)
     if (!(stream >> squawkToken))
         return {{}, "Empty command"};
     if (!(stream >> verbToken))
-        return {{}, "Missing command verb (HDG, SPD, FL, DCT, ILS, HOLD, RES or HND)"};
+        return {{}, "Missing command verb (HDG, SPD, FL, DCT, ILS, HOLD, RES, ACC, TWR or HND)"};
 
     SquawkCode squawk;
     try
@@ -50,13 +58,12 @@ ParseResult CommandParser::Parse(std::string_view input)
     const std::string verbUpper = ToUpper(verbToken);
     auto verb = ParseVerb(verbUpper);
     if (!verb)
-        return {
-            {},
-            "Unknown command '" + verbToken + "' (use HDG, SPD, FL, DCT, ILS, HOLD, RES or HND)"};
+        return {{},
+                "Unknown command '" + verbToken +
+                    "' (use HDG, SPD, FL, DCT, ILS, HOLD, RES, ACC, TWR or HND)"};
 
-    // HND and RES take no argument
-    if (*verb == CommandType::Handoff || *verb == CommandType::Resume)
-        return {ParsedCommand{squawk, *verb, 0.f, {}}, {}};
+    // HND, RES, ACC and TWR take no argument
+    if (!TakesArgument(*verb)) return {ParsedCommand{squawk, *verb, 0.f, {}}, {}};
 
     // DCT, HOLD and ILS take a string argument
     if (*verb == CommandType::Dct || *verb == CommandType::Hold || *verb == CommandType::Ils)
@@ -107,8 +114,7 @@ ParseAllResult CommandParser::ParseAll(std::string_view input)
     {
         std::string clause = words[0] + " " + words[i];
         const auto verb = ParseVerb(ToUpper(words[i]));
-        const bool takesArgument =
-            !verb || (*verb != CommandType::Handoff && *verb != CommandType::Resume);
+        const bool takesArgument = !verb || TakesArgument(*verb);
         if (takesArgument && i + 1 < words.size()) clause += " " + words[i + 1];
         auto one = Parse(clause);
         if (!one.command) return {{}, one.error};
@@ -121,8 +127,8 @@ ParseAllResult CommandParser::ParseAll(std::string_view input)
 Completion CompleteCommand(std::string_view line, const std::vector<std::string>& fixes,
                            const std::vector<std::string>& runways)
 {
-    static const std::vector<std::string> kVerbs{"HDG", "SPD",  "FL",  "DCT",
-                                                 "ILS", "HOLD", "RES", "HND"};
+    static const std::vector<std::string> kVerbs{"HDG",  "SPD", "FL",  "DCT", "ILS",
+                                                 "HOLD", "RES", "HND", "ACC", "TWR"};
     std::vector<std::string> words;
     std::istringstream stream{std::string(line)};
     for (std::string w; stream >> w;) words.push_back(ToUpper(w));
