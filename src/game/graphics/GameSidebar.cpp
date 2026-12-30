@@ -76,12 +76,17 @@ void GameSidebar::Update(const Status& status)
     };
 
     float y = theme::Px(10.f);
-    text(ui::Fit(status.airport, chars(inner, 11)), {pad, y}, theme::kTextMuted, 11);
+    // The airport, and the game mode on the right
+    const bool endless = session.mode == GameMode::Endless;
+    const std::string mode = endless ? "ENDLESS" : "CHALLENGE";
+    text(ui::Fit(status.airport, chars(inner, 11) - mode.size() - 1), {pad, y}, theme::kTextMuted,
+         11);
+    const sf::Text probe(UiFont(), mode, theme::TextPx(11));
+    text(mode, {mWidth - pad - probe.getLocalBounds().size.x, y}, theme::kTextMuted, 11);
     y += theme::Px(22.f);
 
     // Score, and the strikes as three boxes that fill red (Endless: incidents so far)
     text("SCORE", {pad, y}, theme::kTextMuted, 10);
-    const bool endless = session.mode == GameMode::Endless;
     text(endless ? "INCIDENTS" : "STRIKES", {half, y}, theme::kTextMuted, 10);
     y += theme::Px(14.f);
     text(std::to_string(session.score), {pad, y}, theme::kGood, 26);
