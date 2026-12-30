@@ -81,7 +81,8 @@ mouse or typed ATC commands while keeping everyone separated.
 
 Requirements: CMake ≥ 3.12, Ninja, and a C++17 compiler (GCC, Clang or MSVC). All
 libraries are fetched automatically. On Linux, SFML also needs the X11/OpenGL
-development packages; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+development packages and, for sound, FLAC, Vorbis and Ogg (`libflac-dev libvorbis-dev
+libogg-dev`); see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 Live traffic needs libcurl (`libcurl4-openssl-dev`); without it the game builds with
 `--live` disabled.
 
