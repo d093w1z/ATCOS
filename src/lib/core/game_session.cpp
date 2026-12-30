@@ -47,6 +47,12 @@ void GameSession::RegisterMissedArrival()
     RegisterStrike();
 }
 
+void GameSession::RegisterWakeIncident()
+{
+    ++stats.wakeIncidents;
+    RegisterStrike();
+}
+
 void GameSession::RegisterGoAround()
 {
     ++stats.goArounds;

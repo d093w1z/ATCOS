@@ -232,6 +232,8 @@ class Aircraft
     // Once, on joining the localiser against the rules: "joined the localiser at 50 degrees, more
     // than 30" or "joined above the glideslope"
     [[nodiscard]] std::optional<std::string> TakeApproachWarning();
+    // Abandon the approach: climb to 3000 ft on the runway heading (TakeGoAround says why)
+    void GoAround(std::string reason);
     [[nodiscard]] const std::optional<ILSTarget>& GetILSTarget() const
     {
         return mILSTarget;

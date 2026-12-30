@@ -140,3 +140,68 @@ TEST(Intercept, NoWarningOnAGoodIntercept)
     EXPECT_TRUE(sim.Find(SquawkCode("1000"))->IsOnLocaliser());
     EXPECT_TRUE(Warnings(sim).empty());
 }
+
+// ── Realistic mode ───────────────────────────────────────────────────────────
+
+TEST(Realistic, AFlightMustBeAcceptedFirst)
+{
+    Simulation sim = Calm();
+    sim.SetRealistic(true);
+    Aircraft a = MakeAc(AircraftType::A320, {0.f, 15.f}, 90.f, 80U, 200.f);
+    a.SetControl(FlightPlan::Control::Pending);
+    sim.AddAircraft(SquawkCode("1000"), a);
+    const auto refused = sim.Execute("1000 FL 60");
+    EXPECT_FALSE(refused.ok);
+    EXPECT_EQ(refused.text, "1000 isn't yours yet: accept it first (ACC)");
+    EXPECT_TRUE(sim.Execute("1000 RADAR CONTACT DESCEND 6000").ok);
+    EXPECT_EQ(sim.Find(SquawkCode("1000"))->GetFlightPlan().control, FlightPlan::Control::Assumed);
+}
+
+TEST(Realistic, PilotsTakeAFewSecondsToAct)
+{
+    Simulation sim = Calm();
+    sim.SetRealistic(true);
+    sim.SetTimeScale(1.f);
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(AircraftType::A320, {0.f, 15.f}, 90.f, 80U, 200.f));
+    EXPECT_EQ(sim.Execute("1000 HDG 180").text, "1000, turn right heading 180");
+    EXPECT_EQ(sim.Find(SquawkCode("1000"))->GetTargetHeading(), 90.f);  // not yet
+    sim.Update(1.f);
+    EXPECT_EQ(sim.Find(SquawkCode("1000"))->GetTargetHeading(), 90.f);
+    for (int i = 0; i < 8; ++i) sim.Update(1.f);  // within 8 s
+    EXPECT_EQ(sim.Find(SquawkCode("1000"))->GetTargetHeading(), 180.f);
+}
+
+TEST(Realistic, TooCloseOnFinalIsAnIncident)
+{
+    Simulation sim = Calm();
+    sim.SetRealistic(true);
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(AircraftType::B777, {6.8f, 0.f}, 270.f, 18U, 150.f));
+    sim.AddAircraft(SquawkCode("2000"), MakeAc(AircraftType::A320, {9.8f, 0.f}, 270.f, 28U, 150.f));
+    sim.Execute("1000 ILS 27");
+    sim.Execute("2000 ILS 27");
+    for (int i = 0; i < 7; ++i) sim.Update(0.1f);  // 10.5 game s: the pilots act
+    EXPECT_EQ(sim.GetSession().strikes, 1);
+    EXPECT_EQ(sim.GetSession().stats.wakeIncidents, 1);
+    bool incident = false;
+    for (const auto& e : sim.ConsumeEvents())
+        incident |= e.kind == GameEvent::Kind::WakeIncident && e.IsStrike();
+    EXPECT_TRUE(incident);
+}
+
+TEST(Realistic, AWideInterceptGoesAround)
+{
+    Simulation sim = Calm();
+    sim.SetRealistic(true);
+    sim.AddAircraft(SquawkCode("1000"), MakeAc(AircraftType::A320, {8.f, 2.f}, 180.f, 20U, 160.f));
+    ASSERT_TRUE(sim.Execute("1000 ILS 27").ok);
+    bool wentAround = false;
+    for (int i = 0; i < 20 && !wentAround; ++i)
+    {
+        sim.Update(0.2f);
+        for (const auto& e : sim.ConsumeEvents())
+            wentAround |= e.kind == GameEvent::Kind::GoAround &&
+                          e.text.find("joined the localiser at") != std::string::npos;
+    }
+    EXPECT_TRUE(wentAround);
+    EXPECT_FALSE(sim.Find(SquawkCode("1000"))->IsOnILS());
+}

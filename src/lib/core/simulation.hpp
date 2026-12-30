@@ -31,6 +31,7 @@ struct GameEvent
         WindWarning,       // the wind will change in a few minutes, maybe the runway too
         WindChange,        // it has: the runways in use follow it
         SafetyWarning,     // STCA, wake spacing on final, a bad localiser intercept
+        WakeIncident,      // realistic mode: too close behind on final: strike
     };
     Kind kind;
     std::vector<SquawkCode> aircraft;  // the aircraft involved
@@ -40,7 +41,8 @@ struct GameEvent
 
     [[nodiscard]] bool IsStrike() const
     {
-        return kind == Kind::MissedArrival || kind == Kind::ConflictStrike;
+        return kind == Kind::MissedArrival || kind == Kind::ConflictStrike ||
+               kind == Kind::WakeIncident;
     }
 };
 
@@ -84,6 +86,17 @@ class Simulation
         mSession.mode = mode;
     }
     [[nodiscard]] float GetTimeScale() const;
+    // Realistic: pilots take a few seconds to act on an instruction, a flight takes none
+    // until accepted (ACC), too close behind on final is an incident, and a localiser
+    // joined against the rules is a go-around. Standard (the default) only warns.
+    void SetRealistic(bool realistic)
+    {
+        mRealistic = realistic;
+    }
+    [[nodiscard]] bool IsRealistic() const
+    {
+        return mRealistic;
+    }
     // Spawns this many times as often as the session's interval (1 = normal)
     void SetTrafficRate(float rate)
     {
@@ -193,6 +206,16 @@ class Simulation
     std::map<std::pair<SquawkCode, SquawkCode>, float> mStcaPairs;
     std::set<SquawkCode> mStca;
     std::map<SquawkCode, WakeGap> mWake;  // followers too close on final
+    bool mRealistic = false;
+    static constexpr float kPilotDelayMinSec = 3.f;
+    static constexpr float kPilotDelayMaxSec = 8.f;
+    // Realistic: instructions read back now and carried out when the pilot gets to them
+    struct Delayed
+    {
+        float due;  // game seconds (session.simSeconds)
+        std::vector<ParsedCommand> commands;
+    };
+    std::vector<Delayed> mDelayed;
     GameSession mSession;
     std::vector<GameEvent> mEvents;
 
