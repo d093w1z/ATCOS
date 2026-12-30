@@ -186,7 +186,17 @@ static constexpr float kArrivalRadiusNM = 1.3f;
 
 void Aircraft::UpdateRoute()
 {
-    while (mLeg < mRoute.size() && Distance(mState.position, mRoute[mLeg].pos) < kArrivalRadiusNM)
+    // A fix counts as flown when reached, or when passed close by (it is behind): an FMS
+    // flies by a fix rather than circling back to it
+    static constexpr float kPassedWithinNM = 3.f;
+    const auto flown = [&](const RouteLeg& leg)
+    {
+        const float d = Distance(mState.position, leg.pos);
+        return d < kArrivalRadiusNM ||
+               (d < kPassedWithinNM &&
+                HeadingDiff(mState.heading, BearingDeg(mState.position, leg.pos)) > 90.f);
+    };
+    while (mLeg < mRoute.size() && flown(mRoute[mLeg]))
     {
         ++mLeg;
         if (mLeg < mRoute.size()) ApplyLegConstraints();
@@ -207,9 +217,12 @@ void Aircraft::UpdateRoute()
 
 void Aircraft::ApplyLegConstraints()
 {
+    // Descends for the lowest level still ahead, so it gets down in time; slows only for
+    // the next fix
     const RouteLeg& leg = mRoute[mLeg];
-    if (!mLevelAssigned && leg.maxFL > 0.f && leg.maxFL < mTargetState.flightLevel)
-        mTargetState.flightLevel = leg.maxFL;
+    for (std::size_t i = mLeg; i < mRoute.size() && !mLevelAssigned; ++i)
+        if (mRoute[i].maxFL > 0.f && mRoute[i].maxFL < mTargetState.flightLevel)
+            mTargetState.flightLevel = mRoute[i].maxFL;
     if (!mSpeedAssigned && leg.maxSpeedKt > 0.f && leg.maxSpeedKt < mTargetState.speed)
         SetTargetSpeed(std::max(leg.maxSpeedKt, GetPerf().minSpeedKt));
 }

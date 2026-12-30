@@ -34,8 +34,8 @@ TEST(Route, FliesEachFixInTurnMeetingItsConstraints)
     EXPECT_TRUE(a.IsOwnNav());
     ASSERT_NE(a.NextFix(), nullptr);
     EXPECT_EQ(a.NextFix()->fix, "ONE");
-    EXPECT_EQ(a.GetTargetFlightLevel(), 80U);  // descends for the first fix's level
-    EXPECT_EQ(a.GetTargetSpeed(), 220.f);
+    EXPECT_EQ(a.GetTargetFlightLevel(), 50U);  // descends for the lowest level ahead
+    EXPECT_EQ(a.GetTargetSpeed(), 220.f);      // slows for the next fix only
 
     Fly(a, 180.f);  // past ONE
     ASSERT_NE(a.NextFix(), nullptr);

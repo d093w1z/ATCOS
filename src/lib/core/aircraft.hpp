@@ -127,8 +127,9 @@ class Aircraft
     void AssignLevel(float fl);
     void AssignSpeed(float kt);
 
-    // Own navigation along a route: it steers for each fix in turn, descending and slowing
-    // to the fix's constraints (unless given a level or speed). The last fix is its
+    // Own navigation along a route: it steers for each fix in turn, descending for the
+    // lowest level constraint ahead and slowing for the next fix's speed (unless given a
+    // level or speed). The last fix is its
     // clearance limit: it circles there (IsHolding). A heading or a direct-to off the
     // route stops it.
     void SetRoute(std::vector<RouteLeg> route);
