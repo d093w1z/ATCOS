@@ -173,6 +173,24 @@ TEST(AircraftPhysics, ClimbsAndDescendsAtItsTypesRates)
     EXPECT_EQ(c.GetFlightLevel(), 57U);
 }
 
+TEST(AircraftPhysics, FliesFasterThanItsIndicatedSpeedHighUp)
+{
+    auto a = MakeAc(0.f, 0.f, 0.f, 250.f, 100U);  // FL100: TAS 20% above IAS
+    EXPECT_NEAR(a.GetGroundSpeed(), 300.f, 0.5f);
+    Fly(a, 60.f);
+    EXPECT_NEAR(a.GetPosition().y, 5.f, 0.02f);
+}
+
+TEST(AircraftPhysics, DriftsWithTheWindOnAHeading)
+{
+    auto a = MakeAc(0.f, 0.f, 0.f, 180.f, 0U);
+    a.SetWind({20.f, 0.f});  // from the west
+    Fly(a, 180.f);
+    EXPECT_NEAR(a.GetPosition().x, 1.f, 0.02f);  // 20 kt for 3 minutes
+    EXPECT_NEAR(a.GetPosition().y, 9.f, 0.02f);
+    EXPECT_NEAR(a.GetTrack(), 6.3f, 0.2f);
+}
+
 TEST(AircraftPhysics, FlightLevelDoesNotOvershoot)
 {
     auto a = MakeAc(0.f, 0.f, 0.f, 0.f, 100U);

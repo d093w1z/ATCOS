@@ -121,6 +121,15 @@ TEST(Ils, LandsOnRunway09FromTheWest)
     EXPECT_TRUE(a.IsLanded());
 }
 
+TEST(Ils, LandsInACrosswind)
+{
+    auto a = MakeAc(13.3f, 0.f, 270.f, 30U);
+    a.SetWind({0.f, 25.f});  // 25 kt from the south
+    ASSERT_TRUE(a.ArmILS(Ils("27")));
+    Fly(a, 600.f);
+    EXPECT_TRUE(a.IsLanded());
+}
+
 TEST(Ils, TooHighGoesAround)
 {
     auto a = MakeAc(12.8f, 0.f, 270.f, 100U);  // far above the glideslope

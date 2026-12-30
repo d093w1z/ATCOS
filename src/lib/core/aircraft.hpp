@@ -243,8 +243,18 @@ class Aircraft
     void SetHeading(float);
     [[nodiscard]] float GetHeading() const;
 
-    void SetSpeed(float);
+    void SetSpeed(float);  // indicated airspeed, kt
     [[nodiscard]] float GetSpeed() const;
+    // The wind where it flies: the air's velocity in kt (x east, y north). The
+    // simulation sets it each update; the aircraft drifts with it.
+    void SetWind(Vec2 windKt)
+    {
+        mWind = windKt;
+    }
+    // Over the ground: true airspeed along the heading plus the wind
+    [[nodiscard]] Vec2 GroundVelocity() const;
+    [[nodiscard]] float GetGroundSpeed() const;
+    [[nodiscard]] float GetTrack() const;
 
     void SetFlightLevel(unsigned int);
     [[nodiscard]] unsigned int GetFlightLevel() const;
@@ -282,6 +292,7 @@ class Aircraft
         TurnIn,  // turning back toward the fix
         Inbound
     };
+    Vec2 mWind{};  // kt, the air's velocity
     std::optional<Hold> mHold;
     HoldPhase mHoldPhase = HoldPhase::ToFix;
     float mHoldTimer = 0.f;
@@ -294,6 +305,8 @@ class Aircraft
 
     void UpdateWaypoint();
     void UpdateRoute();
+    // Heads so as to make good `trackDeg` over the ground (into the wind)
+    void SteerTrack(float trackDeg);
     void UpdateHold(float dt);
     // Toward `heading`, turning the given way (+1 right, -1 left) even past 180°
     void TurnToward(float heading, int dir);

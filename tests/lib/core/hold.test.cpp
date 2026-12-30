@@ -42,7 +42,7 @@ void ExpectRacetrack(Aircraft& a)
         a.Update(1.f);
         const Vec2 p = a.GetPosition();
         ASSERT_TRUE(a.IsHolding());
-        EXPECT_LT(Distance(p, {0.f, 0.f}), 6.5f);
+        EXPECT_LT(Distance(p, {0.f, 0.f}), 7.5f);  // 1-min legs at TAS 264 kt
         EXPECT_GT(p.x, -1.f);
         EXPECT_LT(p.y, 2.5f);  // past the fix in the turn out
         const bool nowNear = Distance(p, {0.f, 0.f}) < 0.8f;

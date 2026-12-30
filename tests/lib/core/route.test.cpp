@@ -43,13 +43,13 @@ TEST(Route, FliesEachFixInTurnMeetingItsConstraints)
     EXPECT_EQ(a.GetTargetFlightLevel(), 50U);
     EXPECT_NEAR(a.GetTargetHeading(), BearingDeg(a.GetPosition(), {10.f, 10.f}), 0.5f);
 
-    Fly(a, 300.f);  // the end of the route, its clearance limit: it circles there
+    Fly(a, 300.f);  // the end of the route, its clearance limit: it holds there
     EXPECT_TRUE(a.IsHolding());
     EXPECT_EQ(a.NextFix(), nullptr);
     for (int i = 0; i < 10; ++i)
     {
         Fly(a, 30.f);
-        EXPECT_LT(Distance(a.GetPosition(), {10.f, 10.f}), 5.f);
+        EXPECT_LT(Distance(a.GetPosition(), {10.f, 10.f}), 6.5f);
     }
     a.AssignHeading(90.f);  // until told otherwise
     EXPECT_FALSE(a.IsHolding());
@@ -129,4 +129,15 @@ TEST(Route, OldSavesWithoutARouteStillLoad)
     ASSERT_TRUE(b);
     EXPECT_TRUE(b->GetRoute().empty());
     EXPECT_FALSE(in.fail());
+}
+
+TEST(Route, CrabsIntoACrosswindToHoldItsTrack)
+{
+    Aircraft a = OnRoute();
+    a.SetWind({30.f, 0.f});  // 30 kt from the west, across the way to ONE
+    Fly(a, 60.f);
+    EXPECT_NEAR(a.GetPosition().x, 0.f, 0.1f);  // still on the line north to ONE
+    EXPECT_LT(a.GetHeading(), 360.f);
+    EXPECT_GT(a.GetHeading(), 350.f);  // heading a little left, into the wind
+    EXPECT_LT(HeadingDiff(a.GetTrack(), 0.f), 1.f);
 }
