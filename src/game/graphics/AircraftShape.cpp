@@ -2,6 +2,7 @@
 #include "core/conflict_detector.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iomanip>
 #include <sstream>
 
@@ -43,10 +44,10 @@ void AircraftShape::draw(sf::RenderTarget& target, sf::RenderStates states) cons
 }
 
 void AircraftShape::Sync(const Aircraft& aircraft, Highlight highlight,
-                         const ScreenTransform& transform)
+                         const ScreenTransform& transform, const Airspace* airspace)
 {
     Sync(Blip{aircraft.GetPosition(), aircraft.GetHeading(), aircraft.GetSpeed(),
-              StateLabel(aircraft, highlight.selected)},
+              StateLabel(aircraft, highlight.selected, airspace)},
          highlight, transform);
 }
 
@@ -124,7 +125,7 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     // In conflict the data block says so too, at the end of its first line
     std::string label = blip.label;
     if (highlight.conflict) label.insert(std::min(label.find('\n'), label.size()), " CNF");
-    mLabel.setString(label);
+    mLabel.setString(sf::String::fromUtf8(label.begin(), label.end()));
     mLabel.setCharacterSize(theme::TextPx(mLabelPx));
     mLabel.setFillColor(col);
     // Text only, as on a real scope: a dark halo keeps it readable over map lines
@@ -228,61 +229,65 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
     }
 }
 
-std::string AircraftShape::StateLabel(const Aircraft& aircraft, bool full)
+// Fixed fields, so a block keeps its width as the values change (the font is monospace):
+//   BAW81CB ARR        callsign, then ARR / ARM / ILS for an arrival, else its exit fix
+//   063↓040 26         level (100s of ft), trend, cleared level while different, GS / 10
+//   H250 S180 A320/M   full block: heading (or >FIX direct to), speed, type/wake
+std::string AircraftShape::StateLabel(const Aircraft& aircraft, bool full, const Airspace* airspace)
 {
     using ApproachMode = Aircraft::ApproachMode;
-    std::ostringstream ss;
-    const int spd = static_cast<int>(aircraft.GetSpeed());
-    const int hdg = static_cast<int>(aircraft.GetHeading());
-    const int thdg = static_cast<int>(aircraft.GetTargetHeading());
-    const int fl = static_cast<int>(aircraft.GetFlightLevel());
-    const int tfl = static_cast<int>(aircraft.GetTargetFlightLevel());
-
-    // Line 1: squawk or callsign, type code + WTC (full block), clearance limit (ARR, or
-    // exit fix/level)
-    const auto& perf = aircraft.GetPerf();
+    const auto three = [](int v)
+    {
+        std::ostringstream n;
+        n << std::setw(3) << std::setfill('0') << std::clamp(v, 0, 999);
+        return n.str();
+    };
     const FlightPlan& plan = aircraft.GetFlightPlan();
-    ss << (aircraft.GetCallsign().empty() ? aircraft.GetSquawkCode() : aircraft.GetCallsign());
-    if (full) ss << " " << perf.icaoCode << "/" << perf.wtcLabel;
-    if (plan.IsArrival())
-        ss << " ARR";
-    else if (!plan.exitFix.empty())
-        ss << " >" << plan.exitFix.substr(0, 3) << std::setw(3) << std::setfill('0') << plan.exitFL;
-    ss << "\n";
-
-    // Line 2: flight level (with trend arrow) + speed
-    ss << "FL" << std::setw(3) << std::setfill('0') << fl;
-    if (fl != tfl) ss << (tfl > fl ? "+" : "-") << std::setw(3) << std::setfill('0') << tfl;
-    ss << "  " << spd << "kt";
     const ApproachMode mode = aircraft.GetApproachMode();
-    if (!full)
-    {
-        if (mode == ApproachMode::Armed) ss << " ARM";
-        if (mode == ApproachMode::Intercepting || mode == ApproachMode::OnGlideslope) ss << " ILS";
-        return ss.str();
-    }
-    ss << "\n";
+    std::ostringstream ss;
 
-    // Line 3: heading (with target) or ILS mode indicator
-    if (mode == ApproachMode::Intercepting)
+    // Line 1: who, and what it wants
+    ss << std::left << std::setw(7)
+       << (aircraft.GetCallsign().empty() ? aircraft.GetSquawkCode() : aircraft.GetCallsign())
+       << std::right << ' ';
+    if (mode == ApproachMode::Landed)
+        ss << "LND";
+    else if (mode == ApproachMode::Armed)
+        ss << "ARM";
+    else if (mode == ApproachMode::Intercepting || mode == ApproachMode::OnGlideslope)
+        ss << "ILS";
+    else if (plan.IsArrival())
+        ss << "ARR";
+    else if (!plan.exitFix.empty())
     {
-        ss << "HDG " << std::setw(3) << std::setfill('0') << hdg << " [ILS]";
+        ss << plan.exitFix.substr(0, 3);
+        if (full) ss << three(static_cast<int>(plan.exitFL));
     }
-    else if (mode == ApproachMode::OnGlideslope)
-    {
-        ss << "ILS  GS  " << spd << "kt";
-    }
-    else if (mode == ApproachMode::Landed)
-    {
-        ss << "LANDED";
-    }
+
+    // Line 2: level, trend and cleared level, groundspeed in tens of knots
+    const int fl = static_cast<int>(aircraft.GetFlightLevel());
+    const int cfl = static_cast<int>(aircraft.GetTargetFlightLevel());
+    // (line 1 sets the block's width, so leaving out the cleared level doesn't change it)
+    ss << '\n' << three(fl);
+    if (cfl != fl) ss << (cfl > fl ? "\u2191" : "\u2193") << three(cfl);
+    ss << ' ' << std::setw(2) << std::setfill('0')
+       << std::clamp(static_cast<int>(std::lround(aircraft.GetSpeed() / 10.f)), 0, 99);
+    if (!full) return ss.str();
+
+    // Line 3: what it was told: heading or direct-to, speed; and what it is
+    ss << '\n';
+    const Waypoint* fix = nullptr;
+    if (const auto& wp = aircraft.GetWaypoint(); wp && airspace)
+        for (const Waypoint& f : airspace->fixes)
+            if (Distance({f.x, f.y}, *wp) < 0.01f) fix = &f;
+    if (fix)
+        ss << '>' << std::left << std::setw(3) << fix->name.substr(0, 3) << std::right;
+    else if (aircraft.GetWaypoint())
+        ss << ">DCT";
     else
-    {
-        ss << "HDG " << std::setw(3) << std::setfill('0') << hdg;
-        if (hdg != thdg) ss << "->" << std::setw(3) << std::setfill('0') << thdg;
-        if (mode == ApproachMode::Armed) ss << " [ARM]";
-    }
-
+        ss << 'H' << three(static_cast<int>(std::lround(aircraft.GetTargetHeading())) % 360);
+    ss << " S" << three(static_cast<int>(std::lround(aircraft.GetTargetSpeed()))) << ' '
+       << aircraft.GetPerf().icaoCode << '/' << aircraft.GetPerf().wtcLabel;
     return ss.str();
 }
 

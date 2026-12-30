@@ -643,7 +643,7 @@ void RadarControl::SyncShapes()
         shape->SetStyle(mTrailDots, mLabelPx);
         shape->Sync(ac,
                     {mSelected == squawk, mSim.IsInConflict(squawk), mSim.IsInProximity(squawk)},
-                    mTransform);
+                    mTransform, &mSim.GetAirspace());
         shapes.push_back(shape.get());
     }
     // Data blocks stay on the scope

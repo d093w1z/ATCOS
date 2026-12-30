@@ -31,7 +31,9 @@ class AircraftShape : public sf::Drawable
     };
 
     void Sync(const Blip& blip, Highlight highlight, const ScreenTransform& transform);
-    void Sync(const Aircraft& aircraft, Highlight highlight, const ScreenTransform& transform);
+    // `airspace` names the fix an aircraft is sent direct to
+    void Sync(const Aircraft& aircraft, Highlight highlight, const ScreenTransform& transform,
+              const Airspace* airspace = nullptr);
 
     // Trail dots kept (0 = no trail) and the data block's text size
     void SetStyle(std::size_t trailDots, unsigned labelPx)
@@ -51,8 +53,9 @@ class AircraftShape : public sf::Drawable
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;  // the blip
     [[nodiscard]] bool BlockContains(const sf::Vector2f& point) const;  // the data block
 
-    // Data block text: `full` (the selected aircraft) adds the type and the heading line
-    [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft, bool full = true);
+    // Data block text (UTF-8): `full` adds a line with the heading or fix, speed and type
+    [[nodiscard]] static std::string StateLabel(const Aircraft& aircraft, bool full = true,
+                                                const Airspace* airspace = nullptr);
 
     // Moves data blocks around their blips so they overlap each other, other blips and
     // the edges of `area` (the screen minus HUD bars) as little as possible. Call after
