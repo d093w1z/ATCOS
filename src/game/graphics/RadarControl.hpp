@@ -159,7 +159,7 @@ class RadarControl
     void StepSpeed(int dir);
     // Carry out a command for the selected aircraft ("FL 120") and show the reply
     void Issue(const std::string& command);  // PgUp / PgDn: next / previous game speed
-    void SyncShapes();
+    void SyncShapes(float dt);
     [[nodiscard]] bool IsPaused() const;  // F2, or the help panel open
     bool mPaused = false;
     bool mWantsMenu = false;

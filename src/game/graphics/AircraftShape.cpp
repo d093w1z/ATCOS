@@ -2,6 +2,7 @@
 #include "core/conflict_detector.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iomanip>
 #include <sstream>
@@ -138,9 +139,12 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
     PlaceBlock(mSlot);
 }
 
-// Data block spots around the blip, the usual up-right one first: near the blip in
-// the four diagonals, then the same pushed further out on a longer leader line
-static constexpr int kSlots = 8;
+// Data block spots: a leader line in one of 8 directions, clockwise from up-right (the
+// usual spot), short or long; the block sits on the leader's end
+static constexpr int kDirections = 8;
+static constexpr int kSlots = kDirections * 2;
+static constexpr std::array<sf::Vector2i, kDirections> kDirection{
+    {{1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}}};
 
 void AircraftShape::PinBlock(sf::Vector2f topLeft)
 {
@@ -148,18 +152,23 @@ void AircraftShape::PinBlock(sf::Vector2f topLeft)
     PlaceBlock(mSlot);
 }
 
+sf::Vector2f AircraftShape::LeaderEnd(int slot) const
+{
+    const sf::Vector2i d = kDirection[static_cast<std::size_t>(slot % kDirections)];
+    const float length = theme::Px(slot < kDirections ? 14.f : 36.f);
+    const float diagonal = d.x != 0 && d.y != 0 ? 0.75f : 1.f;
+    return mCenter + sf::Vector2f(d) * length * diagonal;
+}
+
 sf::FloatRect AircraftShape::BlockRect(int slot) const
 {
     if (mPinned) return {mCenter + *mPinned, mBlockSize};
-    const float kGapX = theme::Px(10.f);
-    const float kGapY = theme::Px(10.f);
-    const float kFar = theme::Px(28.f);
-    const float reach = slot < 4 ? 0.f : kFar;
-    const bool left = (slot % 4) == 1 || (slot % 4) == 3;
-    const bool below = (slot % 4) >= 2;
-    const float x = left ? mCenter.x - kGapX - reach - mBlockSize.x : mCenter.x + kGapX + reach;
-    const float y = below ? mCenter.y + kGapY + reach : mCenter.y - kGapY - reach - mBlockSize.y;
-    return {{x, y}, mBlockSize};
+    const sf::Vector2i d = kDirection[static_cast<std::size_t>(slot % kDirections)];
+    const sf::Vector2f end = LeaderEnd(slot);
+    const sf::Vector2f size = mBlockSize;
+    const float x = d.x > 0 ? end.x : d.x < 0 ? end.x - size.x : end.x - size.x / 2.f;
+    const float y = d.y > 0 ? end.y : d.y < 0 ? end.y - size.y : end.y - size.y / 2.f;
+    return {{x, y}, size};
 }
 
 void AircraftShape::PlaceBlock(int slot)
@@ -170,19 +179,26 @@ void AircraftShape::PlaceBlock(int slot)
     mLabel.setPosition(box.position + sf::Vector2f{theme::Px(2.f), theme::Px(2.f)} -
                        mLabel.getLocalBounds().position);
 
-    // Leader line from the blip to the nearest corner of the block
-    const bool left = box.position.x < mCenter.x;
-    const bool below = box.position.y > mCenter.y;
+    // Leader line from the blip to the block: its end, or a pinned block's nearest corner
     mLeaderLine[0].position = mCenter;
-    mLeaderLine[1].position = {left ? box.position.x + box.size.x : box.position.x,
-                               below ? box.position.y : box.position.y + box.size.y};
+    if (mPinned)
+        mLeaderLine[1].position = {
+            std::clamp(mCenter.x, box.position.x, box.position.x + box.size.x),
+            std::clamp(mCenter.y, box.position.y, box.position.y + box.size.y)};
+    else
+        mLeaderLine[1].position = LeaderEnd(slot);
 }
 
-void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::FloatRect area)
+void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::FloatRect area,
+                              float dt)
 {
     static constexpr float kOffScreenCost = 1000.f;
     static constexpr float kBlockCost = 10.f;  // per overlapping block, plus overlap area
     static constexpr float kBlipCost = 4.f;    // per covered blip
+    static constexpr float kFarCost = 0.5f;    // a long leader only when it helps
+    // A block overlapping something waits this long before moving, so blocks don't hop
+    // about as traffic passes; one off the scope moves at once
+    static constexpr float kSettleSecs = 1.f;
 
     std::vector<AircraftShape*> order(shapes);
     std::stable_partition(order.begin(), order.end(),
@@ -190,9 +206,10 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
 
     std::vector<sf::FloatRect> placed;
     placed.reserve(order.size());
-    const auto cost = [&](const AircraftShape* self, const sf::FloatRect& box)
+    const auto cost = [&](const AircraftShape* self, int slot)
     {
-        float c = 0.f;
+        const sf::FloatRect box = self->BlockRect(slot);
+        float c = slot >= kDirections ? kFarCost : 0.f;
         if (box.findIntersection(area) != box) c += kOffScreenCost;
         for (const sf::FloatRect& other : placed)
             if (const auto hit = box.findIntersection(other))
@@ -207,25 +224,27 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
 
     for (AircraftShape* shape : order)
     {
-        if (shape->mPinned)
+        if (!shape->mPinned)
         {
-            placed.push_back(shape->BlockRect(shape->mSlot));
-            continue;
-        }
-        // The current spot goes first, so a block only moves for a strictly better one
-        int best = shape->mSlot;
-        float bestCost = cost(shape, shape->BlockRect(best));
-        for (int slot = 0; slot < kSlots && bestCost > 0.f; ++slot)
-        {
-            const float c = cost(shape, shape->BlockRect(slot));
-            if (c < bestCost)
+            const float now = cost(shape, shape->mSlot);
+            const float clear = shape->mSlot >= kDirections ? kFarCost : 0.f;
+            shape->mOverlapSecs = now > clear ? shape->mOverlapSecs + dt : 0.f;
+            if (now >= kOffScreenCost || shape->mOverlapSecs >= kSettleSecs)
             {
-                best = slot;
-                bestCost = c;
+                // The current spot goes first, so a block only moves for a strictly better one
+                int best = shape->mSlot;
+                float bestCost = now;
+                for (int slot = 0; slot < kSlots && bestCost > 0.f; ++slot)
+                    if (const float c = cost(shape, slot); c < bestCost)
+                    {
+                        best = slot;
+                        bestCost = c;
+                    }
+                shape->mOverlapSecs = 0.f;
+                if (best != shape->mSlot) shape->PlaceBlock(best);
             }
         }
-        if (best != shape->mSlot) shape->PlaceBlock(best);
-        placed.push_back(shape->BlockRect(best));
+        placed.push_back(shape->BlockRect(shape->mSlot));
     }
 }
 

@@ -217,7 +217,7 @@ void WatchControl::Update(float dt)
     const float kTopBar = theme::Px(30.f);
     const float kBottomBar = theme::Px(22.f);
     AircraftShape::Declutter(
-        declutter, {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - kBottomBar}});
+        declutter, {{0.f, kTopBar}, {mWindowSize.x, mWindowSize.y - kTopBar - kBottomBar}}, dt);
 
     bool healthy = true;
     mStatus->setString(StatusLine(tracks.size(), healthy));

@@ -549,7 +549,7 @@ void RadarControl::Update(float dt)
     }
 
     // Rebuild the drawable list each frame, back to front
-    SyncShapes();
+    SyncShapes(dt);
     mRenderEngine->ClearDrawables();
     mRenderEngine->AddDrawables(mRadarBackground);
     mRenderEngine->AddDrawables(mAirspaceShape);
@@ -627,7 +627,7 @@ void RadarControl::Update(float dt)
     mGameOverlay->Update(mSim.GetSession(), mSim.HasConflict() && !paused, dt);
 }
 
-void RadarControl::SyncShapes()
+void RadarControl::SyncShapes(float dt)
 {
     const auto& aircraft = mSim.GetAircraft();
 
@@ -647,7 +647,7 @@ void RadarControl::SyncShapes()
         shapes.push_back(shape.get());
     }
     // Data blocks stay on the scope
-    AircraftShape::Declutter(shapes, mScope);
+    AircraftShape::Declutter(shapes, mScope, dt);
 }
 
 RadarControl::RangeEnd RadarControl::RangeEndAt(sf::Vector2f screen) const

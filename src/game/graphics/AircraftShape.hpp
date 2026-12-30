@@ -59,9 +59,10 @@ class AircraftShape : public sf::Drawable
 
     // Moves data blocks around their blips so they overlap each other, other blips and
     // the edges of `area` (the screen minus HUD bars) as little as possible. Call after
-    // every shape's Sync() each frame; a block keeps its spot unless another one is
-    // strictly better. The selected aircraft's block is placed first.
-    static void Declutter(const std::vector<AircraftShape*>& shapes, sf::FloatRect area);
+    // every shape's Sync() each frame, `dt` seconds apart. A block stays put unless it has
+    // overlapped something for a second (or is off `area`), and then moves only to a
+    // strictly better spot. The selected aircraft's block is placed first.
+    static void Declutter(const std::vector<AircraftShape*>& shapes, sf::FloatRect area, float dt);
 
    private:
     float mSize;
@@ -88,8 +89,10 @@ class AircraftShape : public sf::Drawable
     sf::Vector2f mCenter;     // blip, screen px
     sf::Vector2f mBlockSize;  // data block box, px
     int mSlot = 0;            // where the data block sits around the blip
+    float mOverlapSecs = 1.f;  // how long the block has overlapped something (new: place now)
     std::optional<sf::Vector2f> mPinned;  // the block's offset from the blip, once moved
 
+    [[nodiscard]] sf::Vector2f LeaderEnd(int slot) const;
     [[nodiscard]] sf::FloatRect BlockRect(int slot) const;
     void PlaceBlock(int slot);
 
