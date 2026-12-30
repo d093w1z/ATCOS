@@ -165,9 +165,10 @@ void CommandInput::Post(const std::string& msg, Tone tone, float duration)
         lineLen += word.size();
     }
     sf::Text text(UiFont(), wrapped, theme::TextPx(12));
-    text.setFillColor(tone == Tone::Error ? theme::kAlertText
-                      : tone == Tone::Ok  ? theme::kGood
-                                          : theme::kText);
+    text.setFillColor(tone == Tone::Error     ? theme::kAlertText
+                      : tone == Tone::Ok      ? theme::kGood
+                      : tone == Tone::Warning ? theme::kWarning
+                                              : theme::kText);
     mLog.push_back({std::move(text), duration});
     if (mLog.size() > kMaxLogLines) mLog.pop_front();
 }

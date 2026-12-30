@@ -349,6 +349,18 @@ void RadarControl::Update(float dt)
     for (const auto& event : mSim.ConsumeEvents())
     {
         ATCOS_INFO("{}", event.text);
+        if (event.kind == GameEvent::Kind::WindWarning || event.kind == GameEvent::Kind::WindChange)
+        {
+            // Long enough to read; a new runway redraws its approach and the help
+            static constexpr float kWindMessageSec = 20.f;
+            mCommandInput->Post(event.text, CommandInput::Tone::Warning, kWindMessageSec);
+            if (event.kind == GameEvent::Kind::WindChange)
+            {
+                RebuildScope();
+                mGameOverlay->SetHelp(mSim.GetAirspace());
+            }
+            continue;
+        }
         mEventCues->Add(event, mSim.GetSession().strikes);
         mCommandInput->Post(
             event.text, event.IsStrike() ? CommandInput::Tone::Error : CommandInput::Tone::Info);

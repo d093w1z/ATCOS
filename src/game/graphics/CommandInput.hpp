@@ -16,6 +16,7 @@ class CommandInput : public sf::Drawable
         Info,   // something happened (spawns, exits, landings)
         Ok,     // a command was carried out
         Error,  // a command was refused or not understood
+        Warning,  // something to get ready for (a wind shift)
     };
 
     CommandInput();
