@@ -148,6 +148,12 @@ void Simulation::Update(float dt)
     {
         aircraft.SetWind(WindAt(mWind, static_cast<float>(aircraft.GetFlightLevel())));
         aircraft.Update(simDt);
+        if (const auto warning = aircraft.TakeApproachWarning())
+            mEvents.push_back({GameEvent::Kind::SafetyWarning,
+                               {squawk},
+                               aircraft.GetPosition(),
+                               0,
+                               DisplayName(squawk, aircraft) + " " + *warning});
         if (const auto reason = aircraft.TakeGoAround())
         {
             mSession.RegisterGoAround();
@@ -203,6 +209,11 @@ void Simulation::UpdateSeparation()
         mProximate.insert(pair.b);
     }
 }
+
+
+
+
+
 
 void Simulation::RemoveLandedAndExited()
 {

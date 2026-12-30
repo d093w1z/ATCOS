@@ -30,6 +30,7 @@ struct GameEvent
         GoAround,          // missed its ILS approach; still the player's to land
         WindWarning,       // the wind will change in a few minutes, maybe the runway too
         WindChange,        // it has: the runways in use follow it
+        SafetyWarning,     // STCA, wake spacing on final, a bad localiser intercept
     };
     Kind kind;
     std::vector<SquawkCode> aircraft;  // the aircraft involved
