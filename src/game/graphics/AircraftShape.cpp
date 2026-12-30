@@ -142,8 +142,15 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
 // the four diagonals, then the same pushed further out on a longer leader line
 static constexpr int kSlots = 8;
 
+void AircraftShape::PinBlock(sf::Vector2f topLeft)
+{
+    mPinned = topLeft - mCenter;
+    PlaceBlock(mSlot);
+}
+
 sf::FloatRect AircraftShape::BlockRect(int slot) const
 {
+    if (mPinned) return {mCenter + *mPinned, mBlockSize};
     const float kGapX = theme::Px(10.f);
     const float kGapY = theme::Px(10.f);
     const float kFar = theme::Px(28.f);
@@ -200,6 +207,11 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
 
     for (AircraftShape* shape : order)
     {
+        if (shape->mPinned)
+        {
+            placed.push_back(shape->BlockRect(shape->mSlot));
+            continue;
+        }
         // The current spot goes first, so a block only moves for a strictly better one
         int best = shape->mSlot;
         float bestCost = cost(shape, shape->BlockRect(best));

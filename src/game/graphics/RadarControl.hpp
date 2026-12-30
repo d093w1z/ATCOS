@@ -91,6 +91,17 @@ class RadarControl
     // That heading, once the drag is long enough to count
     [[nodiscard]] std::optional<int> DragHeading(const Aircraft& aircraft) const;
 
+    // Data block drag: which aircraft, where in the block it was grabbed, and whether
+    // the mouse has moved enough to count (else it was a click)
+    struct BlockDrag
+    {
+        SquawkCode aircraft;
+        sf::Vector2f grab;
+        sf::Vector2f from;
+        bool moved = false;
+    };
+    std::optional<BlockDrag> mBlockDrag;
+
     // Predictive path trace for the selected aircraft
     std::shared_ptr<sf::VertexArray> mPredictivePath;
 

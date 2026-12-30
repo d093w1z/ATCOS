@@ -746,7 +746,12 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
                 mDragScreenPos = clickPos;
             }
             else if (block != mShapes.end())
+            {
+                // Selects it, and a drag moves the block
                 Select(block->first);
+                mBlockDrag =
+                    BlockDrag{block->first, clickPos - block->second->BlockTopLeft(), clickPos};
+            }
             else
                 Deselect();
         }
@@ -766,10 +771,22 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
     if (const auto* mm = event->getIf<sf::Event::MouseMoved>())
     {
         if (mDragging) mDragScreenPos = window.mapPixelToCoords(mm->position);
+        if (mBlockDrag)
+        {
+            const sf::Vector2f p = window.mapPixelToCoords(mm->position);
+            const float kMinMovePx = theme::Px(4.f);
+            mBlockDrag->moved =
+                mBlockDrag->moved ||
+                std::hypot(p.x - mBlockDrag->from.x, p.y - mBlockDrag->from.y) > kMinMovePx;
+            const auto shape = mShapes.find(mBlockDrag->aircraft);
+            if (shape != mShapes.end() && mBlockDrag->moved)
+                shape->second->PinBlock(p - mBlockDrag->grab);
+        }
     }
 
     if (const auto* mr = event->getIf<sf::Event::MouseButtonReleased>())
     {
+        if (mr->button == sf::Mouse::Button::Left) mBlockDrag.reset();
         if (mr->button == sf::Mouse::Button::Left && mDragging)
         {
             mDragging = false;

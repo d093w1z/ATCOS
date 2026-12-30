@@ -1,6 +1,7 @@
 #pragma once
 #include <SFML/Graphics.hpp>
 #include <deque>
+#include <optional>
 #include <string>
 
 #include "ScreenTransform.hpp"
@@ -37,6 +38,14 @@ class AircraftShape : public sf::Drawable
     {
         mTrailDots = trailDots;
         mLabelPx = labelPx;
+    }
+
+    // Put the data block's top left here (screen px): it keeps that place relative to the
+    // blip from now on, and Declutter leaves it there
+    void PinBlock(sf::Vector2f topLeft);
+    [[nodiscard]] sf::Vector2f BlockTopLeft() const
+    {
+        return mDataBg.getPosition();
     }
 
     [[nodiscard]] bool ContainsPoint(const sf::Vector2f& point) const;  // the blip
@@ -76,6 +85,7 @@ class AircraftShape : public sf::Drawable
     sf::Vector2f mCenter;     // blip, screen px
     sf::Vector2f mBlockSize;  // data block box, px
     int mSlot = 0;            // where the data block sits around the blip
+    std::optional<sf::Vector2f> mPinned;  // the block's offset from the blip, once moved
 
     [[nodiscard]] sf::FloatRect BlockRect(int slot) const;
     void PlaceBlock(int slot);
