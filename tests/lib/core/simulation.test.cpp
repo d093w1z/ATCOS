@@ -516,6 +516,34 @@ TEST(Simulation, TrafficRateSpawnsMoreOften)
     EXPECT_EQ(sim.GetAircraft().size(), 1U);
 }
 
+TEST(Simulation, WindShiftIsWarnedAboutThenChangesTheRunway)
+{
+    Simulation sim(kSector, 3);
+    sim.SetTimeScale(1.f);
+    EXPECT_EQ(sim.GetAirspace().ActiveRunways(), "27");  // the prevailing westerly
+
+    // Seeds until one turns the wind round to the east
+    for (unsigned seed = 0;; ++seed)
+    {
+        sim = Simulation(kSector, seed);
+        sim.SetTimeScale(1.f);
+        sim.Update(1500.f - Simulation::kWindWarningSec + 1.f);
+        const auto warning = sim.ConsumeEvents();
+        ASSERT_EQ(warning.size(), 1U);
+        EXPECT_EQ(warning[0].kind, GameEvent::Kind::WindWarning);
+        if (warning[0].text.find("runway 09 in use from then") != std::string::npos) break;
+        ASSERT_LT(seed, 50U);
+    }
+    EXPECT_EQ(sim.GetAirspace().ActiveRunways(), "27");  // not yet
+    sim.Update(Simulation::kWindWarningSec);
+    const auto change = sim.ConsumeEvents();
+    ASSERT_EQ(change.size(), 1U);
+    EXPECT_EQ(change[0].kind, GameEvent::Kind::WindChange);
+    EXPECT_NE(change[0].text.find("runway 09 now in use"), std::string::npos);
+    EXPECT_EQ(sim.GetAirspace().ActiveRunways(), "09");
+    EXPECT_GT(HeadingDiff(sim.GetWind().fromDeg, 270.f), 90.f);
+}
+
 TEST(GameSession, EndlessGoAroundsCostAPoint)
 {
     GameSession session;

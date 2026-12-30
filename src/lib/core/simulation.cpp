@@ -49,6 +49,65 @@ const char* LimitNote(float set, float asked)
 Simulation::Simulation(Rect sector, unsigned int seed, Airspace airspace)
     : mSector(sector), mAirspace(std::move(airspace)), mRng(seed)
 {
+    SetWind(mWind);
+}
+
+void Simulation::SetWind(Wind wind)
+{
+    mWind = wind;
+    UseRunwaysForWind(mAirspace, wind.fromDeg);
+}
+
+namespace
+{
+std::string WindName(const Wind& wind)
+{
+    return HeadingName(wind.fromDeg) + " at " + std::to_string(std::lround(wind.kt)) + " kt";
+}
+
+std::string RunwaysName(const Airspace& airspace)
+{
+    const std::string ids = airspace.ActiveRunways();
+    return (ids.find(' ') == std::string::npos ? "runway " : "runways ") + ids;
+}
+}  // namespace
+
+void Simulation::UpdateWind(float simDt)
+{
+    mWindTimer -= simDt;
+    if (!mNextWind && mWindTimer <= kWindWarningSec)
+    {
+        // Veers or backs by up to 150°, so about one shift in three changes the runway
+        std::uniform_real_distribution<float> turn(-150.f, 150.f);
+        std::uniform_int_distribution<int> kt(5, 25);
+        const float from = std::round((mWind.fromDeg + turn(mRng)) / 10.f) * 10.f;
+        mNextWind = Wind{std::fmod(from + 360.f, 360.f), static_cast<float>(kt(mRng))};
+        Airspace after = mAirspace;
+        UseRunwaysForWind(after, mNextWind->fromDeg);
+        const bool same = after.ActiveRunways() == mAirspace.ActiveRunways();
+        mEvents.push_back({GameEvent::Kind::WindWarning,
+                           {},
+                           {},
+                           0,
+                           "Wind changing to " + WindName(*mNextWind) +
+                               " in 3 min: " + RunwaysName(after) +
+                               (same ? " stays in use" : " in use from then")});
+    }
+    if (mNextWind && mWindTimer <= 0.f)
+    {
+        const std::string before = mAirspace.ActiveRunways();
+        SetWind(*mNextWind);
+        mNextWind.reset();
+        std::uniform_real_distribution<float> interval(1200.f, 2400.f);
+        mWindTimer = interval(mRng);
+        const bool same = mAirspace.ActiveRunways() == before;
+        mEvents.push_back({GameEvent::Kind::WindChange,
+                           {},
+                           {},
+                           0,
+                           "Wind " + WindName(mWind) + ": " + RunwaysName(mAirspace) +
+                               (same ? " stays in use" : " now in use")});
+    }
 }
 
 void Simulation::SetTimeScale(float scale)
@@ -68,6 +127,9 @@ void Simulation::Reset()
     mProximate.clear();
     mSession.Reset();
     mEvents.clear();
+    SetWind(Wind{});
+    mNextWind.reset();
+    mWindTimer = kFirstWindShiftSec;
     if (mAutoSpawn)
         for (int i = 0; i < kInitialAircraft; ++i) SpawnAircraft();
 }
@@ -79,6 +141,7 @@ void Simulation::Update(float dt)
     const float simDt = dt * mTimeScale;
     mSession.simSeconds += simDt;
     mSession.spawnTimer += simDt;
+    UpdateWind(simDt);
     for (auto& [squawk, aircraft] : mAircraft)
     {
         aircraft.Update(simDt);
@@ -581,7 +644,10 @@ void Simulation::Save(std::ostream& out) const
         << ' ' << g.stats.offClearanceExits << ' ' << g.stats.missedArrivals << ' '
         << g.stats.conflictStrikes << ' ' << g.stats.goArounds << "\n"
         << "next " << mNextSquawk << "\n"
-        << "rng " << mRng << "\n";
+        << "rng " << mRng << "\n"
+        << "wind " << mWind.fromDeg << ' ' << mWind.kt << ' ' << mWindTimer << ' '
+        << mNextWind.has_value() << ' ' << mNextWind.value_or(Wind{}).fromDeg << ' '
+        << mNextWind.value_or(Wind{}).kt << "\n";
     for (const auto& [squawk, aircraft] : mAircraft)
     {
         out << "aircraft " << squawk << ' ';
@@ -601,6 +667,9 @@ bool Simulation::Load(std::istream& in)
     std::mt19937 rng;
     std::map<SquawkCode, Aircraft> aircraft;
     bool sawSession = false;
+    Wind wind;  // games saved before there was wind had the westerly
+    std::optional<Wind> nextWind;
+    float windTimer = kFirstWindShiftSec;
     while (std::getline(in, line))
     {
         std::istringstream words(line);
@@ -629,6 +698,13 @@ bool Simulation::Load(std::istream& in)
         {
             words >> rng;
         }
+        else if (key == "wind")
+        {
+            bool hasNext = false;
+            Wind next;
+            words >> wind.fromDeg >> wind.kt >> windTimer >> hasNext >> next.fromDeg >> next.kt;
+            if (hasNext) nextWind = next;
+        }
         else if (key == "aircraft")
         {
             SquawkCode squawk;
@@ -649,6 +725,9 @@ bool Simulation::Load(std::istream& in)
     mNextSquawk = nextSquawk;
     mRng = rng;
     mAircraft = std::move(aircraft);
+    SetWind(wind);
+    mNextWind = nextWind;
+    mWindTimer = windTimer;
     mEvents.clear();
     UpdateSeparation();
     return true;
