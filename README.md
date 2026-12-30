@@ -34,9 +34,15 @@ mouse or typed ATC commands while keeping everyone separated.
   gate, an initial approach fix inside it (`BRAAR`), downwind and base fixes when the
   runway needs them (`DN27`, `BN27`), and the intermediate fix 10 NM out on the
   centreline (`IF27`). They descend for each fix's level (at or below 8000 ft at the IAF,
-  3000 ft at the IF) and slow for its speed, and circle over the IF, their clearance
+  3000 ft at the IF) and slow for its speed, and hold over the IF, their clearance
   limit, until cleared for the ILS. A heading takes an aircraft off its route, `DCT` to
-  a fix on it skips ahead, and `RES` puts it back on. A level or speed you give stands
+  a fix on it skips ahead, and `RES` puts it back on.
+- **Holding.** `HOLD <fix>` (or HOLD AT in the panel) sends an aircraft to a racetrack
+  over the fix: right turns, 1-minute legs (1.5 above FL140), at most 230 kt, with the
+  direct, parallel or teardrop entry its heading calls for. At an IAF it holds inbound
+  toward the airport, at the IF on the runway heading. The scope draws each racetrack
+  and the stack at the fix, highest first; `RES` leaves the hold along the route, and
+  an ILS clearance joins from it. A level or speed you give stands
   over the route's. The procedures are generated from the runway in use (real ones
   aren't in the open data), and change with it. Overflights enter at a different level than their exit level. Departures
   take off from the runway in use, climb straight ahead to 5000 ft and wait for a climb
@@ -150,7 +156,7 @@ database is `assets/airports.txt`; rebuild it from fresh OurAirports CSVs with
 |---|---|
 | Click aircraft or its data block | Select |
 | `Tab` / `Shift+Tab` | Select the next / previous aircraft (with nothing typed); `Esc` deselects |
-| Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT (the fixes ahead on its route, else the gates) / ILS / RESUME ROUTE buttons; `SEND` / `CANCEL` |
+| Clearance panel (sidebar) | `-`/`+` or the wheel step heading (5°), speed (10 kt) and level (1000 ft); click a value to type it (Tab: next value); DCT (the fixes ahead on its route, else the gates) / ILS / RESUME ROUTE / HOLD AT buttons; `SEND` / `CANCEL` |
 | Drag from aircraft / right-click | Turn toward that point at once (sends anything else set up too) |
 | Left / Right, Up / Down | New heading -/+ 5°, speed -/+ 10 kt (with nothing typed) |
 | `Shift`+Up / Down | New level -/+ 1000 ft |
@@ -181,7 +187,8 @@ NRV412 SPD 220    set speed to 220 kt
 NRV412 FL 80      climb/descend to 8000 ft (FL 120: FL120)
 NRV412 DCT ALPHA  fly direct to fix ALPHA (gates and route fixes are labelled on the scope)
 NRV412 ILS 27     cleared ILS approach runway 27 (arrivals, ahead of the runway)
-NRV412 RES        resume own navigation on its route (after a heading)
+NRV412 HOLD BRAAR hold at a fix (published inbound course, right turns)
+NRV412 RES        resume own navigation on its route (after a heading or a hold)
 NRV412 HND        hand off to the next sector (overflights and departures, near the boundary)
 NRV412 FL 40 HDG 120 ILS 27   several at once, read back as one
 ```
