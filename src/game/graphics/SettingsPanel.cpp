@@ -16,12 +16,13 @@ struct Option
     std::vector<std::string> values;
 };
 
-const std::array<Option, 6>& Options()
+const std::array<Option, 7>& Options()
 {
-    static const std::array<Option, 6> options{
+    static const std::array<Option, 7> options{
         {{"Traffic", &Settings::_Menu::Traffic, {"Light", "Normal", "Busy"}},
          {"Mode", &Settings::_Menu::Mode, {"Endless", "Challenge"}},
          {"Trails", &Settings::_Menu::Trails, {"Off", "Short", "Long"}},
+         {"Speed vectors", &Settings::_Menu::Vectors, {"Off", "1 min", "2 min", "3 min"}},
          {"Range rings", &Settings::_Menu::Rings, {"On", "Off"}},
          {"Labels", &Settings::_Menu::Labels, {"Small", "Medium", "Large"}},
          {"Sound", &Settings::_Menu::Sound, {"Off", "Low", "Medium", "High"}}}};

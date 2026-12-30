@@ -37,11 +37,13 @@ class AircraftShape : public sf::Drawable
     void Sync(const Aircraft& aircraft, Highlight highlight, const ScreenTransform& transform,
               const Airspace* airspace = nullptr);
 
-    // Trail dots kept (0 = no trail) and the data block's text size
-    void SetStyle(std::size_t trailDots, unsigned labelPx)
+    // Trail dots kept (0 = no trail), the data block's text size, and how far ahead the
+    // speed vector reaches (0 = none)
+    void SetStyle(std::size_t trailDots, unsigned labelPx, float vectorSecs)
     {
         mTrailDots = trailDots;
         mLabelPx = labelPx;
+        mVectorSecs = vectorSecs;
     }
 
     // Put the data block's top left here (screen px): it keeps that place relative to the
@@ -85,7 +87,8 @@ class AircraftShape : public sf::Drawable
 
    private:
     float mSize;
-    std::size_t mTrailDots = 8;
+    std::size_t mTrailDots = 5;
+    float mVectorSecs = 60.f;  // speed vector: where the aircraft will be this far ahead
     unsigned mLabelPx = 11;
 
     sf::VertexArray mBody;           // diamond blip (5 vertices, LineStrip)

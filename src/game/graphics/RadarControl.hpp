@@ -146,7 +146,8 @@ class RadarControl
     float mSinceConflictCue = 0.f;  // the conflict warble repeats while it lasts
     bool mSettingsOpen = false;
     Settings::_Menu* mOptions = nullptr;
-    std::size_t mTrailDots = 8;
+    std::size_t mTrailDots = 5;
+    float mVectorSecs = 60.f;
     unsigned mLabelPx = 11;
     bool mRings = true;
     void ApplyOptions();

@@ -12,8 +12,6 @@
 #include "log.hpp"
 
 
-// Speed vector: where the aircraft will be in 2 minutes (a common radar setting)
-static constexpr float kVelVectorSecs = 120.f;
 // History dots: one per this much distance flown
 static constexpr float kTrailSpacingNM = 0.3f;
 
@@ -103,7 +101,7 @@ void AircraftShape::Sync(const Blip& blip, Highlight highlight, const ScreenTran
 
     // Speed vector
     const sf::Vector2f vecEnd = transform.ToScreen(
-        pos + HeadingVector(blip.trackDeg) * DistanceFlown(blip.speedKt, kVelVectorSecs));
+        pos + HeadingVector(blip.trackDeg) * DistanceFlown(blip.speedKt, mVectorSecs));
     mVelocityVector[0] = {center, {col.r, col.g, col.b, 180}};
     mVelocityVector[1] = {vecEnd, {col.r, col.g, col.b, 60}};
 

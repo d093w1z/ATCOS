@@ -57,6 +57,7 @@ void AppConfig::parseFile(const std::filesystem::path& filePath)
     menu.Mode = tbl["Menu"]["Mode"].value_or(menu.Mode);
     menu.Traffic = tbl["Menu"]["Traffic"].value_or(menu.Traffic);
     menu.Trails = tbl["Menu"]["Trails"].value_or(menu.Trails);
+    menu.Vectors = tbl["Menu"]["Vectors"].value_or(menu.Vectors);
     menu.Rings = tbl["Menu"]["Rings"].value_or(menu.Rings);
     menu.Labels = tbl["Menu"]["Labels"].value_or(menu.Labels);
     menu.Sound = tbl["Menu"]["Sound"].value_or(menu.Sound);
@@ -73,6 +74,7 @@ void AppConfig::SaveMenu(const std::filesystem::path& filePath) const
                                                {"Mode", menu.Mode},
                                                {"Traffic", menu.Traffic},
                                                {"Trails", menu.Trails},
+                                               {"Vectors", menu.Vectors},
                                                {"Rings", menu.Rings},
                                                {"Labels", menu.Labels},
                                                {"Sound", menu.Sound}}}};

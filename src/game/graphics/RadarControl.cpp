@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -127,7 +128,10 @@ void RadarControl::ApplyOptions()
     if (!mOptions) return;
     const Settings::_Menu& o = *mOptions;
     mSim.SetTrafficRate(o.Traffic == "Light" ? 0.6f : o.Traffic == "Busy" ? 1.6f : 1.f);
-    mTrailDots = o.Trails == "Off" ? 0 : o.Trails == "Long" ? 20 : 8;
+    mTrailDots = o.Trails == "Off" ? 0 : o.Trails == "Long" ? 20 : 5;
+    // "1 min" .. "3 min"; Off = none
+    mVectorSecs =
+        o.Vectors == "Off" ? 0.f : 60.f * static_cast<float>(std::atoi(o.Vectors.c_str()));
     mLabelPx = o.Labels == "Small" ? 10 : o.Labels == "Large" ? 13 : 11;
     mRings = o.Rings != "Off";
     mSound.SetVolume(o.Sound == "Off"    ? 0.f
@@ -658,7 +662,7 @@ void RadarControl::SyncShapes(float dt)
     {
         auto& shape = mShapes[squawk];
         if (!shape) shape = std::make_shared<AircraftShape>();
-        shape->SetStyle(mTrailDots, mLabelPx);
+        shape->SetStyle(mTrailDots, mLabelPx, mVectorSecs);
         // The block under the mouse shows the full block, like the selected one
         const bool hovered = shape->ContainsPoint(mMouse) || shape->BlockContains(mMouse);
         shape->Sync(

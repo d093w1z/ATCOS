@@ -52,6 +52,7 @@ struct Settings
         // The game's settings page
         std::string Traffic = "Normal";  // Light, Normal, Busy
         std::string Trails = "Short";    // Off, Short, Long
+        std::string Vectors = "1 min";   // speed vectors: Off, 1 min, 2 min, 3 min
         std::string Rings = "On";        // range rings: On, Off
         std::string Labels = "Medium";   // data block size: Small, Medium, Large
         std::string Sound = "Medium";    // volume: Off, Low, Medium, High
