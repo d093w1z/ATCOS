@@ -54,6 +54,7 @@ std::string BuildHelp(const Airspace& airspace)
     h += row("    NRV412 FL 40", 24, "set altitude (4000 ft)");
     h += row("    NRV412 DCT " + fix, 24, "fly direct to fix");
     h += row("    NRV412 ILS " + runway, 24, "cleared ILS approach");
+    h += row("    NRV412 RES", 24, "resume own navigation");
     h += row("    NRV412 HND", 24, "hand off at boundary");
     h += "    several at once: NRV412 FL 40 HDG 120\n";
     h += "\n";
@@ -61,6 +62,9 @@ std::string BuildHelp(const Airspace& airspace)
     h += "  Runways in use: " + airspace.ActiveRunways() + "\n\n";
     const std::string exit = fix.substr(0, 3) + "120";
     h += row("  ARR", 13, "land it on the ILS         +3");
+    h += "    Arrivals fly their route on their own: gate,\n";
+    h += "    IAF, base, IF (triangles); they circle at the\n";
+    h += "    end. A heading takes them off it, RES back on\n";
     std::string leave = "leave over " + fix + " at FL120";
     leave += std::string(leave.size() < 27 ? 27 - leave.size() : 1, ' ') + "+2";
     h += row("  " + exit, 13, leave);
