@@ -130,6 +130,7 @@ void Simulation::Reset()
     mStcaPairs.clear();
     mStca.clear();
     mWake.clear();
+    mDelayed.clear();
     mSession.Reset();
     mEvents.clear();
     SetWind(Wind{});
@@ -147,16 +148,35 @@ void Simulation::Update(float dt)
     mSession.simSeconds += simDt;
     mSession.spawnTimer += simDt;
     UpdateWind(simDt);
+    // Instructions the pilots have got round to (realistic mode)
+    for (auto d = mDelayed.begin(); d != mDelayed.end();)
+    {
+        if (d->due > mSession.simSeconds)
+        {
+            ++d;
+            continue;
+        }
+        for (const auto& cmd : d->commands)
+            if (const auto ac = mAircraft.find(cmd.target);
+                ac != mAircraft.end() && !IsTransferred(ac->second))
+                (void) Apply(cmd);
+        d = mDelayed.erase(d);
+    }
     for (auto& [squawk, aircraft] : mAircraft)
     {
         aircraft.SetWind(WindAt(mWind, static_cast<float>(aircraft.GetFlightLevel())));
         aircraft.Update(simDt);
         if (const auto warning = aircraft.TakeApproachWarning())
-            mEvents.push_back({GameEvent::Kind::SafetyWarning,
-                               {squawk},
-                               aircraft.GetPosition(),
-                               0,
-                               DisplayName(squawk, aircraft) + " " + *warning});
+        {
+            if (mRealistic)
+                aircraft.GoAround(*warning);  // reported as a go-around just below
+            else
+                mEvents.push_back({GameEvent::Kind::SafetyWarning,
+                                   {squawk},
+                                   aircraft.GetPosition(),
+                                   0,
+                                   DisplayName(squawk, aircraft) + " " + *warning});
+        }
         if (const auto reason = aircraft.TakeGoAround())
         {
             mSession.RegisterGoAround();
@@ -309,8 +329,18 @@ void Simulation::UpdateWake()
                           DisplayName(squawk, follower).c_str(), gap,
                           DisplayName(queue[i - 1].second, leader).c_str(),
                           leader.GetPerf().icaoCode, needed);
-            mEvents.push_back(
-                {GameEvent::Kind::SafetyWarning, {squawk}, follower.GetPosition(), 0, text});
+            if (mRealistic)
+            {
+                mSession.RegisterWakeIncident();
+                mEvents.push_back({GameEvent::Kind::WakeIncident,
+                                   {squawk},
+                                   follower.GetPosition(),
+                                   0,
+                                   std::string(text) + ": " + mSession.Penalty()});
+            }
+            else
+                mEvents.push_back(
+                    {GameEvent::Kind::SafetyWarning, {squawk}, follower.GetPosition(), 0, text});
         }
     }
     mWake = std::move(wake);
@@ -450,7 +480,19 @@ Simulation::CommandResult Simulation::Execute(const std::vector<ParsedCommand>& 
         return {false, name + " is with " +
                            (it->second.GetFlightPlan().IsArrival() ? "tower" : "centre") + " now"};
     if (it->second.GetFlightPlan().control == FlightPlan::Control::Pending)
+    {
+        const bool accepts =
+            std::any_of(commands.begin(), commands.end(),
+                        [](const ParsedCommand& c) { return c.type == CommandType::Accept; });
+        if (mRealistic && !accepts)
+            return {false, name + " isn't yours yet: accept it first (ACC)"};
         it->second.SetControl(FlightPlan::Control::Assumed);
+    }
+    // Realistic: the pilot reads back now and acts in a few seconds. Work out the reply
+    // on the aircraft as it is, then put it back as it was and queue the instructions;
+    // who has the flight (ACC, TWR, HND) changes at once.
+    const std::optional<Aircraft> before =
+        mRealistic ? std::optional<Aircraft>(it->second) : std::nullopt;
 
     // In the order given; a transfer ends the list
     std::string readback;
@@ -461,6 +503,20 @@ Simulation::CommandResult Simulation::Execute(const std::vector<ParsedCommand>& 
         const auto clause = Apply(cmd);
         std::string& to = clause.ok ? readback : refused;
         to += (to.empty() ? "" : clause.ok ? ", " : "; ") + clause.text;
+    }
+    if (before)
+    {
+        const auto control = it->second.GetFlightPlan().control;
+        it->second = *before;
+        it->second.SetControl(control);
+        Delayed later{mSession.simSeconds + std::uniform_real_distribution<float>(
+                                                kPilotDelayMinSec, kPilotDelayMaxSec)(mRng),
+                      {}};
+        for (const auto& cmd : commands)
+            if (cmd.type != CommandType::Accept && cmd.type != CommandType::Handoff &&
+                cmd.type != CommandType::Tower)
+                later.commands.push_back(cmd);
+        if (!later.commands.empty()) mDelayed.push_back(std::move(later));
     }
     std::string text = readback.empty() ? "" : name + ", " + readback;
     if (!refused.empty()) text += (text.empty() ? "" : ". ") + refused;
@@ -478,9 +534,11 @@ Simulation::CommandResult Simulation::Apply(const ParsedCommand& cmd)
     {
         case CommandType::Heading:
         {
-            // Which way it will turn: the shorter way round, as the flight model does
-            const float turn = std::remainder(cmd.value - ac.GetHeading(), 360.f);
-            ac.AssignHeading(cmd.value);
+            // Which way it will turn: as told (TL / TR), else the shorter way round
+            const int dir = cmd.strValue == "L" ? -1 : cmd.strValue == "R" ? 1 : 0;
+            float turn = std::remainder(cmd.value - ac.GetHeading(), 360.f);
+            if (dir != 0 && std::fabs(turn) >= 1.f) turn = static_cast<float>(dir);
+            ac.AssignHeading(cmd.value, dir);
             const char* verb = std::fabs(turn) < 1.f ? "fly heading "
                                : turn > 0.f          ? "turn right heading "
                                                      : "turn left heading ";
@@ -950,7 +1008,7 @@ void Simulation::Save(std::ostream& out) const
         << g.spawnTimer << ' ' << g.simSeconds << ' ' << g.stats.landed << ' ' << g.stats.cleanExits
         << ' ' << g.stats.offClearanceExits << ' ' << g.stats.missedArrivals << ' '
         << g.stats.conflictStrikes << ' ' << g.stats.goArounds << ' ' << g.stats.missedTransfers
-        << "\n"
+        << ' ' << g.stats.wakeIncidents << "\n"
         << "next " << mNextSquawk << "\n"
         << "rng " << mRng << "\n"
         << "wind " << mWind.fromDeg << ' ' << mWind.kt << ' ' << mWindTimer << ' '
@@ -995,7 +1053,8 @@ bool Simulation::Load(std::istream& in)
                 session.simSeconds >> st.landed >> st.cleanExits >> st.offClearanceExits >>
                 st.missedArrivals >> st.conflictStrikes >> st.goArounds;
             if (!words || (mode != 0 && mode != 1)) return false;
-            if (!(words >> st.missedTransfers)) words.clear();  // older saves stop before it
+            if (!(words >> st.missedTransfers >> st.wakeIncidents))
+                words.clear();  // older saves stop before them
             session.mode = static_cast<GameMode>(mode);
             sawSession = true;
         }
@@ -1034,6 +1093,7 @@ bool Simulation::Load(std::istream& in)
     mNextSquawk = nextSquawk;
     mRng = rng;
     SetWind(wind);  // before the aircraft: their routes are already for its runway
+    mDelayed.clear();  // not saved: a few seconds of instructions
     mAircraft = std::move(aircraft);
     mNextWind = nextWind;
     mWindTimer = windTimer;

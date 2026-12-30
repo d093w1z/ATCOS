@@ -40,6 +40,7 @@ class GameSession
         int conflictStrikes = 0;    // strikes: separation lost for too long
         int goArounds = 0;
         int missedTransfers = 0;  // landed or left still on our frequency
+        int wakeIncidents = 0;    // realistic mode: too close behind on final
     } stats;
 
     // Game seconds between spawns: 3 minutes at first, 5 s less for each point scored,
@@ -73,6 +74,7 @@ class GameSession
     int RegisterExit(bool metClearance, bool transferred);
     void RegisterMissedArrival();  // a strike: an arrival lost from the sector
     void RegisterGoAround();
+    void RegisterWakeIncident();  // a strike: realistic mode, too close behind on final
     void Reset();
 
    private:

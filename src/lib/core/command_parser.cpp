@@ -22,7 +22,8 @@ bool CommandParser::TakesArgument(CommandType verb)
 
 std::optional<CommandType> CommandParser::ParseVerb(const std::string& upperToken)
 {
-    if (upperToken == "HDG") return CommandType::Heading;
+    if (upperToken == "HDG" || upperToken == "TL" || upperToken == "TR")
+        return CommandType::Heading;
     if (upperToken == "SPD") return CommandType::Speed;
     if (upperToken == "FL")  return CommandType::FlightLevel;
     if (upperToken == "DCT") return CommandType::Dct;
@@ -98,7 +99,112 @@ ParseResult CommandParser::Parse(std::string_view input)
     if ((*verb == CommandType::Speed || *verb == CommandType::FlightLevel) && value < 0.f)
         return {{}, "Value must be >= 0"};
 
-    return {ParsedCommand{squawk, *verb, value, {}}, {}};
+    // TL / TR: turn left / right onto the heading, the long way round if need be
+    const std::string turn = verbUpper == "TL" ? "L" : verbUpper == "TR" ? "R" : "";
+    return {ParsedCommand{squawk, *verb, value, turn}, {}};
+}
+
+std::vector<std::string> CommandParser::Phraseology(const std::vector<std::string>& words)
+{
+    std::vector<std::string> w;
+    for (const auto& word : words)
+    {
+        std::string up = ToUpper(word);
+        up.erase(std::remove(up.begin(), up.end(), ','), up.end());
+        if (!up.empty()) w.push_back(up);
+    }
+    std::vector<std::string> out;
+    std::size_t i = 0;
+    const auto at = [&](std::size_t k) { return k < w.size() ? w[k] : std::string(); };
+    const auto skip = [&](std::initializer_list<const char*> fillers)
+    {
+        for (bool again = true; again;)
+        {
+            again = false;
+            for (const char* f : fillers)
+                if (at(i) == f)
+                {
+                    ++i;
+                    again = true;
+                }
+        }
+    };
+    while (i < w.size())
+    {
+        const std::string word = w[i++];
+        if (word == "AND" || word == "THEN") continue;
+        if (word == "CLIMB" || word == "DESCEND")
+        {
+            skip({"AND", "MAINTAIN", "TO", "ALTITUDE"});
+            std::string level = at(i++);
+            if (level == "FL" || level == "FLIGHT")
+            {
+                if (at(i) == "LEVEL") ++i;
+                level = at(i++);
+            }
+            else if (level.rfind("FL", 0) == 0)
+                level = level.substr(2);
+            else if (level.size() >= 4)  // feet: 4000 -> 40
+                level = level.substr(0, level.size() - 2);
+            skip({"FT", "FEET"});
+            out.insert(out.end(), {"FL", level});
+        }
+        else if (word == "TURN" && (at(i) == "LEFT" || at(i) == "RIGHT"))
+        {
+            const std::string verb = w[i++] == "LEFT" ? "TL" : "TR";
+            skip({"HEADING", "HDG"});
+            out.insert(out.end(), {verb, at(i++)});
+        }
+        else if (word == "FLY" || word == "HEADING")
+        {
+            skip({"HEADING"});
+            out.insert(out.end(), {"HDG", at(i++)});
+        }
+        else if (word == "REDUCE" || word == "INCREASE" || word == "SPEED")
+        {
+            skip({"SPEED", "TO"});
+            out.insert(out.end(), {"SPD", at(i++)});
+            skip({"KT", "KTS", "KNOTS"});
+        }
+        else if (word == "PROCEED" || word == "DIRECT")
+        {
+            skip({"DIRECT", "TO"});
+            out.insert(out.end(), {"DCT", at(i++)});
+        }
+        else if (word == "HOLD")
+        {
+            skip({"AT", "OVER"});
+            out.insert(out.end(), {"HOLD", at(i++)});
+        }
+        else if (word == "CLEARED")
+        {
+            skip({"FOR", "THE", "ILS", "APPROACH", "RUNWAY", "RWY"});
+            out.insert(out.end(), {"ILS", at(i++)});
+        }
+        else if (word == "CONTACT" && at(i) == "TOWER")
+        {
+            ++i;
+            out.emplace_back("TWR");
+        }
+        else if (word == "CONTACT" && (at(i) == "CENTRE" || at(i) == "CENTER"))
+        {
+            ++i;
+            out.emplace_back("HND");
+        }
+        else if (word == "RADAR" && at(i) == "CONTACT")
+        {
+            ++i;
+            out.emplace_back("ACC");
+        }
+        else if (word == "RESUME")
+        {
+            skip({"OWN", "NAVIGATION"});
+            out.emplace_back("RES");
+        }
+        else
+            out.push_back(word);
+    }
+    return out;
 }
 
 ParseAllResult CommandParser::ParseAll(std::string_view input)
@@ -107,6 +213,10 @@ ParseAllResult CommandParser::ParseAll(std::string_view input)
     std::vector<std::string> words;
     for (std::string w; stream >> w;) words.push_back(w);
     if (words.size() < 2) return {{}, Parse(input).error};  // its message for these cases
+    const auto spoken = Phraseology({words.begin() + 1, words.end()});
+    words.resize(1);
+    words.insert(words.end(), spoken.begin(), spoken.end());
+    if (words.size() < 2) return {{}, Parse(words[0]).error};
 
     // Each clause is a verb and, except for HND and RES, its argument: one at a time
     ParseAllResult result;

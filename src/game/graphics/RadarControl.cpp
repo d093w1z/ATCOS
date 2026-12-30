@@ -130,6 +130,7 @@ void RadarControl::ApplyOptions()
     if (!mOptions) return;
     const Settings::_Menu& o = *mOptions;
     mSim.SetTrafficRate(o.Traffic == "Light" ? 0.6f : o.Traffic == "Busy" ? 1.6f : 1.f);
+    mSim.SetRealistic(o.Realism == "Realistic");
     mTrailDots = o.Trails == "Off" ? 0 : o.Trails == "Long" ? 20 : 5;
     // "1 min" .. "3 min"; Off = none
     mVectorSecs =

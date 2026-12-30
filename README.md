@@ -30,6 +30,13 @@ mouse or typed ATC commands while keeping everyone separated.
 - **Two modes.** Endless (the default): no game over; an incident costs 5 points and a
   go-around 1, and as the score drops the traffic eases off. Challenge: three strikes
   and the game is over.
+- **Realism.** A setting on the settings page (`MENU`), separate from the mode.
+  Standard warns of a bad localiser join or a follower too close on final. Realistic
+  turns on more of the real rules:
+  - pilots act 3-8 game seconds after they read back;
+  - a new flight takes no instructions until you accept it (`ACC`);
+  - too close behind on final is an incident;
+  - a localiser joined at more than 30° or from above the glideslope is a go-around.
 - **Saved games.** The game saves every minute and when you leave it; `Continue` on the
   start menu carries on where you were (games with real traffic aren't saved).
 - **Flight plans.** Every aircraft is an arrival (`ARR` in its data block), an
@@ -216,8 +223,14 @@ NRV412 RES        resume own navigation on its route (after a heading or a hold)
 NRV412 ACC        accept a new flight (any instruction does too)
 NRV412 TWR        transfer an arrival on the localiser to tower
 NRV412 HND        transfer to centre (overflights and departures, near the boundary)
+NRV412 TL 250     turn left heading 250 (TR: right), the long way round if need be
 NRV412 FL 40 HDG 120 ILS 27   several at once, read back as one
 ```
+
+The same instructions can be typed as a controller says them, and mixed with the short
+forms: `NRV412 DESCEND 4000 TURN LEFT HEADING 250`, `CLIMB FL120`, `REDUCE SPEED 180`,
+`PROCEED DIRECT ALPHA`, `HOLD AT ALPAR`, `CLEARED ILS APPROACH RUNWAY 27`,
+`CONTACT TOWER`, `CONTACT CENTRE`, `RADAR CONTACT`, `RESUME OWN NAVIGATION`.
 
 Scoring:
 

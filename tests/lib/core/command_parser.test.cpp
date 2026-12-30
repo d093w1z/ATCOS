@@ -272,3 +272,51 @@ TEST(CommandParser, ParseAllStopsAtTheFirstError)
     EXPECT_FALSE(CommandParser::ParseAll("1234").error.empty());
     EXPECT_TRUE(CommandParser::ParseAll("1234 FL 40 XYZ 1").commands.empty());
 }
+
+// ── Phraseology ──────────────────────────────────────────────────────────────
+
+namespace
+{
+std::string Canonical(const std::string& said)
+{
+    const auto all = CommandParser::ParseAll("1234 " + said);
+    if (all.commands.empty()) return "error: " + all.error;
+    std::string out;
+    for (const auto& c : all.commands)
+    {
+        static const char* kNames[] = {"HDG", "SPD", "FL",   "DCT", "ILS",
+                                       "HND", "RES", "HOLD", "ACC", "TWR"};
+        out += (out.empty() ? "" : " ") + std::string(kNames[static_cast<int>(c.type)]);
+        if (!c.strValue.empty()) out += " " + c.strValue;
+        if (c.value != 0.f) out += " " + std::to_string(static_cast<int>(c.value));
+    }
+    return out;
+}
+}  // namespace
+
+TEST(Phraseology, SaidAsAControllerWould)
+{
+    EXPECT_EQ(Canonical("descend 4000"), "FL 40");
+    EXPECT_EQ(Canonical("DESCEND AND MAINTAIN 3000 FT"), "FL 30");
+    EXPECT_EQ(Canonical("climb FL120"), "FL 120");
+    EXPECT_EQ(Canonical("climb to flight level 90"), "FL 90");
+    EXPECT_EQ(Canonical("turn left heading 250"), "HDG L 250");
+    EXPECT_EQ(Canonical("TURN RIGHT 090"), "HDG R 90");
+    EXPECT_EQ(Canonical("fly heading 180"), "HDG 180");
+    EXPECT_EQ(Canonical("reduce speed to 180 knots"), "SPD 180");
+    EXPECT_EQ(Canonical("increase 220"), "SPD 220");
+    EXPECT_EQ(Canonical("proceed direct to alpha"), "DCT ALPHA");
+    EXPECT_EQ(Canonical("hold at LAMAR"), "HOLD LAMAR");
+    EXPECT_EQ(Canonical("cleared ILS approach runway 27R"), "ILS 27R");
+    EXPECT_EQ(Canonical("contact tower"), "TWR");
+    EXPECT_EQ(Canonical("contact center"), "HND");
+    EXPECT_EQ(Canonical("radar contact"), "ACC");
+    EXPECT_EQ(Canonical("resume own navigation"), "RES");
+}
+
+TEST(Phraseology, MixesWithTheShortFormsInOneMessage)
+{
+    EXPECT_EQ(Canonical("descend 4000, turn left heading 250 and reduce 180"),
+              "FL 40 HDG L 250 SPD 180");
+    EXPECT_EQ(Canonical("FL 40 TR 120 cleared ILS 27"), "FL 40 HDG R 120 ILS 27");
+}

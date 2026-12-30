@@ -148,7 +148,17 @@ void Aircraft::Update(float dt)
     // Speed-dependent turn rate (bank-angle limited, capped at standard rate)
     const float turnRate =
         ComputeTurnRate(TrueAirspeed(mState.speed, mState.flightLevel), perf.maxBankDeg);
-    SetHeading(step_toward_angle(GetHeading(), GetTargetHeading(), turnRate * dt));
+    const float left = std::remainder(GetTargetHeading() - GetHeading(), 360.f);
+    if (mTurnDir != 0 && (mOwnNav || mWaypoint || mHold || IsOnLocaliser()))
+        mTurnDir = 0;  // navigating again: its own turns
+    if (mTurnDir != 0 && left * static_cast<float>(mTurnDir) < 0.f &&
+        std::fabs(left) > turnRate * dt)
+        SetHeading(GetHeading() + static_cast<float>(mTurnDir) * turnRate * dt);  // long way
+    else
+    {
+        mTurnDir = 0;
+        SetHeading(step_toward_angle(GetHeading(), GetTargetHeading(), turnRate * dt));
+    }
 
     // FL stored as float — operate directly to avoid losing fractional progress per frame
     const bool climbing = mTargetState.flightLevel > mState.flightLevel;
@@ -505,8 +515,6 @@ void Aircraft::UpdateILS()
     // Lenient touchdown height: the game "lands" at the end of the touchdown window,
     // and an aircraft slightly high on the glideslope still counts.
     static constexpr float kTouchdownMaxFL = 8.f;
-    // Go-around: climb to FL030 on runway heading
-    static constexpr unsigned int kMissedApproachFL = 30U;
 
     const ILSTarget ils = *mILSTarget;
     const CourseOffset off = OffsetFromCourse(mState.position, ils);
@@ -520,14 +528,11 @@ void Aircraft::UpdateILS()
     if (off.distToGo < 0.f || unstable)
     {
         // Passed the threshold without landing, or not stable: go around
-        mGoAround = unstable                                      ? "too high"
-                    : mApproachMode == ApproachMode::Armed        ? "never joined the localiser"
-                    : mApproachMode == ApproachMode::Intercepting ? "not on the localiser"
-                    : mState.flightLevel > kTouchdownMaxFL        ? "too high"
-                                                                  : "off the centreline";
-        CancelILS();
-        SetTargetHeading(ils.localiserHeadingDeg);
-        SetTargetFlightLevel(std::max(GetTargetFlightLevel(), kMissedApproachFL));
+        GoAround(unstable                                      ? "too high"
+                 : mApproachMode == ApproachMode::Armed        ? "never joined the localiser"
+                 : mApproachMode == ApproachMode::Intercepting ? "not on the localiser"
+                 : mState.flightLevel > kTouchdownMaxFL        ? "too high"
+                                                               : "off the centreline");
         return;
     }
 
@@ -616,8 +621,9 @@ void Aircraft::Capture()
     SetTargetSpeed(GetPerf().approachSpeedKt);
 }
 
-void Aircraft::AssignHeading(float deg)
+void Aircraft::AssignHeading(float deg, int turnDir)
 {
+    mTurnDir = turnDir;
     ClearWaypoint();
     mHold.reset();
     mOwnNav = false;
@@ -663,6 +669,18 @@ std::optional<float> Aircraft::GlideslopeFL() const
 {
     if (!mILSTarget) return std::nullopt;
     return OffsetFromCourse(mState.position, *mILSTarget).distToGo * mILSTarget->glideslopeFLPerNM;
+}
+
+void Aircraft::GoAround(std::string reason)
+{
+    // Climb to 3000 ft on the runway heading
+    static constexpr unsigned int kMissedApproachFL = 30U;
+    if (!mILSTarget) return;
+    const float runwayHeading = mILSTarget->localiserHeadingDeg;
+    mGoAround = std::move(reason);
+    CancelILS();
+    SetTargetHeading(runwayHeading);
+    SetTargetFlightLevel(std::max(GetTargetFlightLevel(), kMissedApproachFL));
 }
 
 std::optional<std::string> Aircraft::TakeApproachWarning()
