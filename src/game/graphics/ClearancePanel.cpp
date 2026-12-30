@@ -89,6 +89,13 @@ void ClearancePanel::SetHeading(float deg)
     if (IsDct(mPending.route)) mPending.route.reset();
 }
 
+void ClearancePanel::SetDirect(const std::string& fix)
+{
+    // A direct-to replaces a heading, and an ILS clearance (one route clearance at a time)
+    mPending.route = "DCT " + fix;
+    mPending.value[Index(Field::Heading)].reset();
+}
+
 void ClearancePanel::Edit(Field field)
 {
     if (mEditing) FinishEdit();

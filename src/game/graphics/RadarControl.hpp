@@ -93,9 +93,19 @@ class RadarControl
     sf::Vector2f mDragScreenPos;
     sf::Vector2f mMouse{-1e6f, -1e6f};  // last mouse position: the block under it opens up
     std::shared_ptr<sf::VertexArray> mHeadingDragLine;
-    std::shared_ptr<sf::Text> mDragLabel;  // the heading the drag will set
-    // That heading, once the drag is long enough to count
-    [[nodiscard]] std::optional<int> DragHeading(const Aircraft& aircraft) const;
+    std::shared_ptr<sf::Text> mDragLabel;  // what the drag will clear it for
+    // Pointing the selected aircraft at a spot (a drag from it, a right-click): direct to
+    // a fix the spot is close to, else the heading there
+    struct Pointing
+    {
+        std::optional<std::string> fix;
+        sf::Vector2f at;  // screen: the fix, or the spot
+        int heading = 0;  // 0-359
+    };
+    // Nothing when the spot is too close to the aircraft to mean a direction
+    [[nodiscard]] std::optional<Pointing> PointingAt(const Aircraft& aircraft,
+                                                     sf::Vector2f screen) const;
+    void PointTo(const Pointing& pointing);  // clears it at once, with anything set up
 
     // Data block drag: which aircraft, where in the block it was grabbed, and whether
     // the mouse has moved enough to count (else it was a click)

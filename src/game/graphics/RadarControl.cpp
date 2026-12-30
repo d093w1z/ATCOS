@@ -601,18 +601,22 @@ void RadarControl::Update(float dt)
         DrawPredictivePath(preview);
         if (mDragging)
         {
+            // To the fix it snaps to, or the cursor; what it will be cleared for by it
+            const auto pointing = PointingAt(*selected, mDragScreenPos);
+            const sf::Vector2f end = pointing ? pointing->at : mDragScreenPos;
             (*mHeadingDragLine)[0] = {mTransform.ToScreen(selected->GetPosition()),
                                       theme::kSelected};
-            (*mHeadingDragLine)[1] = {mDragScreenPos, theme::Alpha(theme::kSelected, 80)};
+            (*mHeadingDragLine)[1] = {
+                end, theme::Alpha(theme::kSelected, pointing && pointing->fix ? 200 : 80)};
             mRenderEngine->AddDrawables(mHeadingDragLine);
-            if (const auto heading = DragHeading(*selected))
+            if (pointing)
             {
-                // The heading it will get, just past the cursor
                 char text[8];
-                std::snprintf(text, sizeof text, "%03d", *heading == 0 ? 360 : *heading);
-                mDragLabel->setString(text);
-                mDragLabel->setPosition(mDragScreenPos +
-                                        sf::Vector2f{theme::Px(12.f), -theme::Px(18.f)});
+                std::snprintf(text, sizeof text, "%03d",
+                              pointing->heading == 0 ? 360 : pointing->heading);
+                mDragLabel->setString(pointing->fix ? "DCT " + *pointing->fix
+                                                    : std::string("HDG ") + text);
+                mDragLabel->setPosition(end + sf::Vector2f{theme::Px(12.f), -theme::Px(18.f)});
                 mRenderEngine->AddDrawables(mDragLabel);
             }
         }
@@ -973,8 +977,9 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
             mSwallowRestartChar = true;
             return;
         }
-        // Escape steps back: help, then (below) the command line and the selection, then
-        // pause; Escape on the pause or game-over screen goes to the menu
+        // Escape closes help or the settings, then (below) drops what is typed or set up,
+        // else pauses and resumes. Leaving the game is MENU, LEAVE GAME (or Escape once it
+        // is over).
         if (kp->code == sf::Keyboard::Key::Escape)
         {
             if (mGameOverlay->IsHelpVisible())
@@ -987,9 +992,14 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
                 mSettingsOpen = false;
                 return;
             }
-            if (IsGameOver() || mPaused)
+            if (IsGameOver())
             {
                 mWantsMenu = true;
+                return;
+            }
+            if (mPaused)
+            {
+                mPaused = false;
                 return;
             }
         }
@@ -1010,17 +1020,13 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         return;
     }
 
-    // Escape with nothing typed drops the pending clearance, then deselects, then pauses
-    // (with text, the command line clears it)
+    // Escape with nothing typed drops the pending clearance, else pauses (with text, the
+    // command line clears it). Clicking empty space deselects.
     if (const auto* kp = event->getIf<sf::Event::KeyPressed>();
         kp && kp->code == sf::Keyboard::Key::Escape && !mCommandInput->HasText())
     {
         if (mPanel->HasPending())
             mPanel->ClearPending();
-        else if (!mRangeLines.empty())
-            mRangeLines.clear();
-        else if (Selected())
-            Deselect();
         else
             mPaused = true;
         return;
@@ -1141,17 +1147,16 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
                 Deselect();
         }
 
-        // Right-click: turn the selected aircraft toward the cursor; with none selected,
-        // clear the range/bearing lines
-        if (mb->button == sf::Mouse::Button::Right && !Selected()) mRangeLines.clear();
+        // Right-click: what a drag to there would do, at once (a fix close by: direct to
+        // it, else that heading); with none selected, clear the range/bearing lines
         if (mb->button == sf::Mouse::Button::Right)
         {
-            if (Aircraft* ac = Selected())
+            if (const Aircraft* ac = Selected())
             {
-                // Pointing is direct: it sends at once, with anything else set up
-                mPanel->SetHeading(BearingDeg(ac->GetPosition(), mTransform.ToWorld(clickPos)));
-                if (const auto command = mPanel->TakePending()) Issue(*command);
+                if (const auto pointing = PointingAt(*ac, clickPos)) PointTo(*pointing);
             }
+            else
+                mRangeLines.clear();
         }
     }
 
@@ -1194,26 +1199,47 @@ void RadarControl::HandleInputs(const std::optional<sf::Event>& event,
         if (mr->button == sf::Mouse::Button::Left && mDragging)
         {
             mDragging = false;
-            if (Aircraft* ac = Selected())
-                if (const auto heading = DragHeading(*ac))
-                {
-                    // Like pointing: the drag sends at once, with anything else set up
-                    mPanel->SetHeading(static_cast<float>(*heading));
-                    if (const auto command = mPanel->TakePending()) Issue(*command);
-                }
+            if (const Aircraft* ac = Selected())
+                if (const auto pointing = PointingAt(*ac, mDragScreenPos)) PointTo(*pointing);
         }
     }
 }
 
-std::optional<int> RadarControl::DragHeading(const Aircraft& aircraft) const
+std::optional<RadarControl::Pointing> RadarControl::PointingAt(const Aircraft& aircraft,
+                                                               sf::Vector2f screen) const
 {
-    // Only once dragged far enough from the blip to be intentional
+    // Only far enough from the blip to be meant; a fix this close to the spot catches it
     const float kMinDragPx = theme::Px(15.f);
+    const float kSnapPx = theme::Px(16.f);
     const sf::Vector2f from = mTransform.ToScreen(aircraft.GetPosition());
-    if (std::hypot(mDragScreenPos.x - from.x, mDragScreenPos.y - from.y) <= kMinDragPx)
-        return std::nullopt;
-    const float bearing = BearingDeg(aircraft.GetPosition(), mTransform.ToWorld(mDragScreenPos));
-    return static_cast<int>(std::lround(bearing)) % 360;
+    if (std::hypot(screen.x - from.x, screen.y - from.y) <= kMinDragPx) return std::nullopt;
+
+    Pointing pointing{std::nullopt, screen, 0};
+    float nearest = kSnapPx;
+    const Airspace& airspace = mSim.GetAirspace();
+    for (const auto* list : {&airspace.fixes, &airspace.points})
+        for (const Waypoint& wp : *list)
+        {
+            const sf::Vector2f p = mTransform.ToScreen({wp.x, wp.y});
+            const float d = std::hypot(screen.x - p.x, screen.y - p.y);
+            if (d >= nearest || std::hypot(p.x - from.x, p.y - from.y) <= kMinDragPx) continue;
+            nearest = d;
+            pointing.fix = wp.name;
+            pointing.at = p;
+        }
+    const float bearing = BearingDeg(aircraft.GetPosition(), mTransform.ToWorld(pointing.at));
+    pointing.heading = static_cast<int>(std::lround(bearing)) % 360;
+    return pointing;
+}
+
+void RadarControl::PointTo(const Pointing& pointing)
+{
+    // Pointing is direct: it sends at once, with anything else set up
+    if (pointing.fix)
+        mPanel->SetDirect(*pointing.fix);
+    else
+        mPanel->SetHeading(static_cast<float>(pointing.heading));
+    if (const auto command = mPanel->TakePending()) Issue(*command);
 }
 
 void RadarControl::RecordScore()
