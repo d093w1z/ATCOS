@@ -647,7 +647,7 @@ void RadarControl::SyncShapes(float dt)
         shapes.push_back(shape.get());
     }
     // Data blocks stay on the scope
-    AircraftShape::Declutter(shapes, mScope, dt);
+    AircraftShape::Declutter(shapes, mScope, dt, mAirspaceShape->LabelBounds());
 }
 
 RadarControl::RangeEnd RadarControl::RangeEndAt(sf::Vector2f screen) const

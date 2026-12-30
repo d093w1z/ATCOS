@@ -13,6 +13,9 @@ class AirspaceShape : public sf::Drawable
     // ILS cones are drawn for the active runways only, and only when `ilsCones` is set
     void Build(const ScreenTransform& transform, const Airspace& airspace, bool ilsCones = true);
 
+    // Where the fix, runway and centreline labels are (screen px), for data blocks to avoid
+    [[nodiscard]] std::vector<sf::FloatRect> LabelBounds() const;
+
    private:
     sf::VertexArray mCtr{sf::PrimitiveType::Lines};        // dashed CTR boundary circle
     sf::VertexArray mWaypoints{sf::PrimitiveType::Lines};  // waypoint cross-marks

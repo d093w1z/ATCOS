@@ -61,8 +61,10 @@ class AircraftShape : public sf::Drawable
     // the edges of `area` (the screen minus HUD bars) as little as possible. Call after
     // every shape's Sync() each frame, `dt` seconds apart. A block stays put unless it has
     // overlapped something for a second (or is off `area`), and then moves only to a
-    // strictly better spot. The selected aircraft's block is placed first.
-    static void Declutter(const std::vector<AircraftShape*>& shapes, sf::FloatRect area, float dt);
+    // strictly better spot. The selected aircraft's block is placed first. `labels`: map
+    // labels to keep clear of too.
+    static void Declutter(const std::vector<AircraftShape*>& shapes, sf::FloatRect area, float dt,
+                          const std::vector<sf::FloatRect>& labels = {});
 
    private:
     float mSize;

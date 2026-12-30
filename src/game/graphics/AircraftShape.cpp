@@ -190,11 +190,12 @@ void AircraftShape::PlaceBlock(int slot)
 }
 
 void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::FloatRect area,
-                              float dt)
+                              float dt, const std::vector<sf::FloatRect>& labels)
 {
     static constexpr float kOffScreenCost = 1000.f;
     static constexpr float kBlockCost = 10.f;  // per overlapping block, plus overlap area
     static constexpr float kBlipCost = 4.f;    // per covered blip
+    static constexpr float kLabelCost = 2.f;   // per covered map label
     static constexpr float kFarCost = 0.5f;    // a long leader only when it helps
     // A block overlapping something waits this long before moving, so blocks don't hop
     // about as traffic passes; one off the scope moves at once
@@ -219,6 +220,8 @@ void AircraftShape::Declutter(const std::vector<AircraftShape*>& shapes, sf::Flo
             const sf::Vector2f r{theme::Px(s->mSize), theme::Px(s->mSize)};
             if (s != self && box.findIntersection({s->mCenter - r, r * 2.f})) c += kBlipCost;
         }
+        for (const sf::FloatRect& label : labels)
+            if (box.findIntersection(label)) c += kLabelCost;
         return c;
     };
 
